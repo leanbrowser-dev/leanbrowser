@@ -89,6 +89,52 @@ async function limitKey(ip, day) {
   return "rl:" + [...new Uint8Array(bytes)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Tells the owner that a request came in: one mail to NOTICE_TO, sent through Resend
+// (resend.com) if the secret RESEND_API_KEY is set. Without the secret nothing is sent.
+// The mail carries the number in the queue and nothing else: no address, no answers, no IP.
+// So nothing a person typed into the form leaves Cloudflare, and privacy.html stays true.
+// A failure is swallowed; the request is stored either way.
+const NOTICE_TO = "hello@leanbrowser.dev";
+const NOTICE_FROM = "Lean alpha <alpha@leanbrowser.dev>";
+
+async function notify(env, n) {
+  // The log lines hold the number and Resend's answer, never an address. Read them with
+  //   npx wrangler pages deployment tail --project-name leanbrowser
+  if (!env.RESEND_API_KEY) {
+    console.log(`notice ${n}: not sent, the secret RESEND_API_KEY is not set in this deployment`);
+    return;
+  }
+  // A pasted key can carry a space, a line end or quotes around it.
+  const key = String(env.RESEND_API_KEY).trim().replace(/^["']|["']$/g, "");
+  const seats = n <= ROUND_SEATS ? `Seat ${n} of ${ROUND_SEATS} in the first round.` : `Waiting list, the first ${ROUND_SEATS} seats are taken.`;
+  try {
+    const answer = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: NOTICE_FROM,
+        to: [NOTICE_TO],
+        subject: `Lean alpha: request ${n}`,
+        text: `Request ${n} for the closed alpha came in. ${seats}\n\n`
+          + `Who it is, from the folder site/ of the repository:\n\n`
+          + `  npx wrangler kv key list --binding ALPHA --remote --prefix "alpha:"\n`,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const said = (await answer.text()).slice(0, 300);
+    console.log(`notice ${n}: Resend answered ${answer.status} ${answer.ok ? "" : said}`);
+    // Enough to see a wrong paste, without showing the key: its length and whether it looks like one.
+    if (answer.status === 401) {
+      console.log(`notice ${n}: the stored key has ${key.length} characters, `
+        + `${/^re_[A-Za-z0-9_]+$/.test(key) ? "and the form of a Resend key" : "and not the form of a Resend key (re_...)"}`
+        + `${key.length !== String(env.RESEND_API_KEY).length ? "; spaces or quotes around it were removed" : ""}`);
+    }
+  } catch (e) {
+    // The mail service is down or slow. The request is in the store; the notice is lost.
+    console.log(`notice ${n}: Resend was not reached (${e && e.name})`);
+  }
+}
+
 const sameHost = (origin, url) => {
   try {
     return new URL(origin).host === new URL(url).host;
@@ -97,7 +143,7 @@ const sameHost = (origin, url) => {
   }
 };
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   // Only the site's own form may post here. Programs that send no Origin get past this; the
   // limits below are what holds them.
   const origin = request.headers.get("Origin");
@@ -167,6 +213,9 @@ export async function onRequestPost({ request, env }) {
     kv.put("meta:count", JSON.stringify({ n, day, today: today + 1 })),
     kv.put(ipKey, JSON.stringify(sent + 1), { expirationTtl: 3600 }),
   ]);
+  // After the answer, so a slow mail service does not keep the sender waiting.
+  const notice = notify(env, n);
+  if (waitUntil) waitUntil(notice);
   return json({ ok: true, full });
 }
 

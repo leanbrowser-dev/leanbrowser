@@ -18,7 +18,7 @@ Cloudflare Pages, one Pages Function, one KV namespace. No build step, no depend
 - `public/app.js` -- the working demo window, theme switching, bar charts, the alpha form
 - `public/fonts/` -- JetBrains Mono, served from the site itself (no font service)
 - `public/_headers` -- security headers and font caching, read by Cloudflare Pages
-- `functions/api/alpha.js` -- `POST /api/alpha`, stores an alpha request
+- `functions/api/alpha.js` -- `POST /api/alpha`, stores an alpha request, sends a notice without personal data
 - `wrangler.toml` -- Pages project name, output folder, KV binding
 - `dev.mjs` -- local preview server
 
@@ -130,7 +130,7 @@ These limits bound what the store and the account can be made to do. They do not
 from using up the day's 300 with made-up addresses, which closes the form for real people until
 midnight UTC. There is no confirmation email, so an address is not proven to belong to the sender.
 
-### The rate limiting rule (do this once, in the dashboard)
+### The rate limiting rule (set on 14 November 2026)
 
 The limit that holds is Cloudflare's own, which counts before the function runs. It is set on a
 zone, so it covers the site on its own domain (leanbrowser.dev). Cloudflare's documentation does
@@ -147,6 +147,45 @@ The free plan allows one such rule, a period of 10 seconds, a block of 10 second
 and matching on the path. A 5 second period is not offered there. The counters lag by up to a few seconds, so a burst can get a few requests through
 before the block starts. If junk still arrives, add Cloudflare Turnstile to the form and verify
 its token in `alpha.js`.
+
+### A mail for each new request (optional)
+
+`alpha.js` sends one mail to hello@leanbrowser.dev for each new request, through Resend
+(resend.com), if the secret `RESEND_API_KEY` exists. The mail holds the number in the queue and
+nothing a person typed: no address, no answers, no IP address. So no personal data goes to
+Resend and the privacy page needs no change. Keep it that way, or change `privacy.html` first.
+A second request from a stored address sends nothing. If Resend is down the request is stored
+and the notice is lost.
+
+Set up once:
+
+1. Create an account at resend.com and add the domain `leanbrowser.dev` there.
+2. Create the DNS records Resend shows, in the Cloudflare dashboard, set to "DNS only". They sit
+   on `resend._domainkey` and on the subdomain `send`. Do not change the domain's own MX and SPF
+   records: those are Proton's.
+3. When Resend shows the domain as verified, create an API key with "Sending access" only.
+4. Store it as a secret and deploy:
+
+       cd site
+       npx wrangler pages secret put RESEND_API_KEY     # paste the key when asked
+       npx wrangler pages deploy
+
+Pasting the key at wrangler's hidden prompt stored a wrong value once (Resend answered 401).
+Piping it in is reliable: `printf '%s' "$KEY" | npx wrangler pages secret put RESEND_API_KEY`.
+A secret reaches only deployments made after it was set, so deploy again after changing it.
+
+If no mail comes, read the function's log while a request with a new address is sent. The
+function logs one line per notice, with the number and Resend's answer, never an address:
+
+    npx wrangler pages deployment list --project-name leanbrowser      # the newest id
+    npx wrangler pages deployment tail <id> --project-name leanbrowser
+
+`Resend answered 200` means sent (then look in the spam folder and in Resend under Emails),
+401 a wrong key, 403 a domain Resend has not verified. No line at all: the address was already
+stored, or a limit refused the request.
+
+To stop the mails: `npx wrangler pages secret delete RESEND_API_KEY`. Resend's free plan sends
+100 mails a day; the form can take 300 requests a day, so on a busy day some notices are missing.
 
 The privacy page promises: the data is used for the invitation only, is deleted on request, and
 all of it is deleted when the alpha ends. Keep those promises or change the page first.
@@ -178,10 +217,13 @@ the Links row.
 
 ## Before the site goes public
 
-- [ ] `hello@leanbrowser.dev` receives mail
+- [x] `hello@leanbrowser.dev` receives mail (Proton; tested from Gmail and through Resend on 14 November 2026)
 - [ ] `ko-fi.com/leanbrowserdev` opens the right page and has a payout method connected
 - [x] Imprint page with name and place, linked in the footer. Add the full postal address if Lean is ever sold.
 - [ ] `privacy.html` read and agreed with, word by word
-- [ ] KV namespace id in `wrangler.toml`
-- [ ] Custom domains added, one redirecting to the other
-- [ ] The form tried once on the live site, and the entry found with `kv key list`
+- [x] KV namespace id in `wrangler.toml`
+- [x] Custom domains added, one redirecting to the other (`leanbrowser.dev` to `www.leanbrowser.dev`)
+- [x] The form tried once on the live site, and the entry found with `kv key list`
+- [x] Rate limiting rule on `/api/alpha` (tested: the third quick request gets Cloudflare's error 1015)
+- [x] Notice mail for a new request arrives at hello@
+- [ ] Test requests removed from the store (`kv key delete`), and `meta:count` deleted if the queue should start at 1
