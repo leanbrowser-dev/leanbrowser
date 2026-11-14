@@ -24,6 +24,9 @@ final class Tab {
     var unresponsive = false
     /// When the oldest unanswered script call was sent; nil if none is pending.
     var waitingSince: Date?
+    /// Address that could not be loaded while the error page stands in for it. The web view
+    /// reports "about:blank" then; this is what the user typed and wants to edit or retry.
+    var failedURL: String?
     var observers: [NSKeyValueObservation] = []
 
     init(url: String, title: String) {
@@ -31,6 +34,15 @@ final class Tab {
         Tab.nextId += 1
         self.url = url
         self.title = title
+    }
+
+    /// Takes the address the web view reports. The error page's own address is not one.
+    func took(_ reported: String) {
+        if let failed = failedURL {
+            if reported == "about:blank" || reported == failed { url = failed; return }
+            failedURL = nil
+        }
+        url = reported
     }
 }
 
@@ -562,7 +574,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             },
             wv.observe(\.url) { [weak self, weak tab] view, _ in
                 guard let self, let tab else { return }
-                if let u = view.url?.absoluteString { tab.url = u }
+                if let u = view.url?.absoluteString { tab.took(u) }
                 self.updateJira(tab, force: false)
                 self.refresh()
             },
@@ -592,7 +604,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func suspend(_ tab: Tab) {
         guard let wv = tab.webView else { return }
         tab.interactionState = wv.interactionState
-        if let u = wv.url?.absoluteString { tab.url = u }
+        if let u = wv.url?.absoluteString { tab.took(u) }
         tab.observers = []
         take(wv)
         tab.webView = nil
@@ -772,6 +784,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func navigate(_ tab: Tab, to url: String) {
+        tab.failedURL = nil
         tab.url = url
         tab.interactionState = nil
         if let wv = tab.webView, let u = URL(string: url) {
@@ -1357,7 +1370,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
         case .back: current?.webView?.goBack()
         case .forward: current?.webView?.goForward()
-        case .reload: current?.webView?.reload()
+        case .reload:
+            // Reloading the error page would show it again; load the address that failed.
+            if let c = current, let failed = c.failedURL { navigate(c, to: failed) } else { current?.webView?.reload() }
         case .nextTab: step(1)
         case .prevTab: step(-1)
         case .moveTabUp: moveCurrent(-1)
@@ -1598,12 +1613,41 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var passSigningIn = false
     private var passRetried = false
 
+    /// Says what the coming macOS password window is for, before Lean reads `entry` from the
+    /// Keychain. macOS words that window itself; without this nobody can tell what is asking.
+    /// Returns false if the user cancels.
+    private func passKeychainNotice(entry: String, holds: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "macOS will now ask for your Mac password"
+        alert.informativeText = """
+            Lean keeps \(holds) in the macOS Keychain, in the entry “\(entry)”. This is a new build \
+            of Lean, so macOS asks you before it hands the entry over.
+
+            The next window comes from macOS. Enter the password you log in to this Mac with, and \
+            choose Always Allow. With Allow, macOS asks again at every use.
+
+            It is not your Proton password. Lean never asks for that.
+            """
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Cancel")
+        let go = alert.runModal() == .alertFirstButtonReturn
+        window.makeKeyAndOrderFront(nil)
+        focusPage()
+        return go
+    }
+
     /// Not signed in: sign in with the stored access token and carry on, or, without a token, start
     /// Proton's web login in the default browser.
     private func passSignIn(code: Bool) {
         if passSigningIn { flash("Proton Pass: signing in …"); return }
         passSigningIn = true
         if PassStore.hasToken() {
+            if PassStore.tokenWillAsk, !passKeychainNotice(entry: PassStore.tokenLabel,
+                    holds: "the access token that signs it in to Proton Pass") {
+                passSigningIn = false
+                flash("Proton Pass: cancelled")
+                return
+            }
             flash("Proton Pass: signing in …")
             pass.signInWithToken { [weak self] error in
                 guard let self else { return }
@@ -1616,7 +1660,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
             return
         }
-        flash("Proton Pass: not signed in, opening the login in your browser")
+        let alert = NSAlert()
+        alert.messageText = "Sign Lean in to Proton Pass"
+        alert.informativeText = """
+            Lean is not signed in to Proton Pass. Proton's sign-in page opens in your default \
+            browser; confirm the sign-in there, then come back and press the key again.
+
+            You sign in on Proton's page, not in Lean. Lean gets a session of its own and never \
+            sees your Proton password.
+            """
+        alert.addButton(withTitle: "Open Proton's Sign-In Page")
+        alert.addButton(withTitle: "Cancel")
+        let go = alert.runModal() == .alertFirstButtonReturn
+        window.makeKeyAndOrderFront(nil)
+        focusPage()
+        guard go else { passSigningIn = false; flash("Proton Pass: cancelled"); return }
+        flash("Proton Pass: waiting for the sign-in in your browser")
         pass.signIn(open: { NSWorkspace.shared.open($0) }) { [weak self] error in
             self?.passSigningIn = false
             self?.flash(error ?? "Proton Pass: signed in, press the key again")
@@ -1626,7 +1685,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func passStart(code: Bool) {
         guard config.protonPass else { flash("Proton Pass is off; turn it on in the settings"); return }
         guard current?.webView != nil else { return }
-        passAuthorize { [weak self] in self?.passBegin(code: code) }
+        passAuthorize { [weak self] in
+            guard let self else { return }
+            if self.pass.keyWillAsk, !self.passKeychainNotice(entry: PassStore.keyLabel,
+                    holds: "the key to its Proton Pass session") {
+                self.flash("Proton Pass: cancelled")
+                return
+            }
+            self.passBegin(code: code)
+        }
     }
 
     private func passBegin(code: Bool) {
@@ -2281,7 +2348,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let e = error as NSError
         // -999: cancelled, 102: load turned into a download
         if e.code == NSURLErrorCancelled || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
-        let failing = (e.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? ""
+        let tab = tab(for: webView)
+        let failing = (e.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
+            ?? (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString ?? tab?.url ?? ""
+        if let tab, !failing.isEmpty, failing != "about:blank" {
+            tab.failedURL = failing
+            tab.url = failing
+        }
         let esc: (String) -> String = {
             $0.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
         }

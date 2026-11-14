@@ -198,10 +198,14 @@ How the vault is guarded:
 
 - **Lean's own session.** The CLI session lives in `~/.config/lean/pass-session` and is encrypted
   with a key kept in the macOS Keychain and bound to Lean. Running `pass-cli` in a terminal finds
-  no session, and other programs asking the Keychain for the key get a macOS prompt. After a
-  rebuild macOS asks once whether the new build may use the key.
-- **Sign-in.** If there is no session, `gl` opens Proton's login page in the default browser; press
-  `gl` again once it is confirmed.
+  no session, and other programs asking the Keychain for the key get a macOS prompt. A new
+  build of Lean counts as another program: macOS asks for your Mac login password before it
+  hands the key (and the access token, if you stored one) over. Lean says so in a window of its
+  own first, naming the Keychain entry. Choose Always Allow in the macOS window, or it comes
+  back at every use. Signing out on the timer or at quit never brings the macOS window up; if
+  the key is out of reach then, Lean deletes the local session instead.
+- **Sign-in.** If there is no session, `gl` says so and, when you agree, opens Proton's login page
+  in the default browser; press `gl` again once it is confirmed.
 - **Touch ID.** `passTouchId` (default on) asks for Touch ID or the login password before the vault
   is used; one confirmation holds for `passAuthMinutes` (5). Turning it off in the settings asks
   for Touch ID too. Editing `config.json` by hand does not: whoever can write that file already

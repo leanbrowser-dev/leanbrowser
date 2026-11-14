@@ -17,19 +17,79 @@ final class PassStore {
     private static let keyService = "local.lean.browser.pass-session"
     private var key: String?
 
+    // MARK: what macOS will ask
+
+    static let keyLabel = "Lean: Proton Pass session key"
+    static let tokenLabel = "Lean: Proton Pass access token"
+
+    /// What the Keychain takes this build of Lean for: the team of a Developer ID signature, which
+    /// is the same for every build, or else the hash of this one build.
+    private static let buildId: String? = {
+        var code: SecCode?
+        var fixed: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &fixed) == errSecSuccess, let fixed,
+              SecCodeCopySigningInformation(fixed, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let facts = info as? [String: Any] else { return nil }
+        if let team = facts[kSecCodeInfoTeamIdentifier as String] as? String, !team.isEmpty { return "team:" + team }
+        guard let hash = facts[kSecCodeInfoUnique as String] as? Data else { return nil }
+        return hash.map { String(format: "%02x", $0) }.joined()
+    }()
+
+    /// Which build last read which Keychain entry. No secret: it only decides whether Lean
+    /// explains the macOS password window before it appears.
+    private static let grantsFile = Config.dir.appendingPathComponent("pass-keychain.json")
+
+    private static func grants() -> [String: String] {
+        guard let data = try? Data(contentsOf: grantsFile) else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: String] ?? [:]
+    }
+
+    private static func granted(_ service: String) {
+        guard let id = buildId else { return }
+        var all = grants()
+        if all[service] == id { return }
+        all[service] = id
+        if let data = try? JSONSerialization.data(withJSONObject: all) { try? data.write(to: grantsFile, options: .atomic) }
+    }
+
+    /// True if the entry exists. Looks at the entry only, not at its content, so macOS does not ask.
+    private static func exists(_ query: [String: Any]) -> Bool {
+        var q = query
+        q[kSecReturnAttributes as String] = true
+        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// True if macOS will show its password window when this build reads the entry: the entry is
+    /// there and this build has not read it before.
+    private static func willAsk(_ service: String, _ query: [String: Any]) -> Bool {
+        guard exists(query) else { return false }
+        guard let id = buildId else { return true }
+        return grants()[service] != id
+    }
+
+    private static let keyQuery: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                                  kSecAttrService as String: keyService,
+                                                  kSecAttrAccount as String: "session-key"]
+
+    /// True if the next use of the vault makes macOS ask for the login password.
+    var keyWillAsk: Bool { key == nil && PassStore.willAsk(PassStore.keyService, PassStore.keyQuery) }
+    /// The same for the access token, which is read at every sign-in.
+    static var tokenWillAsk: Bool { willAsk(tokenService, tokenQuery) }
+
     /// The session key from the Keychain, created on first use. macOS asks the user before another
     /// program (or a new build of Lean) may read it.
     private func sessionKey() -> String? {
         if let key { return key }
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: PassStore.keyService,
-                                    kSecAttrAccount as String: "session-key"]
+        let query = PassStore.keyQuery
         var read = query
         read[kSecReturnData as String] = true
         var out: AnyObject?
         if SecItemCopyMatching(read as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
            let text = String(data: data, encoding: .utf8), !text.isEmpty {
             key = text
+            PassStore.granted(PassStore.keyService)
             return text
         }
         var bytes = [UInt8](repeating: 0, count: 32)
@@ -37,25 +97,23 @@ final class PassStore {
         let fresh = bytes.map { String(format: "%02x", $0) }.joined()
         var add = query
         add[kSecValueData as String] = Data(fresh.utf8)
-        add[kSecAttrLabel as String] = "Lean: Proton Pass session key"
+        add[kSecAttrLabel as String] = PassStore.keyLabel
         guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { return nil }
+        PassStore.granted(PassStore.keyService)
         key = fresh
         return fresh
     }
 
     // MARK: access token
 
+    private static let tokenService = "local.lean.browser.pass-token"
     private static let tokenQuery: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                                    kSecAttrService as String: "local.lean.browser.pass-token",
+                                                    kSecAttrService as String: tokenService,
                                                     kSecAttrAccount as String: "access-token"]
 
     /// True if a Proton personal access token is stored. Looks at the entry only, not at the token,
     /// so macOS does not ask.
-    static func hasToken() -> Bool {
-        var q = tokenQuery
-        q[kSecReturnAttributes as String] = true
-        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
-    }
+    static func hasToken() -> Bool { exists(tokenQuery) }
 
     /// Stores a personal access token in the Keychain, bound to Lean like the session key; nil
     /// removes it. With a token Lean signs in by itself, without the web login.
@@ -65,8 +123,10 @@ final class PassStore {
         guard let token, !token.isEmpty else { return true }
         var add = tokenQuery
         add[kSecValueData as String] = Data(token.utf8)
-        add[kSecAttrLabel as String] = "Lean: Proton Pass access token"
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        add[kSecAttrLabel as String] = tokenLabel
+        guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { return false }
+        granted(tokenService)
+        return true
     }
 
     private func token() -> String? {
@@ -74,6 +134,7 @@ final class PassStore {
         q[kSecReturnData as String] = true
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        PassStore.granted(PassStore.tokenService)
         return String(data: data, encoding: .utf8)
     }
 
@@ -177,6 +238,15 @@ final class PassStore {
     /// Signs the session out and drops everything kept in memory. With `wait` it blocks for up to
     /// five seconds, for use when the app quits.
     func signOut(wait: Bool = false, _ done: (() -> Void)? = nil) {
+        // Signing out happens on a timer and at quit, where a macOS password window would come
+        // out of nowhere. If reading the key would bring one up, the local session is removed
+        // instead; without its files nothing can use it.
+        if PassStore.idleSeconds() != nil, keyWillAsk {
+            try? FileManager.default.removeItem(at: PassStore.sessionDir)
+            forget()
+            done?()
+            return
+        }
         guard PassStore.idleSeconds() != nil, let binary = PassStore.binary, let env = environment() else {
             forget()
             done?()

@@ -285,6 +285,8 @@ def test_source():
     scripts_source = sources.get("Scripts.swift", "")
     record(browser.count("passConfirm(entry, urls:") >= 2 and "PassStore.matches(urls: urls, pageURL: pageURL)" in browser,
            "source: Proton fill and code compare the address", "")
+    record(browser.count("passKeychainNotice(entry:") >= 3 and "if PassStore.idleSeconds() != nil, keyWillAsk" in pass_source,
+           "source: the macOS password window is announced, and never raised by a sign-out", "")
     record("suffix(2)" not in pass_source.split("static func covers(")[-1].split("static func matches(")[0],
            "source: site match is the exact host or a subdomain", "")
     record('location.hostname' in scripts_source and 'return "moved"' in scripts_source
