@@ -167,13 +167,13 @@ domain; it would replace Proton's MX records.
 
 ## Ko-fi
 
-The page is `https://ko-fi.com/leanbrowserme`. It is linked in `index.html` twice: the Coffee row and
+The page is `https://ko-fi.com/leanbrowserdev`. It is linked in `index.html` twice: the Coffee row and
 the Links row.
 
 ## Before the site goes public
 
 - [ ] `hello@leanbrowser.dev` receives mail
-- [ ] `ko-fi.com/leanbrowserme` opens the right page and has a payout method connected
+- [ ] `ko-fi.com/leanbrowserdev` opens the right page and has a payout method connected
 - [ ] Imprint page with name and address (required in Austria), linked in the footer
 - [ ] `privacy.html` read and agreed with, word by word
 - [ ] KV namespace id in `wrangler.toml`
