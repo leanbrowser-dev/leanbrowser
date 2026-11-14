@@ -495,7 +495,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let data = try? Data(contentsOf: Browser.sessionFile),
            let s = try? JSONDecoder().decode(Session.self, from: data), !s.tabs.isEmpty {
             tabs = s.tabs.map { saved in
-                let tab = Tab(url: saved.url, title: saved.title)
+                // Older builds saved a page that could not be loaded as "about:blank" and kept the
+                // address only as the title. Take it back, so the tab can be edited and retried.
+                let lost = saved.url == "about:blank" && saved.title.range(of: "^https?://\\S+$", options: .regularExpression) != nil
+                let tab = Tab(url: lost ? saved.title : saved.url, title: saved.title)
                 tab.group = saved.group
                 if let name = saved.jiraStatus, let color = saved.jiraColor.flatMap({ NSColor(hex: $0) }) {
                     tab.jiraStatus = (name, color)
@@ -603,7 +606,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func suspend(_ tab: Tab) {
         guard let wv = tab.webView else { return }
-        tab.interactionState = wv.interactionState
+        // The state of the error page is worth nothing; without it, waking loads the address again.
+        tab.interactionState = tab.failedURL == nil ? wv.interactionState : nil
         if let u = wv.url?.absoluteString { tab.took(u) }
         tab.observers = []
         take(wv)
@@ -671,7 +675,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
         closed.append((SessionTab(url: tab.url, title: tab.title, jiraStatus: tab.jiraStatus?.name,
                                   jiraColor: tab.jiraStatus?.color.hex, group: tab.group),
-                       tab.webView?.interactionState ?? tab.interactionState))
+                       tab.failedURL == nil ? (tab.webView?.interactionState ?? tab.interactionState) : nil))
         if closed.count > Browser.closedLimit { closed.removeFirst(closed.count - Browser.closedLimit) }
         // A tab shown in another pane takes that pane with it.
         if let pane = panes.first(where: { $0.tab === tab }), pane !== focused { closePane(pane) }
