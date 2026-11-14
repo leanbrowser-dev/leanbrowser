@@ -8,6 +8,8 @@ struct Theme {
     var dim: NSColor
     var accent: NSColor
     var insert: NSColor
+    /// Fill of the HINT badge in the status line.
+    var hint: NSColor
     var selection: NSColor
     var isDark: Bool
     /// Background, foreground and the six palette colours; shown as a preview in the settings.
@@ -39,6 +41,7 @@ struct Theme {
         dim = color("8") ?? Theme.blend(fg, bg, 0.5)
         accent = color("4") ?? fg
         insert = color("2") ?? fg
+        hint = color("3") ?? accent
         selection = color("selection-background") ?? Theme.blend(bg, fg, 0.2)
         // Some themes use the foreground as selection colour, which would hide the text.
         if abs(Theme.luminance(selection) - Theme.luminance(fg)) < 0.15 { selection = Theme.blend(bg, fg, 0.2) }

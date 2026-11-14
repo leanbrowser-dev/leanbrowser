@@ -1038,19 +1038,24 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func updateStatus() {
         let live = tabs.filter { $0.webView != nil }.count
-        var parts = [mode.rawValue]
+        var parts: [String] = []
         if current?.webView?.isLoading ?? false { parts.append("loading") }
         if !keys.pending.isEmpty { parts.append(keys.pending) }
         parts.append("\(tabs.count) tabs, \(live) live")
         if let message { parts.append(message) }
         parts.append(current?.url ?? "")
-        let head = parts.dropLast().joined(separator: "   ") + "   "
+        let head = "   " + parts.dropLast().joined(separator: "   ") + "   "
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byTruncatingMiddle
         let font = status.font ?? NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        let base: [NSAttributedString.Key: Any] = [
-            .foregroundColor: mode == .normal ? theme.dim : theme.insert, .font: font, .paragraphStyle: para]
-        let text = NSMutableAttributedString(string: head, attributes: base)
+        let base: [NSAttributedString.Key: Any] = [.foregroundColor: theme.dim, .font: font, .paragraphStyle: para]
+        // The mode as a filled block, as Vim status lines show it: the colour tells the mode
+        // from the corner of the eye.
+        let fill = mode == .normal ? theme.insert : mode == .insert ? theme.accent : theme.hint
+        let text = NSMutableAttributedString(string: " \(mode.rawValue) ", attributes: [
+            .foregroundColor: theme.background, .backgroundColor: fill, .paragraphStyle: para,
+            .font: NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .bold)])
+        text.append(NSAttributedString(string: head, attributes: base))
         // The kind of system in front of the address, as full badges.
         if let url = current?.url,
            let m = marks(url, on: theme.background, dimmed: false, lineFont: font, compact: false) {
@@ -1587,6 +1592,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// Called when the app quits.
     func passQuit() {
+        pass.cancelSignIn()
         if config.passLogoutOnQuit { pass.signOut(wait: true) }
     }
 
@@ -1681,8 +1687,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         guard go else { passSigningIn = false; flash("Proton Pass: cancelled"); return }
         flash("Proton Pass: waiting for the sign-in in your browser")
         pass.signIn(open: { NSWorkspace.shared.open($0) }) { [weak self] error in
-            self?.passSigningIn = false
-            self?.flash(error ?? "Proton Pass: signed in, press the key again")
+            guard let self else { return }
+            self.passSigningIn = false
+            guard let error else { self.flash("Proton Pass: signed in, press the key again"); return }
+            // A window, not the status line: the reason has to be readable and stay.
+            let failed = NSAlert()
+            failed.messageText = "Lean is not signed in to Proton Pass"
+            failed.informativeText = error
+            failed.runModal()
+            self.window.makeKeyAndOrderFront(nil)
+            self.focusPage()
         }
     }
 

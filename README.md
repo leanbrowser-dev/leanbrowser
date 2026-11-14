@@ -8,11 +8,24 @@ Small macOS browser shell around WKWebView. Personal tool, not a general-purpose
 
 Needs the Swift toolchain (Command Line Tools are enough). No dependencies.
 
+## Releases
+
+A downloadable build is made on GitHub, not on a developer's Mac: Actions -> Release -> Run
+workflow, or `gh workflow run release.yml`. It builds one app for Apple silicon and Intel
+(`LEAN_UNIVERSAL=1 ./build.sh`, which needs Xcode), zips it and publishes a pre-release named after
+the version, with a checksum file. One commit gives one release; a second run on the same commit
+fails because the tag exists. The release notes carry the install steps.
+
+The app is signed ad hoc, not with a Developer ID, and is not notarised. Downloaded with
+`gh release download` it opens directly; downloaded with a browser, macOS blocks it until
+`xattr -dr com.apple.quarantine Lean.app` is run. See `docs/open-source.md`.
+
 ## Version
 
 `build.sh` stamps each build with `v0.<number of commits>`, for example `v0.014`. The number rises
-with every commit that is pushed and is the same on every Mac at the same commit. A trailing `+`
-means the build contains uncommitted changes. It is shown in the Lean menu, in About Lean and in
+with every commit that is pushed and is the same on every Mac at the same commit. A `+`
+means the build contains uncommitted changes; it is followed by the time of the build
+(`v0.046+ 19:00`), so two such builds can be told apart. It is shown in the Lean menu, in About Lean and in
 the title of the settings window. Rebuild after a pull or a commit to see the new number.
 
 ## Files
@@ -109,7 +122,12 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gC` | randomTheme |
 | `:` | command (command line, see below) |
 
-Focusing a text field switches to insert mode; `Esc` returns to normal mode.
+Focusing a text field switches to insert mode; `Esc` returns to normal mode. `i` switches to it
+by hand and stays there, for pages with keyboard shortcuts of their own; in insert mode only `Esc`,
+Ctrl+Tab and the menu shortcuts are Lean's. The status line shows the mode as a filled block in
+theme colours: green (palette 2) for NORMAL, blue (4) for INSERT, yellow (3) for HINT.
+A page that cannot be loaded is replaced by a short error page. The tab keeps the address that
+failed, so it can be edited (`ge`, or right arrow in the palette), and `r` loads it again.
 In the palette: `<C-j>`/`<C-k>` or `<C-n>`/`<C-p>` move, `Enter` picks, `Esc` closes. Right arrow
 at the end of the text, or `<C-y>`, puts the highlighted row's address into the field for editing.
 Clicking a group header folds it. Clicking the status line opens the URL for editing.
@@ -205,7 +223,10 @@ How the vault is guarded:
   back at every use. Signing out on the timer or at quit never brings the macOS window up; if
   the key is out of reach then, Lean deletes the local session instead.
 - **Sign-in.** If there is no session, `gl` says so and, when you agree, opens Proton's login page
-  in the default browser; press `gl` again once it is confirmed.
+  in the default browser; press `gl` again once it is confirmed. Only one sign-in waits at a
+  time, for at most five minutes, and quitting Lean stops it. If it fails, a window shows what
+  `pass-cli` reported (its error output, never its normal output); a failed vault read shows the
+  reason in the status line.
 - **Touch ID.** `passTouchId` (default on) asks for Touch ID or the login password before the vault
   is used; one confirmation holds for `passAuthMinutes` (5). Turning it off in the settings asks
   for Touch ID too. Editing `config.json` by hand does not: whoever can write that file already
@@ -214,7 +235,10 @@ How the vault is guarded:
   team `2SB5Z68H26`); anything else in its place is not started and gets no key.
 - **Sign-out.** After `passLogoutMinutes` (60, `0` never) without a fill, and when Lean quits
   (`passLogoutOnQuit`). A session left behind by a crash is signed out at the next start once stale.
-- While the CLI runs (well under a second per call) the key is in that process's environment.
+- While the CLI runs the key is in that process's environment, where other programs of the same
+  user can read it: well under a second per vault call, but up to five minutes during a sign-in
+  that waits for the browser. Lean is also not built with the hardened runtime. Against software
+  running as you, the vault is therefore not protected; see `docs/open-source.md`.
 
 Signing in without the web login: store a Proton personal access token in Settings → General →
 "Set access token…". Lean then signs in by itself after Touch ID. A token is read-only if granted

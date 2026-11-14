@@ -13,12 +13,13 @@ else
     BIN=.build/release/Lean
 fi
 # Version: v0.<number of commits>, so it rises with every push and is the same on every Mac.
-# A trailing "+" marks a build that contains uncommitted changes.
+# A "+" marks a build that contains uncommitted changes.
 # 37 commits were made before this repository started; counting goes on from there.
 COUNT=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 37 ))
 NUMBER=$(printf '0.%03d' "$COUNT")
 VERSION="v$NUMBER"
-[ -n "$(git status --porcelain 2>/dev/null)" ] && VERSION="$VERSION+"
+# Builds between two commits would all look the same, so those also carry the time of the build.
+[ -n "$(git status --porcelain 2>/dev/null)" ] && VERSION="$VERSION+ $(date +%H:%M)"
 APP=Lean.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"

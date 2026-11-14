@@ -181,6 +181,20 @@ final class PassStore {
 
     static let notSignedIn = "Proton Pass: not signed in"
 
+    /// What the CLI said when it failed, short enough for a message: the last line of its error
+    /// output. Never its normal output, which can hold a login address or an item.
+    private func reason(_ errors: Data, lines: Int = 1) -> String {
+        // The CLI numbers the causes of an error ("0:", "1:", "2:"); the last line alone is the
+        // innermost one and does not say which file or step it was.
+        var line = (String(data: errors.suffix(2000), encoding: .utf8) ?? "")
+            .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            .suffix(lines).joined(separator: "\n")
+        // Colour codes of a terminal, and the session key should it ever be echoed.
+        line = line.replacingOccurrences(of: "\u{1B}\\[[0-9;]*[A-Za-z]", with: "", options: .regularExpression)
+        if let key, !key.isEmpty { line = line.replacingOccurrences(of: key, with: "…") }
+        return String(line.prefix(200 * lines))
+    }
+
     /// Seconds since the session was last used, or nil if Lean has no session.
     static func idleSeconds() -> TimeInterval? {
         guard let date = (try? FileManager.default.attributesOfItem(atPath: stamp.path))?[.modificationDate] as? Date
@@ -202,18 +216,32 @@ final class PassStore {
     /// Starts Proton's web login: the CLI prints an address, which is opened in the default browser,
     /// and waits until the login is confirmed there. `done` gets an error text or nil.
     func signIn(open: @escaping (URL) -> Void, _ done: @escaping (String?) -> Void) {
+        // One sign-in at a time: an older one still waiting for its browser page would work in
+        // the same session folder as the new one.
+        cancelSignIn()
         guard let binary = PassStore.binary else { done("pass-cli not found"); return }
         guard let env = environment() else { done("Proton Pass: no access to the session key in the Keychain"); return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: binary)
         p.arguments = ["login"]
         p.environment = env
-        let out = Pipe()
+        let out = Pipe(), err = Pipe()
         p.standardOutput = out
-        p.standardError = Pipe()
+        p.standardError = err
+        // Nothing to type into: a question from the CLI fails at once instead of waiting.
+        p.standardInput = FileHandle.nullDevice
         var opened = false
+        var errors = Data()
+        let lock = NSLock()
+        var timedOut = false
+        // Both pipes are read to the end, or a talkative CLI would stop on a full pipe.
+        err.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            lock.lock(); errors.append(data); if errors.count > 8000 { errors = errors.suffix(4000) }; lock.unlock()
+        }
         out.fileHandleForReading.readabilityHandler = { handle in
-            guard !opened, let text = String(data: handle.availableData, encoding: .utf8) else { return }
+            let data = handle.availableData
+            guard !opened, let text = String(data: data, encoding: .utf8) else { return }
             // Only Proton's own login page is opened, whatever else the output contains.
             for word in text.split(whereSeparator: { $0.isWhitespace }) {
                 if let url = URL(string: String(word)), url.scheme == "https",
@@ -226,13 +254,35 @@ final class PassStore {
         }
         p.terminationHandler = { [weak self] proc in
             out.fileHandleForReading.readabilityHandler = nil
+            err.fileHandleForReading.readabilityHandler = nil
+            lock.lock(); let said = errors; lock.unlock()
             DispatchQueue.main.async {
-                if proc.terminationStatus == 0 { self?.touch(); done(nil) } else { done("Proton Pass: login failed or was cancelled") }
+                guard let self else { return }
+                let current = self.signingIn === proc
+                if current { self.signingIn = nil }
+                if proc.terminationStatus == 0 { self.touch(); done(nil); return }
+                // Stopped by Lean itself (a newer sign-in, or quitting): nothing to report.
+                if !current { return }
+                if timedOut { done("Proton Pass: the sign-in was not confirmed within five minutes"); return }
+                if !opened { done("Proton Pass: pass-cli gave no sign-in address.\n\n" + self.reason(said, lines: 8)); return }
+                let why = self.reason(said, lines: 8)
+                done("Proton Pass: the sign-in failed" + (why.isEmpty ? " or was cancelled" : ". pass-cli says:\n\n" + why))
             }
         }
         do { try p.run() } catch { done(error.localizedDescription); return }
+        signingIn = p
         // The CLI waits for the browser; give up after five minutes.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { if p.isRunning { p.terminate() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { if p.isRunning { timedOut = true; p.terminate() } }
+    }
+
+    /// The web sign-in that is waiting for its browser page, if any.
+    private var signingIn: Process?
+
+    /// Stops a sign-in that is still waiting. Also called when the app quits: the CLI would
+    /// otherwise wait on for minutes without Lean.
+    func cancelSignIn() {
+        if let p = signingIn, p.isRunning { p.terminate() }
+        signingIn = nil
     }
 
     /// Signs the session out and drops everything kept in memory. With `wait` it blocks for up to
@@ -361,7 +411,8 @@ final class PassStore {
                     let text = (String(data: errData, encoding: .utf8) ?? "").lowercased()
                     let expired = text.contains("session") || text.contains("authenticat") || text.contains("log in")
                         || text.contains("login")
-                    done(nil, expired ? PassStore.notSignedIn : "Proton Pass: pass-cli failed")
+                    let why = self?.reason(errData) ?? ""
+                    done(nil, expired ? PassStore.notSignedIn : "Proton Pass: pass-cli failed" + (why.isEmpty ? "" : ": " + why))
                 }
             }
         }

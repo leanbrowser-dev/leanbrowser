@@ -19,10 +19,34 @@ Run both checks; later commits may have added something:
 
 ## How people get the app
 
-Building from source needs only the Command Line Tools. Handing out a built `Lean.app` without an
-Apple Developer ID (99 USD a year) and notarisation means every tester sees a Gatekeeper warning
-and has to allow the app by hand. The Developer ID also matters for Proton Pass: the Keychain ties
-the session key to the app's signature, and an ad hoc signature changes with every build.
+Building from source needs only the Command Line Tools. Built apps come from the release
+workflow (`.github/workflows/release.yml`, see "Releases" in the README): ad hoc signed, not
+notarised, as pre-releases of the private repository, so only invited people can download them.
+
+Without an Apple Developer ID (99 USD a year, enrolled with a personal Apple ID, not an
+employer's team) and notarisation, a build downloaded with a browser is blocked by Gatekeeper and
+has to be allowed by hand. The Developer ID also matters for Proton Pass: the Keychain ties the
+session key to the app's signature, and an ad hoc signature changes with every build, so every
+update makes macOS ask for the login password again. Lean announces that window, but only a
+stable signature removes it.
+
+## Proton Pass: open before more people use it
+
+- The session key reaches `pass-cli` through its environment, readable by other programs of
+  the same user while it runs. Check whether the CLI takes the key another way.
+- Build with the hardened runtime (`codesign -o runtime`), and check nothing breaks.
+- An item saved for `example.com` fills on any subdomain without asking. Ask instead, or use a
+  list of public suffixes.
+- Idle sign-out is 60 minutes by default; consider less.
+- The fill path has been used with a real vault only by the maintainer. Tell testers the
+  integration is experimental; it is off by default.
+
+## Linux
+
+Not started. Lean is written against AppKit and WKWebView, so a Linux version is a second
+program: a GTK4 + WebKitGTK shell in a folder of its own (`linux/`), sharing the injected page
+scripts and the default keys and commands once those are moved out of the Swift sources into
+plain files. Flatpak is the fitting bundle (its GNOME runtime ships WebKitGTK).
 
 ## The website
 
