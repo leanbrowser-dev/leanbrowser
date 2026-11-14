@@ -4,7 +4,14 @@ set -e
 cd "$(dirname "$0")"
 # The default SwiftPM build system fails with Command Line Tools only on some macOS
 # versions ("Could not initialize build system"); the native one works there.
-swift build -c release 2>/dev/null || swift build -c release --build-system native
+if [ -n "$LEAN_UNIVERSAL" ]; then
+    # One binary for Apple silicon and Intel. Needs Xcode; the release workflow sets this.
+    swift build -c release --arch arm64 --arch x86_64
+    BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Lean"
+else
+    swift build -c release 2>/dev/null || swift build -c release --build-system native
+    BIN=.build/release/Lean
+fi
 # Version: v0.<number of commits>, so it rises with every push and is the same on every Mac.
 # A trailing "+" marks a build that contains uncommitted changes.
 # 37 commits were made before this repository started; counting goes on from there.
@@ -15,7 +22,7 @@ VERSION="v$NUMBER"
 APP=Lean.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp .build/release/Lean "$APP/Contents/MacOS/Lean"
+cp "$BIN" "$APP/Contents/MacOS/Lean"
 mkdir -p "$APP/Contents/Resources"
 cp Resources/Lean.icns "$APP/Contents/Resources/Lean.icns"   # drawn by scripts/make-icon.sh
 cat > "$APP/Contents/Info.plist" <<PLIST

@@ -1,0 +1,63 @@
+# Builds Lean.app on a GitHub runner and publishes it as a pre-release of this repository.
+# Start it by hand: Actions > Release > Run workflow, or `gh workflow run release.yml`.
+# The version is the one build.sh stamps (v0.<commit count>), so one commit gives one release.
+#
+# The app is signed ad hoc, not with a Developer ID, and is not notarised. macOS blocks it when
+# it was downloaded with a browser; the release notes say how to open it.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # build.sh counts the commits
+
+      - name: Build
+        run: LEAN_UNIVERSAL=1 ./build.sh
+
+      - name: Package
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :LeanVersion' Lean.app/Contents/Info.plist)
+          case "$VERSION" in *+) echo "the build contains uncommitted changes" >&2; exit 1 ;; esac
+          lipo -archs Lean.app/Contents/MacOS/Lean
+          codesign --verify --strict Lean.app
+          ZIP="Lean-$VERSION-macos.zip"
+          ditto -c -k --keepParent Lean.app "$ZIP"
+          shasum -a 256 "$ZIP" > "$ZIP.sha256"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          Closed alpha build for macOS 13 or later, Apple silicon and Intel.
+
+          **Install**
+
+              gh release download $VERSION -R $GITHUB_REPOSITORY -p '*.zip'
+              unzip $ZIP && mv Lean.app /Applications/ && open /Applications/Lean.app
+
+          Downloaded this way the app opens directly. Downloaded with a browser, macOS blocks it,
+          because the app is not notarised by Apple yet. Then run this once:
+
+              xattr -dr com.apple.quarantine /Applications/Lean.app
+
+          **Check the download**
+
+              shasum -a 256 -c $ZIP.sha256
+
+          Built from commit $GITHUB_SHA.
+          NOTES
+          sed -i '' 's/^          //' notes.md
+          gh release create "$VERSION" "$ZIP" "$ZIP.sha256" \
+            --target "$GITHUB_SHA" --prerelease --title "Lean $VERSION" --notes-file notes.md
