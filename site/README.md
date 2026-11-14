@@ -7,6 +7,8 @@ Cloudflare Pages, one Pages Function, one KV namespace. No build step, no depend
 
 - `public/index.html` -- the page
 - `public/privacy.html` -- what the site and the alpha form store
+- `public/imprint.html` -- name and place of the site's owner, required in Austria. Kept out of search
+  engines (`noindex`) and out of the sitemap, but linked in every footer: it has to stay reachable.
 - `public/docs/` -- the documentation, one plain HTML page per topic
 - `public/shots/` -- screenshots of Lean, shown on `/docs/` and on the home page
 - `public/card.png` -- the picture shown when a link to the site is shared (1200 x 630)
@@ -95,6 +97,10 @@ Each request is one KV entry with the key `alpha:<email>` and the value
 
     {"email": "...", "n": 12, "browser": "Arc", "vim": "daily", "note": "...", "at": "2026-11-14T08:30:00.000Z"}
 
+The first round has 50 seats (`ROUND_SEATS` in `alpha.js`, and the same number in the form's header in
+`index.html` and in the message in `app.js`). Later requests are stored the same way and are told
+they are on the waiting list.
+
 `n` is the place in the queue; invite in that order. It is not shown to the sender. A second
 request from the same address changes nothing and gets the same answer as a first one, so the
 form cannot be used to find out whether an address is on the list.
@@ -174,7 +180,7 @@ the Links row.
 
 - [ ] `hello@leanbrowser.dev` receives mail
 - [ ] `ko-fi.com/leanbrowserdev` opens the right page and has a payout method connected
-- [ ] Imprint page with name and address (required in Austria), linked in the footer
+- [x] Imprint page with name and place, linked in the footer. Add the full postal address if Lean is ever sold.
 - [ ] `privacy.html` read and agreed with, word by word
 - [ ] KV namespace id in `wrangler.toml`
 - [ ] Custom domains added, one redirecting to the other

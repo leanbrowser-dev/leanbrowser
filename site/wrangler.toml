@@ -6,4 +6,4 @@ pages_build_output_dir = "public"
 #   npx wrangler kv namespace create ALPHA
 [[kv_namespaces]]
 binding = "ALPHA"
-id = "REPLACE_WITH_NAMESPACE_ID"
+id = "1c38d9299d5a423d8116238ba8a47956"

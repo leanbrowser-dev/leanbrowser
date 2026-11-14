@@ -12,6 +12,9 @@
 // The answer is the same for a new address and for one that is already stored, and the limits
 // are checked before the lookup, so the form cannot be used to find out who is on the list.
 
+// Seats in the first round of invitations. Requests after that are stored the same way and are
+// told that they are on the waiting list.
+const ROUND_SEATS = 50;
 // New requests per day. Three writes each stays under the 1000 writes a day of the free KV plan.
 const DAILY_CAP = 300;
 // New requests per hour from one IP address.
@@ -143,9 +146,13 @@ export async function onRequestPost({ request, env }) {
   const today = meta.day === day ? Number(meta.today) || 0 : 0;
   if (today >= DAILY_CAP) return json({ ok: false, error: busy }, 429);
 
+  // Whether the first round is taken. It depends on the total alone, never on the address, so
+  // the answer stays the same for an address that is stored and one that is not.
+  const full = meta.n >= ROUND_SEATS;
+
   // A second request from the same address keeps the first date and number, and is answered
   // like a first one.
-  if (existing) return json({ ok: true });
+  if (existing) return json({ ok: true, full });
 
   // Not atomic: two requests in the same instant can get the same number. The date decides then.
   const n = meta.n + 1;
@@ -160,7 +167,7 @@ export async function onRequestPost({ request, env }) {
     kv.put("meta:count", JSON.stringify({ n, day, today: today + 1 })),
     kv.put(ipKey, JSON.stringify(sent + 1), { expirationTtl: 3600 }),
   ]);
-  return json({ ok: true });
+  return json({ ok: true, full });
 }
 
 export const onRequest = () => json({ ok: false }, 405);

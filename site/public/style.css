@@ -250,6 +250,10 @@ h1 em { font-style: italic; }
 .list.out s { color: var(--fg); text-decoration-color: var(--red); text-decoration-thickness: 2px; }
 .list.out > div { grid-template-columns: 10rem 1fr; }
 
+.list.plat dt { color: var(--fg); }
+.list.plat dd b { color: var(--dim); }
+.list.plat dd b.on { color: var(--green); }
+
 .term { margin: 1rem 0 0; }
 .term pre { margin: 0; padding: .95rem .8rem; overflow-x: auto; font: inherit; font-size: .8125rem; font-weight: 700; line-height: 1.7; }
 .copy { margin-left: auto; cursor: pointer; background: none; border: 0; padding: 0; color: var(--dim); font: inherit; letter-spacing: inherit; text-transform: inherit; }
@@ -353,6 +357,9 @@ pre.code .copy { position: absolute; top: .6rem; right: .7rem; font-size: .6875r
 .shots3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
 .shots3 .shot figcaption { text-align: left; }
 @media (max-width: 48rem) { .shots3 { grid-template-columns: minmax(0, 1fr); } }
+
+.quiet-link { color: inherit; text-decoration: none; margin-left: 1.2rem; opacity: .75; }
+.quiet-link:hover { opacity: 1; }
 
 /* Privacy page */
 .doc { padding-bottom: 1rem; }

@@ -467,7 +467,13 @@ document.querySelectorAll(".bars").forEach((bars) => {
       form.classList.add("done");
       line("$ lean alpha request --email " + email, "cmd");
       line("request received", "ok");
-      line("Invitations go out in small batches, in the order the requests came in. Watch your inbox.", "dim");
+      if (data.full) {
+        line("The first round of 50 seats is taken. You are on the waiting list.", "big");
+        line("Seats open up in later rounds, in the order the requests came in. If you had already asked, your place is unchanged.", "dim");
+      } else {
+        line("You are on the list for the first round.", "big");
+        line("Invitations go out in small batches, in the order the requests came in. Watch your inbox.", "dim");
+      }
     } else if (res && res.status === 400) {
       line(data.error || "That email address was not accepted. Check it and send again.", "bad");
     } else if (res && res.status === 429) {
