@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command line | Lean docs</title>
+<meta name="description" content="Type : and a command, as in Vim.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/command-line">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Command line | Lean docs">
+<meta property="og:description" content="Type : and a command, as in Vim.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/command-line">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Command line | Lean docs">
+<meta name="twitter:description" content="Type : and a command, as in Vim.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Use</p>
+<h1>Command line</h1>
+<p class="lead">Type : and a command, as in Vim.</p>
+<h2 id="use">Using it</h2>
+<p><kbd>:</kbd> opens a prompt. It lists the commands that start with what you typed. <kbd>Enter</kbd>
+runs the highlighted one (an exact match comes first), <kbd>&lt;C-y&gt;</kbd> completes the name,
+<kbd>Esc</kbd> closes.</p>
+
+<h2 id="commands">Commands</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Command</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td><code>:q</code> <code>:quit</code> <code>:wq</code> <code>:x</code> <code>:bd</code> <code>:tabc</code> <code>:tabclose</code></td><td>close the tab</td></tr>
+<tr><td><code>:qa</code> <code>:qall</code> <code>:wqa</code> <code>:xa</code></td><td>quit Lean; the session is saved</td></tr>
+<tr><td><code>:w</code> <code>:write</code></td><td>save the session</td></tr>
+<tr><td><code>:e</code> <code>:edit</code> <code>:o</code> <code>:open</code></td><td>open; with an address or search text it goes there directly</td></tr>
+<tr><td><code>:tabnew</code> <code>:tabe</code> <code>:tabedit</code> <code>:t</code></td><td>the same in a new tab</td></tr>
+<tr><td><code>:tabn</code> <code>:bn</code> / <code>:tabp</code> <code>:bp</code></td><td>next, previous tab</td></tr>
+<tr><td><code>:b</code> <code>:ls</code> <code>:buffers</code> <code>:tabs</code></td><td>search tabs</td></tr>
+<tr><td><code>:u</code> <code>:undo</code></td><td>reopen the closed tab</td></tr>
+<tr><td><code>:sp</code> <code>:split</code> / <code>:vs</code> <code>:vsplit</code></td><td>split down, split right</td></tr>
+<tr><td><code>:close</code> / <code>:on</code> <code>:only</code></td><td>close this pane, close the other panes</td></tr>
+<tr><td><code>:set</code> / <code>:so</code> <code>:source</code></td><td>settings, reload the config</td></tr>
+<tr><td><code>:colo</code> <code>:colorscheme</code></td><td>another theme</td></tr>
+<tr><td><code>:reload</code> <code>:back</code> <code>:forward</code> <code>:y</code> <code>:yank</code></td><td>reload, back, forward, copy the address</td></tr>
+<tr><td><code>:devtools</code> <code>:console</code> <code>:restart</code></td><td>developer tools, console, restart the tab</td></tr>
+<tr><td><code>:pass</code> <code>:totp</code> <code>:passbolt</code></td><td>fill login, fill one-time code, Passbolt hand-off</td></tr>
+<tr><td><code>:kittens</code></td><td>kittens, for 5 seconds</td></tr>
+</tbody></table></div>
+<p>Every action also works under its own name, for example <code>:foldAll</code>.</p>
+
+<h2 id="own">Your own commands</h2>
+<p>Add them under <code>commands</code> in <code>config.json</code>. The value is an action; for
+<code>open</code> and <code>openNewTab</code> an address may follow, and <code>%s</code> in it
+stands for what you type after the command.</p>
+<pre class="code">&quot;commands&quot;: {
+  &quot;q&quot;: &quot;quit&quot;,
+  &quot;issue&quot;: &quot;openNewTab https://example.atlassian.net/browse/%s&quot;,
+  &quot;mail&quot;: &quot;openNewTab https://mail.example.com/&quot;,
+  &quot;bd&quot;: &quot;none&quot;
+}</pre>
+<p>With this, <code>:issue WEB-214</code> opens that issue in a new tab, <code>:q</code> quits Lean
+instead of closing the tab, and <code>:bd</code> does nothing.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

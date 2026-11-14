@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A look at Lean | Lean docs</title>
+<meta name="description" content="Screenshots of Lean, a small keyboard-driven browser for macOS: tab search, link hints, command line, panes and themes.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="A look at Lean | Lean docs">
+<meta property="og:description" content="Screenshots of Lean, a small keyboard-driven browser for macOS: tab search, link hints, command line, panes and themes.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="A look at Lean | Lean docs">
+<meta name="twitter:description" content="Screenshots of Lean, a small keyboard-driven browser for macOS: tab search, link hints, command line, panes and themes.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Start</p>
+<h1>A look at Lean</h1>
+<p class="lead">Lean is in closed alpha. Until you have a seat, this is what it looks like.</p>
+
+<h2 id="window">The window</h2>
+<figure class="shot "><a href="/shots/main.png"><img src="/shots/main.png" alt="Lean screenshot: the main window" loading="lazy" width="2000" height="1250"></a><figcaption>Fig. 1 / projects on the left, the page on the right, one status line</figcaption></figure>
+
+<h2 id="search">Tab search</h2>
+<figure class="shot "><a href="/shots/search.png"><img src="/shots/search.png" alt="Lean screenshot: tab search" loading="lazy" width="2000" height="1250"></a><figcaption>Fig. 2 / T</figcaption></figure>
+
+<h2 id="hints">Link hints</h2>
+<figure class="shot "><a href="/shots/hints.png"><img src="/shots/hints.png" alt="Lean screenshot: link hints" loading="lazy" width="2000" height="1250"></a><figcaption>Fig. 3 / f</figcaption></figure>
+
+<h2 id="command">Command line</h2>
+<figure class="shot "><a href="/shots/command.png"><img src="/shots/command.png" alt="Lean screenshot: command line" loading="lazy" width="2000" height="1250"></a><figcaption>Fig. 4 / :</figcaption></figure>
+
+<h2 id="panes">Panes</h2>
+<figure class="shot "><a href="/shots/panes.png"><img src="/shots/panes.png" alt="Lean screenshot: three panes" loading="lazy" width="2000" height="1250"></a><figcaption>Fig. 5 / &lt;C-w&gt;v and &lt;C-w&gt;s</figcaption></figure>
+
+<h2 id="themes">Themes</h2>
+<div class="shots3">
+<figure class="shot "><a href="/shots/mocha.png"><img src="/shots/mocha.png" alt="Lean screenshot: Catppuccin Mocha" loading="lazy" width="2000" height="1250"></a><figcaption>Catppuccin Mocha</figcaption></figure>
+<figure class="shot "><a href="/shots/tokyo.png"><img src="/shots/tokyo.png" alt="Lean screenshot: TokyoNight" loading="lazy" width="2000" height="1250"></a><figcaption>TokyoNight</figcaption></figure>
+<figure class="shot "><a href="/shots/light.png"><img src="/shots/light.png" alt="Lean screenshot: Gruvbox Light" loading="lazy" width="2000" height="1250"></a><figcaption>Gruvbox Light</figcaption></figure>
+</div>
+<figure class="shot narrow"><a href="/shots/settings.png"><img src="/shots/settings.png" alt="Lean screenshot: theme settings" loading="lazy" width="1890" height="2200"></a><figcaption>Fig. 6 / g,</figcaption></figure>
+
+<p class="dim">The pages shown inside Lean are invented demo pages.</p>
+<p><a class="coffee" href="/#alpha"><span class="prompt">$</span> lean alpha request <span class="dim">ask for a seat</span></a></p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

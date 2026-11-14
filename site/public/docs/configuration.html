@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration | Lean docs</title>
+<meta name="description" content="One JSON file holds everything. The settings window edits the same file.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/configuration">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Configuration | Lean docs">
+<meta property="og:description" content="One JSON file holds everything. The settings window edits the same file.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/configuration">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Configuration | Lean docs">
+<meta name="twitter:description" content="One JSON file holds everything. The settings window edits the same file.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Customize</p>
+<h1>Configuration</h1>
+<p class="lead">One JSON file holds everything. The settings window edits the same file.</p>
+<h2 id="where">Two ways in</h2>
+<p><kbd>g,</kbd> or Cmd+, opens the <b>settings window</b>. Every change is written to
+<code>~/.config/lean/config.json</code> and applies at once.</p>
+<p>Cmd+Opt+, opens <b>the file itself</b>. Projects, URL rules, environments and your own commands
+are edited there. After saving, <kbd>gr</kbd> reloads it. If the file has a mistake, Lean says so and
+runs with the default settings until the file is fixed; the file itself is left as it is.</p>
+
+<h2 id="general">General</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Key</th>
+<th>Default</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>homepage</code></td><td><code>about:blank</code></td><td>the page of a new tab</td></tr>
+<tr><td><code>searchUrl</code></td><td>DuckDuckGo</td><td>where text that is not an address goes; <code>%s</code> is the text</td></tr>
+<tr><td><code>hintChars</code></td><td><code>asdfghjkl</code></td><td>the letters used for link labels</td></tr>
+<tr><td><code>scrollStep</code>, <code>smoothScroll</code></td><td></td><td>how far and how <kbd>j</kbd> and <kbd>k</kbd> scroll</td></tr>
+<tr><td><code>pageZoom</code></td><td></td><td>zoom of all pages</td></tr>
+<tr><td><code>mcpPort</code></td><td><code>8719</code></td><td>port of the server for Claude Code; <code>0</code> turns it off. Read at start only.</td></tr>
+</tbody></table></div>
+
+<h2 id="tabs">Tabs and sidebar</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Key</th>
+<th>Default</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>liveTabs</code></td><td><code>8</code></td><td>tabs that stay awake</td></tr>
+<tr><td><code>autoSuspendMinutes</code></td><td><code>0</code></td><td>puts tabs to sleep after this time; 0 is off</td></tr>
+<tr><td><code>sidebarWidth</code></td><td><code>270</code></td><td>in points; dragging the sidebar's edge sets it</td></tr>
+<tr><td><code>clusterTabs</code></td><td>on</td><td>tabs of one kind together inside a group</td></tr>
+<tr><td><code>jiraHost</code></td><td>empty</td><td>host whose issue tabs show their status</td></tr>
+<tr><td><code>groupIssuesByProject</code></td><td>on</td><td>issue tabs go into the group named like their key</td></tr>
+<tr><td><code>jiraStatusWhenSuspended</code></td><td>on</td><td>sleeping issue tabs keep their status</td></tr>
+<tr><td><code>projects</code>, <code>environments</code></td><td></td><td>see <a href='/docs/projects'>Projects and tabs</a></td></tr>
+</tbody></table></div>
+
+<h2 id="look">Look</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Key</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>theme</code></td><td>a Ghostty theme name, <code>ghostty</code>, <code>random</code>, or <code>light:Name,dark:Name</code>. See <a href='/docs/themes'>Themes</a>.</td></tr>
+<tr><td><code>fontFamily</code>, <code>fontSize</code></td><td>font of sidebar and status line; <code>ghostty</code> uses the font of your Ghostty config</td></tr>
+<tr><td><code>opacity</code></td><td>0.3 to 1; below 1 the sidebar and status line show the blurred desktop</td></tr>
+<tr><td><code>paintPages</code></td><td>repaints every page in the theme colours</td></tr>
+<tr><td><code>accentFromProject</code></td><td>selection and loading bar take the current project's colour</td></tr>
+</tbody></table></div>
+
+<h2 id="keys">Keys and commands</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Key</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>keys</code></td><td>key sequence to action, merged over the defaults. See <a href='/docs/keys#rebind'>Changing keys</a>.</td></tr>
+<tr><td><code>commands</code></td><td>command to action, merged over the defaults. See <a href='/docs/command-line#own'>Your own commands</a>.</td></tr>
+</tbody></table></div>
+
+<h2 id="passwords">Passwords</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Key</th>
+<th>Default</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>protonPass</code></td><td>off</td><td>turns on filling logins from Proton Pass</td></tr>
+<tr><td><code>passTouchId</code></td><td>on</td><td>asks for Touch ID before the vault is used</td></tr>
+<tr><td><code>passAuthMinutes</code></td><td><code>5</code></td><td>how long one Touch ID confirmation holds</td></tr>
+<tr><td><code>passLogoutMinutes</code></td><td><code>60</code></td><td>signs out after this time without a fill; 0 never</td></tr>
+<tr><td><code>passLogoutOnQuit</code></td><td>on</td><td>signs out when Lean quits</td></tr>
+<tr><td><code>passboltUrl</code>, <code>passboltApp</code>, <code>passboltProfile</code></td><td></td><td>where the Passbolt hand-off goes</td></tr>
+<tr><td><code>clipboardClearSeconds</code></td><td><code>30</code></td><td>wipes a copied password from the clipboard after you return</td></tr>
+</tbody></table></div>
+
+<h2 id="sync">The same config on every Mac</h2>
+<p>Put <code>config.json</code> into your dotfiles and link it into <code>~/.config/lean/</code>.
+With GNU Stow, use <code>stow --no-folding</code>, so the folder stays a real folder and only the
+config is a link. The session, the token and the Proton Pass sign-in then stay on each Mac, where
+they belong.</p>
+<p>The config names your hosts and projects. Keep it out of public repositories if those are not
+public knowledge.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

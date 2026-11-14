@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limits | Lean docs</title>
+<meta name="description" content="What Lean does not do, and what to do when a page misbehaves.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/limits">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Limits | Lean docs">
+<meta property="og:description" content="What Lean does not do, and what to do when a page misbehaves.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/limits">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Limits | Lean docs">
+<meta name="twitter:description" content="What Lean does not do, and what to do when a page misbehaves.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Reference</p>
+<h1>Limits</h1>
+<p class="lead">What Lean does not do, and what to do when a page misbehaves.</p>
+<h2 id="missing">Not there</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Missing</th>
+<th>Why, or what instead</th>
+</tr></thead><tbody>
+<tr><td>Extensions</td><td>Chrome extensions cannot be loaded. WebKit only loads Safari-style extensions, and Lean does not support those either.</td></tr>
+<tr><td>Passkeys</td><td>They need a permission Apple grants to few browsers. Use a password and a one-time code.</td></tr>
+<tr><td>History</td><td>There is none. Closed tabs can be reopened with <kbd>X</kbd>; the last 25 are kept.</td></tr>
+<tr><td>Bookmarks</td><td>Quick-launch entries in the config take their place. See <a href='/docs/projects'>Projects and tabs</a>.</td></tr>
+<tr><td>Ad blocking</td><td>Not built in.</td></tr>
+<tr><td>Private windows</td><td>One window, one profile.</td></tr>
+<tr><td>Certificate override</td><td>A site with a self-signed certificate cannot be opened.</td></tr>
+<tr><td>Saving logins</td><td>Lean fills from Proton Pass; it does not save into it.</td></tr>
+</tbody></table></div>
+<p>If you need one of these every day, Lean is your second browser, not your first.</p>
+
+<h2 id="hung">A page hangs</h2>
+<p>A page that stops responding gets a <code>✕</code> in the sidebar. <kbd>gX</kbd>, Cmd+Shift+R or
+<code>:restart</code> gives the tab a new process. Other tabs are not touched.</p>
+
+<h2 id="devtools">Looking inside a page</h2>
+<p><kbd>gd</kbd> or Cmd+Opt+I opens the Web Inspector with elements, console, network and sources.
+<kbd>gD</kbd> or Cmd+Opt+C goes straight to the console.</p>
+
+<h2 id="config">The config does not load</h2>
+<p>If <code>config.json</code> has a mistake, Lean shows the error and runs with the
+default settings; your projects and keys are back once the file is fixed. Fix the file (Cmd+Opt+,) and press <kbd>gr</kbd>. To start over, delete the file; Lean
+writes the defaults at the next start.</p>
+
+<h2 id="keys">A key does nothing</h2>
+<p>Check the mode in the status line. In insert mode the keys type into the page; <kbd>Esc</kbd>
+returns to normal mode. If a page grabs a key you want, the Cmd shortcuts still work.</p>
+
+<h2 id="help">Still stuck</h2>
+<p>Write to <a href="mailto:hello@leanbrowser.dev">hello@leanbrowser.dev</a> with your version and
+what you did.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

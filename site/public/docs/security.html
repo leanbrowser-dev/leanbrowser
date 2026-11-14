@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security | Lean docs</title>
+<meta name="description" content="What Lean does to stay out of trouble, and what is on you.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/security">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Security | Lean docs">
+<meta property="og:description" content="What Lean does to stay out of trouble, and what is on you.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/security">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Security | Lean docs">
+<meta name="twitter:description" content="What Lean does to stay out of trouble, and what is on you.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Reference</p>
+<h1>Security</h1>
+<p class="lead">What Lean does to stay out of trouble, and what is on you.</p>
+<h2 id="engine">The engine is the system's</h2>
+<p>Pages are drawn by the WebKit that comes with macOS, the same engine as Safari. Lean ships no
+engine of its own, so security fixes for it arrive with macOS and Safari updates.
+<b>Keep macOS current.</b> An old macOS means an old engine, in Lean as in Safari.</p>
+
+<h2 id="pages">Pages cannot reach Lean</h2>
+<ul>
+  <li>The scripts Lean adds to a page (for scrolling, link labels, filling logins) run in a world
+  of their own. The page cannot see or call them.</li>
+  <li>A page cannot open new tabs unless you clicked.</li>
+  <li>Downloads are marked as coming from the internet, so macOS checks them when you open them.</li>
+</ul>
+
+<h2 id="server">The server for Claude Code</h2>
+<ul>
+  <li>Listens on <code>127.0.0.1</code> only.</li>
+  <li>Needs a token, compared in a way that leaks nothing through timing.</li>
+  <li>Refuses requests from web pages and under any host name other than <code>127.0.0.1</code>
+  or <code>localhost</code>.</li>
+  <li>Drops half-sent requests after 5 seconds and serves at most 32 connections.</li>
+  <li>Its tools read and navigate. None clicks, types, runs a script or touches passwords.</li>
+</ul>
+<p>More on the <a href="/docs/claude-code">Claude Code</a> page.</p>
+
+<h2 id="passwords">Passwords</h2>
+<p>Touch ID before the vault is used, a sign-in that belongs to Lean alone, a check of the saved
+address before every fill, and nothing written to disk. Details on the
+<a href="/docs/passwords#proton-guard">Passwords</a> page.</p>
+
+<h2 id="files">Files</h2>
+<p><code>~/.config/lean</code> is readable by you alone, and so are the session and the token
+inside it.</p>
+
+<h2 id="tested">It is attacked on purpose</h2>
+<p>A test that ships with Lean's source starts a throwaway copy and goes at it: requests without
+the token, look-alike host names such as <code>127.0.0.1.evil.example</code>, a stolen token sent
+from a web page, oversized and deeply nested requests, connection floods, and a hostile page that
+breaks the JavaScript built-ins and fakes Lean's functions. It runs after every change to the
+server, the page scripts or the password code.</p>
+
+<h2 id="report">Reporting a problem</h2>
+<p>Write to <a href="mailto:hello@leanbrowser.dev">hello@leanbrowser.dev</a>. Say which version
+you run (Lean menu) and how to reproduce it.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

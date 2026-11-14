@@ -27,7 +27,7 @@ const env = {
 
 const types = {
   ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
-  ".png": "image/png", ".woff2": "font/woff2",
+  ".png": "image/png", ".woff2": "font/woff2", ".xml": "application/xml", ".txt": "text/plain",
 };
 
 http.createServer(async (req, res) => {
@@ -46,10 +46,12 @@ http.createServer(async (req, res) => {
   }
   let p = path.normalize(decodeURIComponent(req.url.split("?")[0]));
   if (p.endsWith("/")) p += "index.html";
-  const file = path.join(root, p);
+  let file = path.join(root, p);
+  // As on Cloudflare Pages: /docs/keys serves docs/keys.html.
+  if (!path.extname(file) && fs.existsSync(file + ".html")) file += ".html";
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-    res.writeHead(404);
-    res.end("not found");
+    res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(fs.readFileSync(path.join(root, "404.html")));
     return;
   }
   res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });

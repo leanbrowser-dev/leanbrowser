@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects and tabs | Lean docs</title>
+<meta name="description" content="Tell Lean where your work lives, and it sorts the tabs for you.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/projects">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Projects and tabs | Lean docs">
+<meta property="og:description" content="Tell Lean where your work lives, and it sorts the tabs for you.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/projects">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Projects and tabs | Lean docs">
+<meta name="twitter:description" content="Tell Lean where your work lives, and it sorts the tabs for you.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Use</p>
+<h1>Projects and tabs</h1>
+<p class="lead">Tell Lean where your work lives, and it sorts the tabs for you.</p>
+<h2 id="projects">Projects</h2>
+<p>A project is a named group in the sidebar with a colour and a list of rules. A rule is a piece
+of text that is looked for in a tab's address. The first rule that matches decides the group.
+Projects are edited in <code>config.json</code> (Cmd+Opt+, opens it; <kbd>gr</kbd> reloads it).</p>
+<pre class="code">&quot;projects&quot;: [
+  {
+    &quot;name&quot;: &quot;shop&quot;,
+    &quot;color&quot;: &quot;#fe8019&quot;,
+    &quot;rules&quot;: [
+      { &quot;pattern&quot;: &quot;git.example.com/shop&quot; },
+      { &quot;pattern&quot;: &quot;shop.example.com&quot; },
+      { &quot;pattern&quot;: &quot;localhost:5173&quot;, &quot;label&quot;: &quot;vite&quot; },
+      { &quot;pattern&quot;: &quot;grafana.example.com/d/shop&quot;,
+        &quot;url&quot;: &quot;https://grafana.example.com/d/shop&quot; }
+    ]
+  }
+]</pre>
+<div class="tbl"><table class=""><thead><tr>
+<th>Field</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>pattern</code></td><td>text tested against the address; no wildcards, a plain piece of it</td></tr>
+<tr><td><code>label</code></td><td>a fixed name in the sidebar instead of the page title. Useful for localhost ports.</td></tr>
+<tr><td><code>url</code></td><td>makes the rule a quick-launch entry in the palette. One address, or a list for one entry each.</td></tr>
+</tbody></table></div>
+<p>A tab that matches no rule stays in the general group. Dragging a tab onto another group moves
+it there for good, whatever its address; dragging it back undoes that.</p>
+
+<h2 id="environments">Test, production, localhost</h2>
+<p>An environment is a kind of system. The first one whose pattern is found in a tab's host name
+marks the tab with a coloured tag: in the sidebar, in the tab search and in front of the address
+in the status line.</p>
+<div class="tbl"><table class=""><thead><tr>
+<th>Default</th>
+<th>Matches</th>
+</tr></thead><tbody>
+<tr><td><code>TEST</code></td><td><code>test.</code> <code>-test</code> <code>staging</code> <code>stage.</code> <code>dev.</code> <code>-dev</code> <code>demo</code> <code>acceptance</code> <code>sandbox</code></td></tr>
+<tr><td><code>PROD</code></td><td>nothing yet; add your production host names</td></tr>
+<tr><td><code>LOCAL</code></td><td><code>localhost</code> <code>127.0.0.1</code>, shown as <code>⌂</code></td></tr>
+</tbody></table></div>
+<pre class="code">&quot;environments&quot;: [
+  { &quot;name&quot;: &quot;PROD&quot;, &quot;color&quot;: &quot;#fb4934&quot;, &quot;patterns&quot;: [&quot;shop.example.com&quot;] },
+  { &quot;name&quot;: &quot;TEST&quot;, &quot;color&quot;: &quot;#fabd2f&quot;, &quot;patterns&quot;: [&quot;test.&quot;, &quot;staging&quot;] },
+  { &quot;name&quot;: &quot;LOCAL&quot;, &quot;color&quot;: &quot;#b8bb26&quot;, &quot;patterns&quot;: [&quot;localhost&quot;], &quot;symbol&quot;: &quot;⌂&quot; }
+]</pre>
+<p><code>symbol</code> shows one character in place of the tag in the sidebar and the tab search.
+<code>axis</code> lets a tab carry more than one mark: marks on the same axis exclude each other,
+and the default axis is <code>where</code>. Give a platform mark the axis <code>what</code> and a
+tab can be both <code>TEST</code> and that platform.</p>
+
+<h2 id="jira">Jira issues</h2>
+<p>Set <code>jiraHost</code> to your Jira host name. Issue tabs on it then show the status name in
+the status colour in the sidebar and in the tab search.</p>
+<div class="tbl"><table class=""><thead><tr>
+<th>Setting</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>jiraHost</code></td><td>the host, such as <code>example.atlassian.net</code>. Empty by default.</td></tr>
+<tr><td><code>groupIssuesByProject</code></td><td>issue tabs go into the group named like their key: <code>WEB-214</code> into <code>WEB</code>. A group is created if no project has that name. Default on.</td></tr>
+<tr><td><code>jiraStatusWhenSuspended</code></td><td>a sleeping issue tab keeps the status from when it was last loaded. Default on.</td></tr>
+</tbody></table></div>
+
+<h2 id="sleep">Sleeping tabs</h2>
+<p>Lean keeps the tabs you used last awake and puts the others to sleep. A sleeping tab uses almost
+no memory and reloads when you select it; its scroll position and history come back. Tabs that are
+on screen never sleep.</p>
+<div class="tbl"><table class=""><thead><tr>
+<th>Setting</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>liveTabs</code></td><td>how many tabs stay awake. Default 8.</td></tr>
+<tr><td><code>autoSuspendMinutes</code></td><td>also puts tabs to sleep that were not shown for this long. 0 is off.</td></tr>
+</tbody></table></div>
+
+<h2 id="order">Order inside a group</h2>
+<p>With <code>clusterTabs</code> on (the default), tabs of one kind are listed together inside a
+group: Jira issues, and tabs with the same rule label or host. <kbd>&lt;&lt;</kbd> and <kbd>&gt;&gt;</kbd> move a tab
+up and down. <kbd>za</kbd> folds the current group, <kbd>zM</kbd> all, <kbd>zR</kbd> none.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

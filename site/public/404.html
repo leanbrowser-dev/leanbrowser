@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found | Lean</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1d2021">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav><a href="/">Home</a><a href="/docs/">Docs</a><a class="hot" href="/#alpha">Closed alpha / request access</a></nav>
+</header>
+<main class="doc">
+  <h1>Nothing here</h1>
+  <p>This address leads nowhere. It may have moved.</p>
+  <p><a href="/">Home</a> &nbsp; <a href="/docs/">Docs</a></p>
+</main>
+<footer>
+  <span>Built in Austria by one person</span>
+  <a href="/">Home</a>
+</footer>
+</div>
+</body>
+</html>

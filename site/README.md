@@ -7,6 +7,11 @@ Cloudflare Pages, one Pages Function, one KV namespace. No build step, no depend
 
 - `public/index.html` -- the page
 - `public/privacy.html` -- what the site and the alpha form store
+- `public/docs/` -- the documentation, one plain HTML page per topic
+- `public/shots/` -- screenshots of Lean, shown on `/docs/` and on the home page
+- `public/card.png` -- the picture shown when a link to the site is shared (1200 x 630)
+- `public/sitemap.xml`, `public/robots.txt`, `public/404.html` -- for search engines and wrong addresses
+- `public/docs/docs.js` -- builds the docs navigation, "On this page", previous and next, copy buttons
 - `public/style.css` -- layout and the nine themes (colours of the Ghostty themes of the same name)
 - `public/app.js` -- the working demo window, theme switching, bar charts, the alpha form
 - `public/fonts/` -- JetBrains Mono, served from the site itself (no font service)
@@ -28,12 +33,38 @@ are gone when the server stops.
   in `index.html` (`data-v`) and the date in the note below them.
 - The keys on the page and in the demo are Lean's default keys. If a default changes in
   `Sources/Lean/Config.swift`, change it here too.
+- The docs under `public/docs/` restate the main `README.md` for users: keys, commands, config
+  keys and defaults, Proton Pass, limits. Change the page when the README section changes.
+  To add a page, copy an existing one and add it to the `NAV` list at the top of `docs.js`.
 - The "Left out" list mirrors "Not implemented" in the main `README.md`.
 - The demo uses invented hosts and tickets (`tracker.example.com`, `WEB-214`). Never put real
   host names, tickets or projects on the site.
 - `privacy.html` lists exactly what `functions/api/alpha.js` stores. Change both together.
 - The site loads nothing from other hosts. `_headers` enforces that; do not loosen it for a
   tracker or a font service.
+
+## Search engines and shared links
+
+Every page has a title, a description, a canonical address on `www.leanbrowser.dev`, and the tags
+that social networks and chat apps read for the preview (`og:` and `twitter:`), all pointing at
+`card.png`. The home page also carries a `SoftwareApplication` description as JSON-LD.
+
+- A new page needs the same block of tags in its `<head>` (copy it from a neighbour and change
+  title, description and the two addresses) and a line in `sitemap.xml`.
+- Addresses are written without `.html` (`/docs/keys`), as Cloudflare Pages serves them.
+- `robots.txt` allows everything except `/api/`. To keep AI crawlers out, turn on "Block AI bots"
+  for the domain in the Cloudflare dashboard, or add their user agents to `robots.txt`.
+- After the first deployment, add the site in Google Search Console and Bing Webmaster Tools and
+  submit `https://www.leanbrowser.dev/sitemap.xml`. Both verify ownership with a DNS TXT record.
+- The alpha is closed, so `/docs/` opens with screenshots and there is no installation page;
+  testers get the instructions with their invitation.
+
+## Screenshots
+
+The pictures in `public/shots/` show a throwaway Lean with invented pages (a tracker, a shop, a
+dashboard), never real tabs. Retaking them needs macOS screen recording permission for the
+terminal: start Lean with `LEAN_CONFIG_DIR` set to a demo config and `LEAN_EPHEMERAL=1`, then
+`screencapture -l <window id>`. Do not put a screenshot of real work on the site.
 
 ## First deployment
 

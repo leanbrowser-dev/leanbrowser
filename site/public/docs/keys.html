@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keys | Lean docs</title>
+<meta name="description" content="Every default key, and how to change them.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/keys">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Keys | Lean docs">
+<meta property="og:description" content="Every default key, and how to change them.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/keys">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Keys | Lean docs">
+<meta name="twitter:description" content="Every default key, and how to change them.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Use</p>
+<h1>Keys</h1>
+<p class="lead">Every default key, and how to change them.</p>
+<h2 id="normal">Normal mode</h2>
+<div class="tbl"><table class="keys"><thead><tr>
+<th>Keys</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>scrollDown, scrollUp</td></tr>
+<tr><td><kbd>d</kbd> <kbd>u</kbd> / <kbd>&lt;C-d&gt;</kbd> <kbd>&lt;C-u&gt;</kbd></td><td>scrollHalfDown, scrollHalfUp</td></tr>
+<tr><td><kbd>gg</kbd> <kbd>G</kbd></td><td>scrollTop, scrollBottom</td></tr>
+<tr><td><kbd>H</kbd> <kbd>L</kbd></td><td>back, forward</td></tr>
+<tr><td><kbd>r</kbd></td><td>reload</td></tr>
+<tr><td><kbd>J</kbd> <kbd>K</kbd> / <kbd>gt</kbd> <kbd>gT</kbd> / <kbd>&lt;C-Tab&gt;</kbd> <kbd>&lt;C-S-Tab&gt;</kbd></td><td>nextTab, prevTab. Ctrl+Tab also works in insert mode</td></tr>
+<tr><td><kbd>]</kbd> <kbd>[</kbd></td><td>nextProject, prevProject</td></tr>
+<tr><td><kbd>x</kbd> <kbd>X</kbd></td><td>closeTab, restoreTab</td></tr>
+<tr><td><kbd>&lt;&lt;</kbd> <kbd>&gt;&gt;</kbd></td><td>moveTabUp, moveTabDown inside the tab's group</td></tr>
+<tr><td><kbd>o</kbd></td><td>open in the current tab</td></tr>
+<tr><td><kbd>O</kbd> <kbd>t</kbd></td><td>openNewTab</td></tr>
+<tr><td><kbd>T</kbd> <kbd>&lt;Space&gt;</kbd></td><td>tabSearch</td></tr>
+<tr><td><kbd>f</kbd> <kbd>F</kbd></td><td>hints, hintsNewTab</td></tr>
+<tr><td><kbd>i</kbd></td><td>insertMode</td></tr>
+<tr><td><kbd>/</kbd></td><td>find in the page; Enter keeps the match, Esc closes</td></tr>
+<tr><td><kbd>n</kbd> <kbd>N</kbd></td><td>findNext, findPrev</td></tr>
+<tr><td><kbd>yy</kbd></td><td>copyUrl</td></tr>
+<tr><td><kbd>p</kbd> <kbd>P</kbd></td><td>pasteOpen, pasteOpenNewTab</td></tr>
+<tr><td><kbd>ge</kbd></td><td>editUrl</td></tr>
+<tr><td><kbd>gs</kbd></td><td>toggleSidebar</td></tr>
+<tr><td><kbd>za</kbd> <kbd>zM</kbd> <kbd>zR</kbd></td><td>toggleGroup, foldAll, unfoldAll</td></tr>
+<tr><td><kbd>gr</kbd></td><td>reloadConfig</td></tr>
+<tr><td><kbd>g,</kbd></td><td>settings</td></tr>
+<tr><td><kbd>:</kbd></td><td>command line</td></tr>
+<tr><td><kbd>gl</kbd> <kbd>gL</kbd></td><td>passFill, passTotp (Proton Pass)</td></tr>
+<tr><td><kbd>gb</kbd></td><td>passbolt (hand-off)</td></tr>
+<tr><td><kbd>gd</kbd> <kbd>gD</kbd></td><td>devTools, devConsole</td></tr>
+<tr><td><kbd>gX</kbd></td><td>restartTab: a new process for a page that hangs</td></tr>
+<tr><td><kbd>gp</kbd></td><td>togglePaint: pages in the theme colours</td></tr>
+<tr><td><kbd>gC</kbd></td><td>randomTheme</td></tr>
+</tbody></table></div>
+
+<h2 id="panes">Panes</h2>
+<p>The keys for splitting the window are on the <a href="/docs/panes">Panes</a> page.</p>
+
+<h2 id="palette">In the palette</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Keys</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td><kbd>&lt;C-j&gt;</kbd> <kbd>&lt;C-k&gt;</kbd> or <kbd>&lt;C-n&gt;</kbd> <kbd>&lt;C-p&gt;</kbd></td><td>move down, up</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>pick the highlighted row</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>close</td></tr>
+<tr><td><kbd>→</kbd> at the end of the text, or <kbd>&lt;C-y&gt;</kbd></td><td>put the highlighted row's address into the field for editing</td></tr>
+</tbody></table></div>
+
+<h2 id="menu">Menu shortcuts</h2>
+<p>These work in normal and insert mode, and win over shortcuts of the page.</p>
+<div class="tbl"><table class=""><thead><tr>
+<th>Shortcut</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td>Cmd+T</td><td>new tab</td></tr>
+<tr><td>Cmd+L</td><td>edit the address</td></tr>
+<tr><td>Cmd+K</td><td>search tabs</td></tr>
+<tr><td>Cmd+W</td><td>close tab</td></tr>
+<tr><td>Cmd+Shift+T</td><td>reopen closed tab; the last 25 are kept, also across restarts</td></tr>
+<tr><td>Cmd+R</td><td>reload</td></tr>
+<tr><td>Cmd+F, Cmd+G, Cmd+Shift+G</td><td>find, next, previous</td></tr>
+<tr><td>Cmd+Shift+S</td><td>sidebar</td></tr>
+<tr><td>Cmd+,</td><td>settings</td></tr>
+<tr><td>Cmd+Opt+,</td><td>open the config file</td></tr>
+<tr><td>Cmd+Opt+I, Cmd+Opt+C</td><td>developer tools, console</td></tr>
+<tr><td>Cmd+Shift+R</td><td>restart tab</td></tr>
+<tr><td>Cmd+Shift+L, Cmd+Shift+O</td><td>fill login, fill one-time code</td></tr>
+<tr><td>Cmd+Shift+P</td><td>Passbolt hand-off</td></tr>
+</tbody></table></div>
+
+<h2 id="mouse">With the mouse</h2>
+<p>Click a group header to fold it. Click the status line to edit the address. Drag a tab inside
+its group to reorder it, or onto another group to move it there for good. Drag the sidebar's right
+edge to change its width.</p>
+
+<h2 id="rebind">Changing keys</h2>
+<p>The Keys page of the settings window (<kbd>g,</kbd>) lists every shortcut, has a search field, and
+lets you type a new sequence for any normal-mode key.</p>
+<p>The same lives in <code>config.json</code> under <code>keys</code>, as sequence to action. Your
+entries are merged over the defaults; map a sequence to <code>"none"</code> to unbind it.</p>
+<pre class="code">&quot;keys&quot;: {
+  &quot;s&quot;: &quot;tabSearch&quot;,
+  &quot;&lt;C-e&gt;&quot;: &quot;scrollDown&quot;,
+  &quot;gC&quot;: &quot;none&quot;
+}</pre>
+<p>Notation: <code>j</code>, <code>gg</code>, <code>G</code>, <code>&lt;C-d&gt;</code> for Ctrl+d,
+<code>&lt;Space&gt;</code>, <code>&lt;C-Tab&gt;</code>, <code>&lt;C-S-Tab&gt;</code>.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

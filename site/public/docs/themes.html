@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Themes | Lean docs</title>
+<meta name="description" content="Lean reads Ghostty's theme files, so it can look like your terminal.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/themes">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Themes | Lean docs">
+<meta property="og:description" content="Lean reads Ghostty's theme files, so it can look like your terminal.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/themes">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Themes | Lean docs">
+<meta name="twitter:description" content="Lean reads Ghostty's theme files, so it can look like your terminal.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Customize</p>
+<h1>Themes</h1>
+<p class="lead">Lean reads Ghostty's theme files, so it can look like your terminal.</p>
+<h2 id="pick">Picking a theme</h2>
+<p>The Style page of the settings window (<kbd>g,</kbd>) lists the themes with their colours and
+shows each one live as you move through the list. <kbd>gC</kbd> or <code>:colo</code> jumps to another
+one at random.</p>
+
+<h2 id="values">What <code>theme</code> accepts</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Value</th>
+<th>Result</th>
+</tr></thead><tbody>
+<tr><td><code>"Gruvbox Dark"</code></td><td>the Ghostty theme of that name</td></tr>
+<tr><td><code>"ghostty"</code></td><td>the theme set in your Ghostty config</td></tr>
+<tr><td><code>"light:Catppuccin Latte,dark:Catppuccin Mocha"</code></td><td>follows the appearance of macOS</td></tr>
+<tr><td><code>"random"</code></td><td>a different one at every start</td></tr>
+</tbody></table></div>
+
+<h2 id="where">Where themes come from</h2>
+<p>Lean looks in three places and takes the first file with the name:</p>
+<ol>
+  <li><code>~/.config/lean/themes</code>, for themes only Lean should have</li>
+  <li><code>~/.config/ghostty/themes</code>, your own Ghostty themes</li>
+  <li>the themes that ship inside <code>Ghostty.app</code></li>
+</ol>
+<p>Without Ghostty installed, put theme files into the first folder. A theme file is plain text
+in Ghostty's format (<code>background</code>, <code>foreground</code>, <code>palette</code>).</p>
+
+<h2 id="font">Font</h2>
+<p><code>fontFamily</code> and <code>fontSize</code> set the font of the sidebar and the status
+line. <code>"fontFamily": "ghostty"</code> takes the font from your Ghostty config.</p>
+
+<h2 id="more">More than colours</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Setting</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr><td><code>opacity</code></td><td>below 1, the sidebar and status line show the blurred desktop</td></tr>
+<tr><td><code>accentFromProject</code></td><td>selection and loading bar take the current project's colour</td></tr>
+<tr><td><code>paintPages</code> or <kbd>gp</kbd></td><td>repaints the pages themselves in the theme colours. Crude: it overrides the colours of every page. Good at night, wrong for anything where colour carries meaning.</td></tr>
+</tbody></table></div>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

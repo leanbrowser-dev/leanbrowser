@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panes | Lean docs</title>
+<meta name="description" content="Two pages side by side, or six.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/panes">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Panes | Lean docs">
+<meta property="og:description" content="Two pages side by side, or six.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/panes">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Panes | Lean docs">
+<meta name="twitter:description" content="Two pages side by side, or six.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Use</p>
+<h1>Panes</h1>
+<p class="lead">Two pages side by side, or six.</p>
+<h2 id="split">Splitting</h2>
+<p>The page area can be split, as in Ghostty or Vim. Each pane shows one tab. The focused pane has
+a coloured outline, and the sidebar, the keys and the palette act on it.</p>
+<div class="tbl"><table class=""><thead><tr>
+<th>Keys</th>
+<th>Menu shortcut</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td><kbd>&lt;C-w&gt;v</kbd></td><td>Cmd+D</td><td>split right</td></tr>
+<tr><td><kbd>&lt;C-w&gt;s</kbd></td><td>Cmd+Shift+D</td><td>split down</td></tr>
+<tr><td><kbd>&lt;C-w&gt;h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd></td><td>Cmd+Opt+Arrows</td><td>focus the pane to the left, below, above, right</td></tr>
+<tr><td><kbd>&lt;C-w&gt;w</kbd></td><td></td><td>focus the next pane</td></tr>
+<tr><td><kbd>&lt;C-w&gt;c</kbd></td><td>Cmd+Opt+W</td><td>close the pane; the tab stays open</td></tr>
+<tr><td><kbd>&lt;C-w&gt;o</kbd></td><td></td><td>close the other panes</td></tr>
+</tbody></table></div>
+
+<h2 id="rules">How panes behave</h2>
+<ul>
+  <li>A new pane shows the most recently used tab that is not on screen, or a new tab.</li>
+  <li>Selecting a tab that is already on screen moves the focus to its pane.</li>
+  <li>Clicking into a pane focuses it. Dividers can be dragged.</li>
+  <li>At most 6 panes.</li>
+  <li>The layout, with divider positions and the focused pane, is saved with the session and
+  restored on start.</li>
+</ul>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

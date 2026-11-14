@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First steps | Lean docs</title>
+<meta name="description" content="Ten minutes with the keys you will use all day.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/first-steps">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="First steps | Lean docs">
+<meta property="og:description" content="Ten minutes with the keys you will use all day.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/first-steps">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="First steps | Lean docs">
+<meta name="twitter:description" content="Ten minutes with the keys you will use all day.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Start</p>
+<h1>First steps</h1>
+<p class="lead">Ten minutes with the keys you will use all day.</p>
+<h2 id="modes">Two modes</h2>
+<p>Lean works like Vim. In <b>normal mode</b> the keys are commands: <kbd>j</kbd> scrolls, <kbd>x</kbd>
+closes the tab. When you click into a text field, Lean switches to <b>insert mode</b> and the keys
+type text. <kbd>Esc</kbd> brings you back. The status line at the bottom shows the mode.</p>
+<p>The Cmd shortcuts you know (Cmd+T, Cmd+L, Cmd+W, Cmd+F) work in both modes.</p>
+
+<h2 id="open">Open a page</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Keys</th>
+<th>What happens</th>
+</tr></thead><tbody>
+<tr><td><kbd>o</kbd></td><td>open an address or a search in this tab</td></tr>
+<tr><td><kbd>O</kbd> or <kbd>t</kbd></td><td>the same in a new tab</td></tr>
+<tr><td><kbd>p</kbd> <kbd>P</kbd></td><td>open the address on the clipboard, here or in a new tab</td></tr>
+<tr><td><kbd>ge</kbd></td><td>edit the current address</td></tr>
+</tbody></table></div>
+<p>Text that is not an address is searched with DuckDuckGo. Change that with
+<code>searchUrl</code> in the <a href="/docs/configuration">configuration</a>.</p>
+
+<h2 id="move">Move around</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Keys</th>
+<th>What happens</th>
+</tr></thead><tbody>
+<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>scroll down, up</td></tr>
+<tr><td><kbd>d</kbd> <kbd>u</kbd></td><td>half a page down, up</td></tr>
+<tr><td><kbd>gg</kbd> <kbd>G</kbd></td><td>top, bottom</td></tr>
+<tr><td><kbd>H</kbd> <kbd>L</kbd></td><td>back, forward</td></tr>
+<tr><td><kbd>f</kbd></td><td>put a label on every link; type the label to follow it</td></tr>
+<tr><td><kbd>F</kbd></td><td>the same, but the link opens in a new tab</td></tr>
+<tr><td><kbd>/</kbd></td><td>find in the page; <kbd>n</kbd> <kbd>N</kbd> for the next and previous match</td></tr>
+</tbody></table></div>
+
+<h2 id="tabs">Tabs</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Keys</th>
+<th>What happens</th>
+</tr></thead><tbody>
+<tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>next, previous tab</td></tr>
+<tr><td><kbd>]</kbd> <kbd>[</kbd></td><td>next, previous project</td></tr>
+<tr><td><kbd>T</kbd> or <kbd>Space</kbd></td><td>search all open tabs</td></tr>
+<tr><td><kbd>x</kbd> <kbd>X</kbd></td><td>close the tab, reopen the last closed one</td></tr>
+<tr><td><kbd>yy</kbd></td><td>copy the address</td></tr>
+</tbody></table></div>
+<p>Tabs live in the sidebar, sorted into groups. Out of the box there is one group; you get more
+by <a href="/docs/projects">describing your projects</a>.</p>
+
+<h2 id="sidebar">Reading the sidebar</h2>
+<div class="tbl"><table class=""><thead><tr>
+<th>Sign</th>
+<th>Means</th>
+</tr></thead><tbody>
+<tr><td><code>●</code></td><td>the tab is awake</td></tr>
+<tr><td><code>○</code></td><td>the tab is asleep and reloads when you select it</td></tr>
+<tr><td><code>↻</code></td><td>the page is loading</td></tr>
+<tr><td><code>✕</code></td><td>the page does not respond; <kbd>gX</kbd> restarts it</td></tr>
+</tbody></table></div>
+
+<h2 id="next">Where next</h2>
+<p><kbd>g,</kbd> opens the settings. <kbd>:</kbd> opens a <a href="/docs/command-line">command line</a>,
+where <code>:q</code> does what you expect. The <a href="/docs/keys">full list of keys</a> is
+one page.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person</span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>
