@@ -818,7 +818,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         var kind = ""
     }
 
-    /// Marks of a tab's host: LOCAL, TEST, PROD, OPENDXP or whatever the config defines.
+    /// Marks of a tab's host: LOCAL, TEST, PROD, SHOP or whatever the config defines.
     private func environments(_ url: String) -> [Environment] {
         placement(url).envs.compactMap { $0 < config.environments.count ? config.environments[$0] : nil }
     }

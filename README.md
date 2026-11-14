@@ -48,7 +48,7 @@ A config usually names internal hosts; think before putting it into a public rep
   production host names) and `LOCAL` (`localhost`, `127.0.0.1`). `symbol` shows one character in
   place of the badge in the sidebar and tab search (`LOCAL` uses `⌂`). `axis` lets a tab carry
   more than one mark: marks on the same axis exclude each other, default axis `where`; give a
-  platform mark such as `OPENDXP` the axis `what`.
+  platform mark such as `SHOP` the axis `what`.
 - `liveTabs` -- number of tabs that keep a web view. Others are suspended and reload when selected.
 - `sidebarWidth` -- sidebar width in points. Dragging the sidebar's right edge sets it.
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
