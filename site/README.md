@@ -1,0 +1,150 @@
+# leanbrowser.dev
+
+The website of Lean: one page, a privacy page, and the form for the closed alpha. Static files on
+Cloudflare Pages, one Pages Function, one KV namespace. No build step, no dependencies.
+
+## Files
+
+- `public/index.html` -- the page
+- `public/privacy.html` -- what the site and the alpha form store
+- `public/style.css` -- layout and the nine themes (colours of the Ghostty themes of the same name)
+- `public/app.js` -- the working demo window, theme switching, bar charts, the alpha form
+- `public/fonts/` -- JetBrains Mono, served from the site itself (no font service)
+- `public/_headers` -- security headers and font caching, read by Cloudflare Pages
+- `functions/api/alpha.js` -- `POST /api/alpha`, stores an alpha request
+- `wrangler.toml` -- Pages project name, output folder, KV binding
+- `dev.mjs` -- local preview server
+
+## Preview on this Mac
+
+    node site/dev.mjs          # http://127.0.0.1:8787/
+
+The form works in the preview. Requests go to a store in memory, are printed in the terminal and
+are gone when the server stops.
+
+## What must stay true
+
+- Every number on the page comes from `bench/results/`. After a new benchmark run, update the bars
+  in `index.html` (`data-v`) and the date in the note below them.
+- The keys on the page and in the demo are Lean's default keys. If a default changes in
+  `Sources/Lean/Config.swift`, change it here too.
+- The "Left out" list mirrors "Not implemented" in the main `README.md`.
+- The demo uses invented hosts and tickets (`tracker.example.com`, `WEB-214`). Never put real
+  host names, tickets or projects on the site.
+- `privacy.html` lists exactly what `functions/api/alpha.js` stores. Change both together.
+- The site loads nothing from other hosts. `_headers` enforces that; do not loosen it for a
+  tracker or a font service.
+
+## First deployment
+
+Done once. `wrangler` is run through `npx`, nothing is installed.
+
+    cd site
+    npx wrangler login                          # opens Cloudflare in the browser
+    npx wrangler kv namespace create ALPHA      # prints an id
+
+Put the printed id into `wrangler.toml` in place of `REPLACE_WITH_NAMESPACE_ID`, then:
+
+    npx wrangler pages deploy                   # first run asks to create the project "leanbrowser"
+
+Then in the Cloudflare dashboard: Workers & Pages -> leanbrowser -> Custom domains -> add
+`www.leanbrowser.dev` and `leanbrowser.dev`. The domain is on the same Cloudflare account, so the
+DNS records are created for you. Redirect one name to the other with a redirect rule (Rules ->
+Redirect Rules) so the site has a single address; the page's metadata uses `www.leanbrowser.dev`.
+
+## Later deployments
+
+    cd site && npx wrangler pages deploy
+
+The namespace id in `wrangler.toml` is an identifier, not a secret; it can be committed.
+
+## Alpha requests
+
+Each request is one KV entry with the key `alpha:<email>` and the value
+
+    {"email": "...", "n": 12, "browser": "Arc", "vim": "daily", "note": "...", "at": "2026-11-14T08:30:00.000Z"}
+
+`n` is the place in the queue; invite in that order. It is not shown to the sender. A second
+request from the same address changes nothing and gets the same answer as a first one, so the
+form cannot be used to find out whether an address is on the list.
+
+    cd site
+    npx wrangler kv key list --binding ALPHA --remote --prefix "alpha:"    # all requests
+    npx wrangler kv key get --binding ALPHA --remote "alpha:you@example.com"
+    npx wrangler kv key delete --binding ALPHA --remote "alpha:you@example.com"   # a removal request
+
+Two kinds of other keys sit in the same namespace: `meta:count` (`{n, day, today}`, the running
+total and how many requests came in on `day`) and `rl:<hash>` (new requests from one IP address in
+the last hour; they expire by themselves). Deleting a request does not lower `meta:count`, so
+queue numbers are never given twice. Deleting `meta:count` makes the next request count the
+stored requests once and start from there.
+
+Guards: a hidden field that only bots fill in, a check that the request comes from the site's own
+form, a 4 KB limit on the body, at most 3 new requests an hour from one IP address and 300 new
+requests a day in total (`IP_CAP` and `DAILY_CAP` in `alpha.js`). One request costs three KV reads
+and, for a new address, three writes, whatever the size of the list; 300 a day stays inside the
+free KV plan. Over a limit the form says to try again later.
+
+The function also refuses more than 2 requests within 5 seconds from one IP address. That count
+lives in the memory of one running instance, and Cloudflare runs many and replaces them at will,
+so it only slows a simple script down.
+
+These limits bound what the store and the account can be made to do. They do not stop someone
+from using up the day's 300 with made-up addresses, which closes the form for real people until
+midnight UTC. There is no confirmation email, so an address is not proven to belong to the sender.
+
+### The rate limiting rule (do this once, in the dashboard)
+
+The limit that holds is Cloudflare's own, which counts before the function runs. It is set on a
+zone, so it covers the site on its own domain (leanbrowser.dev). Cloudflare's documentation does
+not say whether it also covers the `*.pages.dev` address; assume it does not.
+
+Dashboard → the zone → Security → WAF → Rate limiting rules → Create rule:
+
+- If incoming requests match: URI Path equals `/api/alpha`
+- With the same characteristics: IP
+- When rate exceeds: 2 requests per 10 seconds
+- Then take action: Block, for 10 seconds
+
+The free plan allows one such rule, a period of 10 seconds, a block of 10 seconds, counting by IP
+and matching on the path. A 5 second period is not offered there. The counters lag by up to a few seconds, so a burst can get a few requests through
+before the block starts. If junk still arrives, add Cloudflare Turnstile to the form and verify
+its token in `alpha.js`.
+
+The privacy page promises: the data is used for the invitation only, is deleted on request, and
+all of it is deleted when the alpha ends. Keep those promises or change the page first.
+
+## Email: hello@leanbrowser.dev
+
+The address is on the page, on the privacy page and in the form's error message. It must exist
+before the site goes public. Two ways; they exclude each other, because a domain's mail (its MX
+records) can point to one provider only.
+
+**A. Cloudflare Email Routing (free, receive only).** Dashboard -> leanbrowser.dev -> Email ->
+Email Routing -> enable, add the address `hello` and the private mailbox it forwards to, confirm
+the link Cloudflare sends there. Mail to hello@ then lands in the private mailbox. Answers go out
+from the private address, unless the mailbox can send under another name (Gmail: "Send mail as"
+with an SMTP service).
+
+**B. Proton Mail with the domain (send and receive).** Needs a paid Proton plan. Proton Mail ->
+Settings -> Domain names -> add `leanbrowser.dev`, then create the records Proton shows (one TXT
+to verify, MX, SPF, DKIM, DMARC) under DNS in the Cloudflare dashboard, set to "DNS only". Then
+add the address `hello`. Mail is sent and received as hello@leanbrowser.dev.
+
+Decided on 14 November 2026: B, Proton Mail. Do not turn on Cloudflare Email Routing for this
+domain; it would replace Proton's MX records.
+
+## Ko-fi
+
+The page is `https://ko-fi.com/leanbrowserme`. It is linked in `index.html` twice: the Coffee row and
+the Links row.
+
+## Before the site goes public
+
+- [ ] `hello@leanbrowser.dev` receives mail
+- [ ] `ko-fi.com/leanbrowserme` opens the right page and has a payout method connected
+- [ ] Imprint page with name and address (required in Austria), linked in the footer
+- [ ] `privacy.html` read and agreed with, word by word
+- [ ] KV namespace id in `wrangler.toml`
+- [ ] Custom domains added, one redirecting to the other
+- [ ] The form tried once on the live site, and the entry found with `kv key list`

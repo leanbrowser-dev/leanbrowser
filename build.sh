@@ -1,0 +1,42 @@
+#!/bin/sh
+# Builds Lean.app next to this script. Usage: ./build.sh && open Lean.app
+set -e
+cd "$(dirname "$0")"
+# The default SwiftPM build system fails with Command Line Tools only on some macOS
+# versions ("Could not initialize build system"); the native one works there.
+swift build -c release 2>/dev/null || swift build -c release --build-system native
+# Version: v0.<number of commits>, so it rises with every push and is the same on every Mac.
+# A trailing "+" marks a build that contains uncommitted changes.
+# 37 commits were made before this repository started; counting goes on from there.
+COUNT=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 37 ))
+NUMBER=$(printf '0.%03d' "$COUNT")
+VERSION="v$NUMBER"
+[ -n "$(git status --porcelain 2>/dev/null)" ] && VERSION="$VERSION+"
+APP=Lean.app
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS"
+cp .build/release/Lean "$APP/Contents/MacOS/Lean"
+mkdir -p "$APP/Contents/Resources"
+cp Resources/Lean.icns "$APP/Contents/Resources/Lean.icns"   # drawn by scripts/make-icon.sh
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Lean</string>
+    <key>CFBundleIdentifier</key><string>local.lean.browser</string>
+    <key>CFBundleExecutable</key><string>Lean</string>
+    <key>CFBundleIconFile</key><string>Lean</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$NUMBER</string>
+    <key>CFBundleVersion</key><string>$COUNT</string>
+    <key>LeanVersion</key><string>$VERSION</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppTransportSecurity</key>
+    <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+</dict>
+</plist>
+PLIST
+codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+echo "Built $APP $VERSION"

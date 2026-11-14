@@ -1,0 +1,5 @@
+.build/
+Lean.app/
+# the maintainer's private notes: links to a place outside the repository, never committed
+/private
+.DS_Store

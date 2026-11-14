@@ -1,0 +1,15 @@
+#!/bin/sh
+# Scans the staged changes for secrets before every commit.
+# Enable once per clone:  git config core.hooksPath scripts/hooks
+# A false alarm can be let through with:  git commit --no-verify
+PATH="$PATH:$HOME/homebrew/bin:/opt/homebrew/bin:/usr/local/bin"
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks is not installed (brew install gitleaks); commit refused."
+    echo "            Use git commit --no-verify to commit without the scan."
+    exit 1
+fi
+if gitleaks protect --staged --redact --no-banner; then
+    exit 0
+fi
+echo "pre-commit: gitleaks found something that looks like a secret; commit refused."
+exit 1

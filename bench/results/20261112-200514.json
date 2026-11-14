@@ -1,0 +1,90 @@
+{
+  "date": "2026-11-12 19:56",
+  "startup_ms": {
+    "lean": [
+      791,
+      369,
+      438,
+      408,
+      457
+    ],
+    "edge": [
+      3757,
+      1276,
+      727,
+      1699,
+      1235
+    ],
+    "chrome": [
+      5808,
+      641,
+      772,
+      697,
+      586
+    ],
+    "comet": [
+      727,
+      1298,
+      727,
+      751,
+      755
+    ],
+    "safari": [
+      1296,
+      1064,
+      1043,
+      1263,
+      1154
+    ]
+  },
+  "memory": [
+    {
+      "variant": "lean",
+      "tabs": 16,
+      "live_tabs": 8,
+      "memory_mb": 1646,
+      "processes": 16,
+      "tabs_shown": true
+    },
+    {
+      "variant": "lean-all",
+      "tabs": 16,
+      "live_tabs": 16,
+      "memory_mb": 2259,
+      "processes": 22,
+      "tabs_shown": true
+    },
+    {
+      "variant": "edge",
+      "tabs": 16,
+      "live_tabs": null,
+      "memory_mb": 1996,
+      "processes": 32,
+      "tabs_shown": true
+    },
+    {
+      "variant": "chrome",
+      "tabs": 16,
+      "live_tabs": null,
+      "memory_mb": 1966,
+      "processes": 32,
+      "tabs_shown": true
+    },
+    {
+      "variant": "comet",
+      "tabs": 16,
+      "live_tabs": null,
+      "memory_mb": 3113,
+      "processes": 40,
+      "tabs_shown": true
+    },
+    {
+      "variant": "safari",
+      "tabs": 16,
+      "live_tabs": null,
+      "memory_mb": 2229,
+      "processes": 39,
+      "tabs_shown": true
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lean | Privacy</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav><a href="/">Home</a><a class="hot" href="/#alpha">Closed alpha / request access</a></nav>
+</header>
+<main class="doc">
+  <h1>Privacy</h1>
+
+  <h2>This website</h2>
+  <p>The site sets no cookies and loads nothing from other companies: no analytics, no fonts from
+  a font service, no trackers. The theme you pick is remembered in your browser's local storage
+  and never leaves it.</p>
+  <p>The site is served by Cloudflare, which processes your IP address to deliver the pages, as
+  any web host does.</p>
+
+  <h2>The alpha request</h2>
+  <p>When you send the request, these things are stored: your email address, the browser and the
+  Vim answer if you picked one, the note if you wrote one, the time, and your number in the
+  queue. They are kept in a Cloudflare database that only the maker of Lean can read. Your IP
+  address is not stored with the request.</p>
+  <p>To keep the form from being flooded, a one-way hash of your IP address is kept for one hour,
+  apart from your request and not linked to it. The address cannot be read back from it.</p>
+  <p>The email address is used to send you the invitation and messages about the alpha. It is not
+  passed on and not used for anything else.</p>
+
+  <h2>Removing your data</h2>
+  <p>Write to <a href="mailto:hello@leanbrowser.dev">hello@leanbrowser.dev</a> from the address
+  you signed up with and your request is deleted. All requests are deleted when the alpha ends.</p>
+
+  <h2>The browser itself</h2>
+  <p>Lean sends nothing to its maker: no usage data, no crash reports, no update checks. Its
+  config, session and token stay in <code>~/.config/lean</code> on your Mac.</p>
+</main>
+<footer>
+  <span>Built in Austria by one person</span>
+  <a href="/">Home</a>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lean | A small keyboard-driven browser for macOS</title>
+<meta name="description" content="Lean is a small macOS browser with Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Closed alpha.">
+<meta property="og:title" content="Lean | A small keyboard-driven browser for macOS">
+<meta property="og:description" content="Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Closed alpha.">
+<meta property="og:image" content="https://www.leanbrowser.dev/icon.png">
+<meta property="og:url" content="https://www.leanbrowser.dev/">
+<link rel="icon" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+// Theme before first paint: the last one picked, else Gruvbox for the system appearance.
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col">
+
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Sections">
+    <a href="#keys">Keys</a>
+    <a href="#claude">Claude Code</a>
+    <a href="#numbers">Numbers</a>
+    <a class="hot" href="#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+
+<main>
+
+<h1>A browser with<br><em>nothing in the way</em></h1>
+
+<figure class="demo">
+  <div class="win" id="win">
+    <div class="win-body">
+      <aside class="side" id="side" aria-label="Demo tabs"></aside>
+      <div class="page" id="page">
+        <div class="progress" id="progress"></div>
+        <div class="page-inner" id="page-inner"></div>
+        <div class="palette" id="palette" hidden>
+          <input id="palette-input" type="text" placeholder="Search tabs" aria-label="Search tabs" autocomplete="off" spellcheck="false">
+          <ul id="palette-list"></ul>
+        </div>
+      </div>
+    </div>
+    <div class="status" id="status">
+      <span class="mode" id="mode">NORMAL</span>
+      <span class="status-env" id="status-env"></span>
+      <span class="status-url" id="status-url"></span>
+      <span class="status-msg" id="status-msg" aria-live="polite"></span>
+      <span class="status-keys" id="status-keys"></span>
+    </div>
+  </div>
+  <figcaption>Fig. 1 / a working model, press the keys below</figcaption>
+</figure>
+
+<section class="row">
+  <h2>Try it</h2>
+  <div>
+    <div class="chips" id="chips">
+      <button data-keys="J"><kbd>J</kbd> next tab</button>
+      <button data-keys="K"><kbd>K</kbd> previous tab</button>
+      <button data-keys="]"><kbd>]</kbd> next project</button>
+      <button data-keys="T"><kbd>T</kbd> search tabs</button>
+      <button data-keys="f"><kbd>f</kbd> follow a link</button>
+      <button data-keys="x"><kbd>x</kbd> close tab</button>
+      <button data-keys="X"><kbd>X</kbd> reopen it</button>
+      <button data-keys="za"><kbd>za</kbd> fold group</button>
+      <button data-keys="gs"><kbd>gs</kbd> sidebar</button>
+      <button data-keys="gC" class="chip-theme"><kbd>gC</kbd> next theme</button>
+    </div>
+    <p class="dim note"><kbd>j</kbd> <kbd>k</kbd> <kbd>d</kbd> <kbd>u</kbd> <kbd>gg</kbd> <kbd>G</kbd>
+    scroll this website, the way they scroll any page in Lean.</p>
+  </div>
+</section>
+
+<section class="row">
+  <h2>Synopsis</h2>
+  <div>
+    <p>Lean is a small macOS browser for people who work in a terminal.</p>
+    <p>Every action is a Vim key. Tabs sort themselves into your projects. The window wears your
+    Ghostty theme. A local MCP server lets Claude Code read the page you are looking at.</p>
+    <p>It starts in <strong>under half a second</strong> and leaves out most of what other
+    browsers add. In essence, <a href="#left-out">it is lean because of what is missing</a>.</p>
+  </div>
+</section>
+
+<section class="row" id="alpha">
+  <h2>Alpha</h2>
+  <div>
+    <form class="req" id="alpha-form" novalidate>
+      <div class="req-head">
+        <span class="on">closed alpha</span><i>/</i><span>macOS 13+</span><i>/</i><span>free</span><i>/</i><span>invitations in small batches</span>
+      </div>
+
+      <div class="req-line">
+        <label for="email"><span class="prompt">$</span> lean alpha request --email</label>
+        <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com" spellcheck="false">
+        <button type="submit" id="alpha-submit">Request access <span aria-hidden="true">⏎</span></button>
+      </div>
+
+      <div class="req-opts">
+        <fieldset>
+          <legend>--from <span class="dim">your browser today, optional</span></legend>
+          <label><input type="radio" name="browser" value="Chrome"><span>Chrome</span></label>
+          <label><input type="radio" name="browser" value="Safari"><span>Safari</span></label>
+          <label><input type="radio" name="browser" value="Arc"><span>Arc</span></label>
+          <label><input type="radio" name="browser" value="Firefox"><span>Firefox</span></label>
+          <label><input type="radio" name="browser" value="Zen"><span>Zen</span></label>
+          <label><input type="radio" name="browser" value="Edge"><span>Edge</span></label>
+          <label><input type="radio" name="browser" value="qutebrowser"><span>qutebrowser</span></label>
+          <label><input type="radio" name="browser" value="other"><span>other</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>--vim <span class="dim">how often you use Vim keys, optional</span></legend>
+          <label><input type="radio" name="vim" value="daily"><span>daily</span></label>
+          <label><input type="radio" name="vim" value="sometimes"><span>sometimes</span></label>
+          <label><input type="radio" name="vim" value="never"><span>never, teach me</span></label>
+        </fieldset>
+        <div class="req-note">
+          <label for="note">--note <span class="dim">optional</span></label>
+          <input id="note" name="note" type="text" maxlength="300" placeholder="what annoys you about your browser" autocomplete="off">
+        </div>
+        <p class="hp" aria-hidden="true"><label>Leave this empty <input name="website" type="text" tabindex="-1" autocomplete="off"></label></p>
+      </div>
+
+      <div class="req-out" id="alpha-out" role="status" hidden></div>
+    </form>
+
+    <ul class="gets">
+      <li><b>a build</b><span>Lean for macOS, and every update while the alpha runs</span></li>
+      <li><b>a direct line</b><span>your bug reports and wishes go to the person who writes the code</span></li>
+      <li><b>no strings</b><span>your email is used for the invitation and nothing else. <a href="/privacy.html">What is stored</a></span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="row" id="keys">
+  <h2>Keys</h2>
+  <div>
+    <dl class="list">
+      <div><dt><kbd>]</kbd> <kbd>[</kbd></dt><dd><b>projects</b> URL rules sort every tab into a sidebar group; Jira issues show their status colour; test, production and localhost carry a mark</dd></div>
+      <div><dt><kbd>f</kbd> <kbd>F</kbd></dt><dd><b>link hints</b> a label on every link and button; type it to follow, here or in a new tab</dd></div>
+      <div><dt><kbd>T</kbd> <kbd>o</kbd></dt><dd><b>palette</b> search open tabs or open an address; your quick-launch entries are in the same list</dd></div>
+      <div><dt><kbd>&lt;C-w&gt;v</kbd></dt><dd><b>panes</b> split the window like a terminal, up to six; the layout survives a restart</dd></div>
+      <div><dt><kbd>gl</kbd> <kbd>gL</kbd></dt><dd><b>Proton Pass</b> fills login and one-time code after Touch ID; checks the address first; keeps no password</dd></div>
+      <div><dt><kbd>gd</kbd> <kbd>gX</kbd></dt><dd><b>developer tools</b> the full Web Inspector, and a new process for a page that hangs</dd></div>
+      <div><dt><kbd>/</kbd> <kbd>n</kbd> <kbd>N</kbd></dt><dd><b>find</b> in the page, next, previous</dd></div>
+      <div><dt><kbd>g,</kbd></dt><dd><b>settings</b> rebind any key; everything is one JSON file, made for your dotfiles</dd></div>
+    </dl>
+    <p class="dim note">The defaults follow Vimium, so your fingers already know most of them.</p>
+  </div>
+</section>
+
+<section class="row">
+  <h2>Themes</h2>
+  <div>
+    <div class="tags" id="themes"></div>
+    <p class="dim note">Click one; it repaints this site the way <kbd>gC</kbd> repaints Lean. Set
+    <code>"theme": "ghostty"</code> and Lean takes colours and font from your Ghostty config.</p>
+  </div>
+</section>
+
+<section class="row" id="claude">
+  <h2>Claude Code</h2>
+  <div>
+    <p>Claude Code can list your tabs, read a page, take a screenshot and open an address. Enough
+    to say “look at the error in the tab I have open”.</p>
+    <div class="term" role="group" aria-label="Terminal command">
+      <div class="term-head"><span class="on">mcp</span><i>/</i><span>127.0.0.1 only</span><i>/</i><span>token</span><button class="copy" id="copy" type="button">copy</button></div>
+<pre id="mcp-cmd"><span class="prompt">$</span> claude mcp add --transport http lean http://127.0.0.1:8719/mcp \
+    --header "Authorization: Bearer $(cat ~/.config/lean/mcp-token)"</pre>
+    </div>
+    <dl class="list tight">
+      <div><dt>reads</dt><dd>and navigates. No tool clicks, types or runs a script in a tab where you are logged in.</dd></div>
+      <div><dt>refuses</dt><dd>requests without the token, from web pages, and from the network.</dd></div>
+      <div><dt>is attacked</dt><dd>on purpose: a script that ships with Lean goes at a throwaway copy with stolen tokens, look-alike host names, floods and a hostile page.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="row" id="numbers">
+  <h2>Numbers</h2>
+  <div>
+    <figure class="chart">
+      <figcaption>launch until a page is shown, median of 5</figcaption>
+      <div class="bars" data-unit=" ms" data-max="1500">
+        <div class="bar lean" data-v="438"><span>Lean</span></div>
+        <div class="bar" data-v="697"><span>Chrome</span></div>
+        <div class="bar" data-v="751"><span>Comet</span></div>
+        <div class="bar" data-v="1154"><span>Safari</span></div>
+        <div class="bar" data-v="1276"><span>Edge</span></div>
+      </div>
+    </figure>
+    <figure class="chart">
+      <figcaption>memory with the same 16 tabs open</figcaption>
+      <div class="bars" data-unit=" MB" data-max="3700">
+        <div class="bar lean" data-v="1646"><span>Lean</span></div>
+        <div class="bar" data-v="1966"><span>Chrome</span></div>
+        <div class="bar" data-v="1996"><span>Edge</span></div>
+        <div class="bar" data-v="2229"><span>Safari</span></div>
+        <div class="bar" data-v="3113"><span>Comet</span></div>
+      </div>
+    </figure>
+    <p class="dim note">One Mac, 12 November 2026; the benchmark script ships with Lean. Lean keeps
+    the 8 tabs used last awake and puts the rest to sleep. With all 16 awake it used 2,259 MB,
+    more than Chrome: the saving comes from sleeping tabs, not from magic.</p>
+  </div>
+</section>
+
+<section class="row" id="left-out">
+  <h2>Left out</h2>
+  <div>
+    <dl class="list out">
+      <div><dt><s>extensions</s></dt><dd>Chrome extensions cannot be loaded</dd></div>
+      <div><dt><s>passkeys</s></dt><dd>need a permission Apple grants to few browsers</dd></div>
+      <div><dt><s>history</s></dt><dd>and bookmarks; open tabs and quick-launch entries are all there is</dd></div>
+      <div><dt><s>ad blocking</s></dt><dd>not built in</dd></div>
+      <div><dt><s>private windows</s></dt><dd>one window, one profile</dd></div>
+      <div><dt><s>own engine</s></dt><dd>pages are drawn by the WebKit of macOS; fixes arrive with system updates</dd></div>
+    </dl>
+    <p class="dim note">If you need one of these every day, Lean is your second browser, not your first.</p>
+  </div>
+</section>
+
+<section class="row" id="coffee">
+  <h2>Coffee</h2>
+  <div>
+    <p>Lean is free. If you like where it is going, you can buy its maker a coffee.</p>
+    <a class="coffee" href="https://ko-fi.com/leanbrowserme" target="_blank" rel="noopener">
+      <span class="prompt">$</span> lean coffee --buy <span class="cup" aria-hidden="true">c[_]</span> <span class="dim">ko-fi.com ↗</span>
+    </a>
+  </div>
+</section>
+
+<section class="row">
+  <h2>Links</h2>
+  <div class="links">
+    <a href="#alpha">Request access</a><i>·</i><a href="/privacy.html">Privacy</a><i>·</i><a href="https://ko-fi.com/leanbrowserme" target="_blank" rel="noopener">Ko-fi ↗</a><i>·</i><a href="mailto:hello@leanbrowser.dev">hello@leanbrowser.dev</a>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <span>Built in Austria by one person</span>
+  <span>theme <button type="button" id="theme-next" class="linkish">next</button></span>
+</footer>
+
+</div>
+<script src="/app.js" defer></script>
+</body>
+</html>

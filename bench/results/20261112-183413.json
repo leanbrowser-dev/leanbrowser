@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-12 18:29",
+  "startup_ms": {},
+  "memory": [
+    {
+      "variant": "lean",
+      "tabs": 16,
+      "live_tabs": 8,
+      "memory_mb": 1511,
+      "processes": 14,
+      "tabs_shown": true
+    },
+    {
+      "variant": "lean-all",
+      "tabs": 16,
+      "live_tabs": 16,
+      "memory_mb": 2534,
+      "processes": 21,
+      "tabs_shown": true
+    },
+    {
+      "variant": "edge",
+      "tabs": 16,
+      "live_tabs": null,
+      "memory_mb": 1981,
+      "processes": 33,
+      "tabs_shown": true
+    },
+    {
+      "variant": "chrome",
+      "tabs": 16,
+      "live_tabs": null,
+      "memory_mb": 2159,
+      "processes": 34,
+      "tabs_shown": true
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+import AppKit
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let browser = Browser()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildMenu()
+        browser.start()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        browser.saveSession()
+        browser.passQuit()
+    }
+
+    private func item(_ title: String, _ action: Selector?, _ key: String, target: AnyObject? = nil) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.target = target
+        return i
+    }
+
+    @objc private func about() {
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: Config.version, .version: ""])
+    }
+
+    private func buildMenu() {
+        let main = NSMenu()
+
+        let app = NSMenu()
+        app.addItem(item("About Lean", #selector(about), "", target: self))
+        let version = item("Version \(Config.version)", nil, "")
+        version.isEnabled = false
+        app.addItem(version)
+        app.addItem(.separator())
+        app.addItem(item("Settings…", #selector(Browser.menuSettings), ",", target: browser))
+        let configFile = item("Edit Config File", #selector(Browser.menuEditConfig), ",", target: browser)
+        configFile.keyEquivalentModifierMask = [.command, .option]
+        app.addItem(configFile)
+        app.addItem(item("Reload Config", #selector(Browser.loadConfig), "", target: browser))
+        app.addItem(.separator())
+        app.addItem(item("Hide Lean", #selector(NSApplication.hide(_:)), "h"))
+        app.addItem(item("Quit Lean", #selector(NSApplication.terminate(_:)), "q"))
+
+        let file = NSMenu(title: "File")
+        file.addItem(item("New Tab", #selector(Browser.menuNewTab), "t", target: browser))
+        file.addItem(item("Open Location", #selector(Browser.menuOpenLocation), "l", target: browser))
+        file.addItem(item("Search Tabs", #selector(Browser.menuTabSearch), "k", target: browser))
+        file.addItem(item("Close Tab", #selector(Browser.menuCloseTab), "w", target: browser))
+        file.addItem(item("Reopen Closed Tab", #selector(Browser.menuRestoreTab), "T", target: browser))
+        file.addItem(item("Reload", #selector(Browser.menuReload), "r", target: browser))
+        file.addItem(item("Toggle Sidebar", #selector(Browser.menuToggleSidebar), "S", target: browser))
+        file.addItem(.separator())
+        // Cmd shortcuts, because a login page usually starts in insert mode.
+        file.addItem(item("Fill Login from Proton Pass", #selector(Browser.menuPassFill), "L", target: browser))
+        file.addItem(item("Fill One-Time Code", #selector(Browser.menuPassTotp), "O", target: browser))
+        file.addItem(item("Look Up in Passbolt", #selector(Browser.menuPassbolt), "P", target: browser))
+
+        let develop = NSMenu(title: "Develop")
+        for (title, sel, key) in [("Developer Tools", #selector(Browser.menuDevTools), "i"),
+                                  ("JavaScript Console", #selector(Browser.menuDevConsole), "c")] {
+            let i = item(title, sel, key, target: browser)
+            i.keyEquivalentModifierMask = [.command, .option]
+            develop.addItem(i)
+        }
+        develop.addItem(.separator())
+        develop.addItem(item("Restart Tab", #selector(Browser.menuRestartTab), "R", target: browser))
+
+        // Same shortcuts as Ghostty's splits.
+        let panes = NSMenu(title: "Panes")
+        panes.addItem(item("Split Right", #selector(Browser.menuSplitRight), "d", target: browser))
+        panes.addItem(item("Split Down", #selector(Browser.menuSplitDown), "D", target: browser))
+        panes.addItem(.separator())
+        let arrows: [(String, Selector, Int)] = [
+            ("Focus Pane Left", #selector(Browser.menuPaneLeft), NSLeftArrowFunctionKey),
+            ("Focus Pane Right", #selector(Browser.menuPaneRight), NSRightArrowFunctionKey),
+            ("Focus Pane Above", #selector(Browser.menuPaneUp), NSUpArrowFunctionKey),
+            ("Focus Pane Below", #selector(Browser.menuPaneDown), NSDownArrowFunctionKey)
+        ]
+        for (title, sel, key) in arrows {
+            let i = item(title, sel, String(UnicodeScalar(key)!), target: browser)
+            i.keyEquivalentModifierMask = [.command, .option]
+            panes.addItem(i)
+        }
+        panes.addItem(.separator())
+        let closePane = item("Close Pane", #selector(Browser.menuClosePane), "w", target: browser)
+        closePane.keyEquivalentModifierMask = [.command, .option]
+        panes.addItem(closePane)
+        panes.addItem(item("Close Other Panes", #selector(Browser.menuCloseOtherPanes), "", target: browser))
+
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(item("Undo", Selector(("undo:")), "z"))
+        edit.addItem(item("Redo", Selector(("redo:")), "Z"))
+        edit.addItem(.separator())
+        edit.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
+        edit.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
+        edit.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
+        edit.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a"))
+        edit.addItem(.separator())
+        edit.addItem(item("Find", #selector(Browser.menuFind), "f", target: browser))
+        edit.addItem(item("Find Next", #selector(Browser.menuFindNext), "g", target: browser))
+        edit.addItem(item("Find Previous", #selector(Browser.menuFindPrev), "G", target: browser))
+
+        for (title, menu) in [("Lean", app), ("File", file), ("Edit", edit), ("Panes", panes), ("Develop", develop)] {
+            let top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            top.submenu = menu
+            main.addItem(top)
+        }
+        NSApp.mainMenu = main
+    }
+}
+
+let delegate = AppDelegate()
+NSApplication.shared.delegate = delegate
+NSApplication.shared.setActivationPolicy(.regular)
+NSApplication.shared.run()

@@ -1,0 +1,17 @@
+# One URL per line. Public pages that need no login, so every browser sees the same content.
+https://example.com/
+https://en.wikipedia.org/wiki/Web_browser
+https://developer.mozilla.org/en-US/docs/Web/JavaScript
+https://github.com/WebKit/WebKit
+https://news.ycombinator.com/
+https://www.apple.com/
+https://nextjs.org/docs
+https://www.typescriptlang.org/docs/
+https://stackoverflow.com/questions
+https://www.bbc.com/news
+https://docs.gitlab.com/
+https://www.atlassian.com/software/jira
+https://react.dev/learn
+https://tailwindcss.com/docs
+https://www.php.net/manual/en/
+https://symfony.com/doc/current/index.html
