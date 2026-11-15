@@ -8,3 +8,7 @@ Sources/Core/Shared.generated.swift
 # Linux build output, and the version linux/build.sh writes
 /linux/out/
 linux/Lean/Version.generated.swift
+# written by site/changes.py at every deployment
+/site/public/changes.html
+/site/public/changes-latest.html
+/site/.dist/

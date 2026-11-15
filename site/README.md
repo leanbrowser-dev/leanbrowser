@@ -21,6 +21,8 @@ Cloudflare Pages, one Pages Function, one KV namespace. No build step, no depend
 - `functions/api/alpha.js` -- `POST /api/alpha`, stores an alpha request, sends a notice without personal data
 - `wrangler.toml` -- Pages project name, output folder, KV binding
 - `dev.mjs` -- local preview server
+- `changes.py` -- writes the page of changes from the git history
+- `deploy.sh` -- runs `changes.py`, then uploads the site
 
 ## Preview on this Mac
 
@@ -87,9 +89,33 @@ Redirect Rules) so the site has a single address; the page's metadata uses `www.
 
 ## Later deployments
 
-    cd site && npx wrangler pages deploy
+    ./site/deploy.sh
 
-The namespace id in `wrangler.toml` is an identifier, not a secret; it can be committed.
+It runs `changes.py` and then `npx wrangler pages deploy`. Commit before deploying, so the newest
+change is on the page of changes.
+
+The upload is a copy of `public/` (`.dist`, removed afterwards) in which every page asks for
+`style.css`, `app.js` and `docs.js` with a version in the address (`/style.css?v=043b654d71`). The
+version is taken from the file's content. Reason: on the domain, Cloudflare tells browsers to keep
+`.css` and `.js` files for four hours (the zone's "Browser Cache TTL"), so without it visitors see
+new pages with the old stylesheet. Do not deploy with plain `wrangler pages deploy`; it skips this.
+
+## The page of changes
+
+`/changes` shows the git history as a graph with two lanes, app and website, and the home page
+shows the newest six. `changes.py` writes both (`public/changes.html`, `public/changes-latest.html`)
+from `git log`; the two files are not committed. They change only when the site is deployed: a
+commit or a push alone does not update the page.
+
+- Public are a commit's first line, short hash, date and version. Never the body.
+- Listed are the types `feat`, `fix`, `perf`, `refactor` and the first commit. `docs`, `chore`,
+  `build`, `test` and the like are left out.
+- A commit with the scope `site` goes on the website lane, everything else on the app lane.
+- `[private]` anywhere in a subject keeps that commit off the page.
+- The script stops if a subject contains an email address, a link or an IP address.
+- The version is the commit's number plus the same offset as in `build.sh` (`OFFSET`).
+
+So: write the first line of a commit as something a stranger may read.
 
 ## Alpha requests
 
@@ -209,6 +235,12 @@ add the address `hello`. Mail is sent and received as hello@leanbrowser.dev.
 
 Decided on 14 November 2026: B, Proton Mail. Do not turn on Cloudflare Email Routing for this
 domain; it would replace Proton's MX records.
+
+## X and GitHub
+
+The Links row of `index.html` links `https://x.com/leanbrowser` and shows "GitHub (soon)" as plain
+text. When the source is public, turn that into a link to the repository. `twitter:site` in the
+page's head names the same account.
 
 ## Ko-fi
 
