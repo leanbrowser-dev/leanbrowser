@@ -149,6 +149,13 @@ final class Browser {
         restoreSession()
         if tabs.isEmpty { select(newTab(url: config.homepage)) }
         gtk_window_present(P(w))
+        // After the window is up, as on the Mac. Linux has no menu bar and no key overview yet,
+        // so new keys and commands are only named in the status line.
+        _ = after(0.3) { [weak self] in
+            guard let self else { return }
+            let items = Novelty.items(keys: self.config.keys, commands: self.config.commands)
+            if let line = Novelty.summary(Novelty.launch(items), items: items) { self.flash(line) }
+        }
     }
 
     // MARK: config and theme

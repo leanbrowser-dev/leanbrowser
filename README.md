@@ -203,6 +203,12 @@ Menu shortcuts: Cmd+T, Cmd+L, Cmd+K, Cmd+W, Cmd+R, Cmd+F, Cmd+G, Cmd+Shift+G (fi
 Cmd+Opt+I (developer tools), Cmd+Opt+C (console), Cmd+Shift+R (restart tab),
 Cmd+Shift+T (reopen closed tab; the last 25 are kept, also across restarts).
 
+**New keys, commands and menu entries** are marked for the first 5 launches after an update brings
+them: one line in the status bar names them, the Keys page of the settings shows "NEW" next to the
+action, and the menu entry carries a "new" badge (macOS 14 and later). Lean remembers what it has
+shown in `~/.config/lean/seen.json`; the first launch only records, and keys or commands you set
+yourself are never marked. Linux shows the status line only.
+
 ## Command line
 
 `:` opens a prompt, as in Vim. It lists the commands that start with what was typed; `Enter` runs

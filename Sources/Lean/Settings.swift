@@ -32,6 +32,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     private var selecting = false
     private let keyTable = NSTableView()
     private var keyRows: [KeyRow] = []
+    /// Actions with a default key that is new (Novelty); their row carries a "NEW" mark.
+    var newActions: Set<String> = []
     private var allKeyRows: [KeyRow] = []
     private let keySearch = NSSearchField()
 
@@ -452,6 +454,13 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         if column?.identifier.rawValue == "a" {
             field = NSTextField(labelWithString: r.title)
             if r.action == nil { field.textColor = .secondaryLabelColor }
+            if let a = r.action, newActions.contains(a) {
+                let text = NSMutableAttributedString(string: r.title + "  ")
+                text.append(NSAttributedString(string: "NEW", attributes: [
+                    .font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.controlAccentColor,
+                    .baselineOffset: 1]))
+                field.attributedStringValue = text
+            }
         } else if r.action == nil {
             field = NSTextField(labelWithString: r.keys)
             field.textColor = .secondaryLabelColor

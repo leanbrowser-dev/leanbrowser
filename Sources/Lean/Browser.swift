@@ -225,6 +225,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // The folder holds the session, the endpoint token and the Proton session: owner only.
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Config.dir.path)
         startExtensions()
+        // After the first paint: one small file, read and written once per launch.
+        DispatchQueue.main.async { [weak self] in self?.markNew() }
         // Mouse buttons 4 and 5 go back and forward, as in other browsers.
         NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { [weak self] e in
             guard let self, e.window === self.window, e.buttonNumber == 3 || e.buttonNumber == 4 else { return e }
@@ -2309,6 +2311,31 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                  ["window": windowFlag], [])
         ]
     }()
+
+    /// Marks default keys, commands and menu entries that are new for the first few launches:
+    /// a badge in the menu (macOS 14+), "NEW" on the Keys page, one line in the status bar.
+    private func markNew() {
+        var items = Novelty.items(keys: config.keys, commands: config.commands)
+        var entries: [String: NSMenuItem] = [:]
+        func walk(_ menu: NSMenu) {
+            for item in menu.items where !item.isSeparatorItem {
+                if let action = item.action, !item.title.isEmpty {
+                    let id = "menu:" + NSStringFromSelector(action)
+                    items[id] = item.title
+                    entries[id] = item
+                }
+                if let sub = item.submenu { walk(sub) }
+            }
+        }
+        if let menu = NSApp.mainMenu { walk(menu) }
+        let marked = Novelty.launch(items)
+        guard !marked.isEmpty else { return }
+        if #available(macOS 14, *) {
+            for id in marked { entries[id]?.badge = NSMenuItemBadge(string: "new") }
+        }
+        settings.newActions = Set(marked.filter { $0.hasPrefix("key:") }.compactMap { items[$0] })
+        if let line = Novelty.summary(marked, items: items) { flash(line + "  (? lists all keys)") }
+    }
 
     /// Loads the configured extensions in the background; problems show in the status line.
     private func startExtensions() {
