@@ -141,59 +141,9 @@ struct Config: Codable {
     }()
     static let file = dir.appendingPathComponent("config.json")
 
-    static let defaultKeys: [String: String] = [
-        "j": "scrollDown", "k": "scrollUp",
-        "d": "scrollHalfDown", "u": "scrollHalfUp",
-        "<C-d>": "scrollHalfDown", "<C-u>": "scrollHalfUp",
-        "gg": "scrollTop", "G": "scrollBottom",
-        "H": "back", "L": "forward", "<C-o>": "back", "<C-i>": "forward",
-        "r": "reload",
-        "J": "nextTab", "K": "prevTab",
-        "gt": "nextTab", "gT": "prevTab", "<C-Tab>": "nextTab", "<C-S-Tab>": "prevTab",
-        "<C-n>": "nextTab", "<C-p>": "prevTab",
-        "]": "nextProject", "[": "prevProject",
-        "x": "closeTab", "X": "restoreTab",
-        "o": "open", "O": "openNewTab", "t": "openNewTab",
-        "T": "tabSearch", "<Space>": "tabSearch",
-        "f": "hints", "F": "hintsNewTab",
-        "i": "insertMode",
-        "yy": "copyUrl",
-        "/": "find", "n": "findNext", "N": "findPrev",
-        "p": "pasteOpen", "P": "pasteOpenNewTab",
-        "ge": "editUrl",
-        "gr": "reloadConfig",
-        "gs": "toggleSidebar", "gn": "notes",
-        "g,": "settings", "?": "showKeys", "gp": "togglePaint", "gC": "randomTheme",
-        "gl": "passFill", "gL": "passTotp", "gb": "passbolt",
-        "<<": "moveTabUp", ">>": "moveTabDown",
-        "<C-w>v": "splitRight", "<C-w>s": "splitDown", "<C-w>w": "paneNext",
-        "<C-w>h": "paneLeft", "<C-w>l": "paneRight", "<C-w>k": "paneUp", "<C-w>j": "paneDown",
-        "<C-w>c": "closePane", "<C-w>o": "closeOtherPanes",
-        "gd": "devTools", "gD": "devConsole", "gX": "restartTab",
-        ":": "command",
-        "za": "toggleGroup", "zM": "foldAll", "zR": "unfoldAll"
-    ]
-
-    static let defaultCommands: [String: String] = [
-        "q": "closeTab", "quit": "closeTab", "wq": "closeTab", "x": "closeTab",
-        "bd": "closeTab", "tabc": "closeTab", "tabclose": "closeTab",
-        "qa": "quit", "qall": "quit", "wqa": "quit", "xa": "quit",
-        "w": "saveSession", "write": "saveSession",
-        "e": "open", "edit": "open", "o": "open", "open": "open",
-        "tabnew": "openNewTab", "tabe": "openNewTab", "tabedit": "openNewTab", "t": "openNewTab",
-        "tabn": "nextTab", "tabnext": "nextTab", "bn": "nextTab",
-        "tabp": "prevTab", "tabprevious": "prevTab", "bp": "prevTab",
-        "b": "tabSearch", "ls": "tabSearch", "buffers": "tabSearch", "tabs": "tabSearch",
-        "u": "restoreTab", "undo": "restoreTab",
-        "sp": "splitDown", "split": "splitDown", "vs": "splitRight", "vsplit": "splitRight",
-        "close": "closePane", "on": "closeOtherPanes", "only": "closeOtherPanes",
-        "set": "settings", "note": "notes", "notes": "notes", "h": "showKeys", "help": "showKeys", "keys": "showKeys", "so": "reloadConfig", "source": "reloadConfig",
-        "colo": "randomTheme", "colorscheme": "randomTheme",
-        "reload": "reload", "back": "back", "forward": "forward", "y": "copyUrl", "yank": "copyUrl",
-        "devtools": "devTools", "console": "devConsole", "restart": "restartTab",
-        "kittens": "kittens",
-        "pass": "passFill", "totp": "passTotp", "passbolt": "passbolt"
-    ]
+    /// Default keys and commands: shared/defaults.json, the same for every port.
+    static let defaultKeys = Shared.defaultKeys
+    static let defaultCommands = Shared.defaultCommands
 
     static func defaults() -> Config {
         var c = Config()

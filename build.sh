@@ -2,6 +2,8 @@
 # Builds Lean.app next to this script. Usage: ./build.sh && open Lean.app
 set -e
 cd "$(dirname "$0")"
+# Page scripts and default keys live in shared/ (one copy for every port); compile them into Swift.
+python3 scripts/gen-shared.py
 # The default SwiftPM build system fails with Command Line Tools only on some macOS
 # versions ("Could not initialize build system"); the native one works there.
 if [ -n "$LEAN_UNIVERSAL" ]; then

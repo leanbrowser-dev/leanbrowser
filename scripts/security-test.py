@@ -282,7 +282,8 @@ def test_source():
 
     browser = sources.get("Browser.swift", "")
     pass_source = sources.get("Pass.swift", "")
-    scripts_source = sources.get("Scripts.swift", "")
+    with open(os.path.join(ROOT, "shared", "scripts", "fill-helpers.js")) as f:
+        scripts_source = f.read()
     record(browser.count("passConfirm(entry, urls:") >= 2 and "PassStore.matches(urls: urls, pageURL: pageURL)" in browser,
            "source: Proton fill and code compare the address", "")
     record(browser.count("passKeychainNotice(entry:") >= 3 and "if PassStore.idleSeconds() != nil, keyWillAsk" in pass_source,

@@ -3,3 +3,5 @@ Lean.app/
 # the maintainer's private notes: links to a place outside the repository, never committed
 /private
 .DS_Store
+# compiled from shared/ by scripts/gen-shared.py on each build
+Sources/Lean/Shared.generated.swift

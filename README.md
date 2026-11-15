@@ -8,6 +8,12 @@ Small macOS browser shell around WKWebView. Personal tool, not a general-purpose
 
 Needs the Swift toolchain (Command Line Tools are enough). No dependencies.
 
+`shared/` holds what every port of Lean uses unchanged: the scripts injected into pages
+(`shared/scripts/`) and the default keys and commands (`shared/defaults.json`). Change them there,
+not in the Swift code: `build.sh` runs `scripts/gen-shared.py`, which compiles them into
+`Sources/Lean/Shared.generated.swift` (not committed). Run that script once before a bare
+`swift build` or before opening the package in an editor.
+
 ## Releases
 
 A downloadable build is made on GitHub, not on a developer's Mac: Actions -> Release -> Run
