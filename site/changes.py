@@ -29,7 +29,9 @@ LATEST = 6
 X = {"app": 11, "site": 31, "linux": 51}
 WIDTH = 64
 # Branches shown as a lane of their own while they are not merged into main.
-BRANCHES = ["linux"]
+# Lanes besides app and site, each with the folder that marks its commits (see lane()). A branch
+# of the same name that is not merged yet is shown on that lane too.
+LANES = {"linux": "linux/"}
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
@@ -45,10 +47,38 @@ def parse(subject, first):
 
 
 def log(*revs):
+    """(hash, time, day, subject, files) per commit, oldest first; merge commits are left out."""
     out = subprocess.run(
-        ["git", "-C", str(SITE), "log", "--reverse", "--date=short", "--format=%h%x09%ct%x09%ad%x09%s", *revs],
+        ["git", "-C", str(SITE), "log", "--reverse", "--no-merges", "--date=short", "--name-only",
+         "--format=%x00%h%x09%ct%x09%ad%x09%s", *revs],
         check=True, capture_output=True, text=True).stdout
-    return [line.split("\t", 3) for line in out.splitlines()]
+    rows = []
+    for block in out.split("\0")[1:]:
+        head, _, rest = block.partition("\n")
+        rows.append((*head.split("\t", 3), [f for f in rest.splitlines() if f]))
+    return rows
+
+
+def lane(scope, subject, files):
+    """Which lane a commit belongs on. The scope decides if it names a lane; otherwise the files
+    do: only website files -> site; files of a port's folder, with the port named in the subject
+    or no macOS files touched -> that port; everything else -> app (the Mac and what is shared)."""
+    if scope == "site" or scope in LANES:
+        return scope
+    if files and all(f.startswith("site/") for f in files):
+        return "site"
+    mac = any(f.startswith("Sources/Lean/") for f in files)
+    for name, folder in LANES.items():
+        if any(f.startswith(folder) for f in files) and (not mac or name in subject.lower()):
+            return name
+    return "app"
+
+
+def version(short):
+    """The version a build of that commit shows: every commit it contains, as in build.sh."""
+    count = int(subprocess.run(["git", "-C", str(SITE), "rev-list", "--count", short],
+                               check=True, capture_output=True, text=True).stdout)
+    return count, "v0.%03d" % (count + OFFSET)
 
 
 def branch(name):
@@ -61,28 +91,21 @@ def branch(name):
 
 
 def commits():
-    """Listed commits, oldest first: the main branch (lanes app and site), and what a branch in
-    BRANCHES has on top of it (a lane of its own, until it is merged)."""
+    """Listed commits, oldest first: everything on main, and what a branch named like a lane in
+    LANES has on top of main while it is not merged."""
     main = branch("main") or "HEAD"
+    found = [(c, "") for c in log(main)]
+    for name in LANES:
+        ref = branch(name)
+        if ref:
+            found += [(c, name) for c in log(f"{main}..{ref}")]
     rows = []
-    for number, (short, stamp, day, subject) in enumerate(log(main), start=1):
-        p = parse(subject, number == 1)
+    for (short, stamp, day, subject, files), on_branch in found:
+        count, ver = version(short)
+        p = parse(subject, count == 1)
         if p:
             rows.append({"hash": short, "at": int(stamp), "day": day, "kind": p[0], "text": p[2],
-                         "lane": "site" if p[1] == "site" else "app", "version": "v0.%03d" % (number + OFFSET)})
-    for name in BRANCHES:
-        ref = branch(name)
-        if not ref:
-            continue
-        for short, stamp, day, subject in log("--no-merges", f"{main}..{ref}"):
-            p = parse(subject, False)
-            if not p:
-                continue
-            # The version a build of that commit shows: every commit it contains, as in build.sh.
-            count = int(subprocess.run(["git", "-C", str(SITE), "rev-list", "--count", short],
-                                       check=True, capture_output=True, text=True).stdout)
-            rows.append({"hash": short, "at": int(stamp), "day": day, "kind": p[0], "text": p[2],
-                         "lane": name, "version": "v0.%03d" % (count + OFFSET)})
+                         "lane": on_branch or lane(p[1], subject, files), "version": ver})
     rows.sort(key=lambda r: r["at"])
     return rows
 
@@ -124,7 +147,7 @@ def graph(row, index, rows):
     # The app lane runs through every row, from the first commit to the newest.
     line("app", not top, not bottom)
     side("site", True)
-    for name in BRANCHES:
+    for name in LANES:
         side(name, False)
     parts.append(f'<i class="dot {row["lane"]}"></i>')
     return f'<span class="g" aria-hidden="true">{"".join(parts)}</span>'
@@ -192,7 +215,7 @@ PAGE = """<!doctype html>
 {listing}
   <p class="dim note">{count} changes. The version is the one a build of that commit shows in the
   Lean menu. Housekeeping commits are left out, which is why some numbers are missing. A branch
-  counts its own commits, so a number can appear on two lanes.</p>
+  counts its own commits, so a number can appear twice while two lines of work run side by side.</p>
 </main>
 <footer>
   <span>Built in Austria by one person <a class="quiet-link" href="/imprint" rel="nofollow">Imprint</a></span>
@@ -212,7 +235,7 @@ def main():
     newest = rows[-1]["day"]
     (PUBLIC / "changes.html").write_text(PAGE.format(
         base=BASE, listing=listing(rows), count=len(rows), newest=newest, today=date.today().isoformat(),
-        legend="".join(f' <i class="d-{b}"></i>{b} branch' for b in BRANCHES if any(r["lane"] == b for r in rows))))
+        legend="".join(f' <i class="d-{b}"></i>{b.capitalize()}' for b in LANES if any(r["lane"] == b for r in rows))))
     (PUBLIC / "changes-latest.html").write_text(listing(rows, LATEST) + "\n")
     print(f"changes.py: {len(rows)} changes, newest {rows[-1]['version']} from {newest}")
 

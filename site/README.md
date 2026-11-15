@@ -110,10 +110,13 @@ commit or a push alone does not update the page.
 - Public are a commit's first line, short hash, date and version. Never the body.
 - Listed are the types `feat`, `fix`, `perf`, `refactor` and the first commit. `docs`, `chore`,
   `build`, `test` and the like are left out.
-- A commit with the scope `site` goes on the website lane, everything else on the app lane.
-- A branch named in `BRANCHES` (now `linux`) gets a lane of its own for the commits it has on top
-  of `main`. The lane ends at the branch's newest commit and disappears once the branch is merged;
-  its commits are then on the app lane. Merge commits are never listed.
+- Lanes come from the files a commit touches (`lane()` in `changes.py`): only `site/` files go on
+  the website lane; `linux/` files go on the Linux lane when no macOS files are touched or the
+  subject names Linux; everything else (the Mac and the shared code) on the app lane. A scope
+  such as `(site)` or `(linux)` overrides that. The Linux lane stays after a merge, since it is
+  decided by files, not by branch.
+- An unmerged branch named like a lane (`LANES` in `changes.py`) shows on that lane as well.
+  Merge commits are never listed.
 - `[private]` anywhere in a subject keeps that commit off the page.
 - The script stops if a subject contains an email address, a link or an IP address.
 - The version is the commit's number plus the same offset as in `build.sh` (`OFFSET`).
