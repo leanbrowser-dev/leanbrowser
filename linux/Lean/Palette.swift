@@ -18,6 +18,8 @@ final class Palette {
     private var fallback: ((String) -> Void)?
     private(set) var isOpen = false
     var onClose: (() -> Void)?
+    /// Colour of the second column (the detail), set with the theme.
+    var dim = "#928374"
 
     init() {
         root = O(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0))!
@@ -26,8 +28,8 @@ final class Palette {
         gtk_widget_add_css_class(P(root), "palette")
         gtk_widget_set_halign(P(root), GTK_ALIGN_CENTER)
         gtk_widget_set_valign(P(root), GTK_ALIGN_START)
-        gtk_widget_set_margin_top(P(root), 60)
-        gtk_widget_set_size_request(P(root), 640, -1)
+        gtk_widget_set_margin_top(P(root), 90)
+        gtk_widget_set_size_request(P(root), 760, -1)
         gtk_list_box_set_selection_mode(P(list), GTK_SELECTION_BROWSE)
         gtk_box_append(P(root), P(entry))
         gtk_box_append(P(root), P(list))
@@ -75,7 +77,7 @@ final class Palette {
         gtk_list_box_remove_all(P(list))
         for item in items {
             let label = gtk_label_new(nil)
-            let markup = "<b>\(escape(item.title))</b>" + (item.detail.isEmpty ? "" : "  <span alpha=\"60%\">\(escape(item.detail))</span>")
+            let markup = escape(item.title) + (item.detail.isEmpty ? "" : "   <span foreground=\"\(dim)\" size=\"88%\">\(escape(item.detail))</span>")
             gtk_label_set_markup(OpaquePointer(label), markup)
             gtk_label_set_xalign(OpaquePointer(label), 0)
             gtk_label_set_ellipsize(OpaquePointer(label), PANGO_ELLIPSIZE_END)

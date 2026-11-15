@@ -97,6 +97,7 @@ final class Browser {
         gtk_widget_add_css_class(P(sidebarScroll), "sidebar")
 
         stack = O(gtk_stack_new())!
+        gtk_widget_add_css_class(P(stack), "page")
         gtk_widget_set_hexpand(P(stack), 1)
         gtk_widget_set_vexpand(P(stack), 1)
 
@@ -106,18 +107,23 @@ final class Browser {
         gtk_widget_add_css_class(P(status), "status")
 
         findEntry = O(gtk_search_entry_new())!
+        gtk_widget_add_css_class(P(findEntry), "find")
         gtk_widget_set_visible(P(findEntry), 0)
         on(findEntry, "search-changed") { [weak self] in self?.find(next: nil) }
         on(findEntry, "activate") { [weak self] in self?.endFind(keep: true) }
 
-        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
-        gtk_box_append(P(O(row)), P(sidebarScroll))
-        gtk_box_append(P(O(row)), P(stack))
-        let column = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
-        gtk_widget_set_vexpand(row, 1)
-        gtk_box_append(P(O(column)), row)
-        gtk_box_append(P(O(column)), P(findEntry))
-        gtk_box_append(P(O(column)), P(status))
+        // As on the Mac: the sidebar runs the full height; find field and status line sit under the page.
+        let pageColumn = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
+        gtk_widget_set_hexpand(pageColumn, 1)
+        gtk_box_append(P(O(pageColumn)), P(stack))
+        gtk_box_append(P(O(pageColumn)), P(findEntry))
+        gtk_box_append(P(O(pageColumn)), P(status))
+        let column = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
+        gtk_box_append(P(O(column)), P(sidebarScroll))
+        gtk_box_append(P(O(column)), pageColumn)
+        // Tiling window managers (Hyprland on Omarchy, sway, niri) place and close windows by key;
+        // GTK's own title bar would only take space there. Elsewhere it stays, slim and themed.
+        if Browser.tilingWindowManager { gtk_window_set_decorated(P(w), 0) }
         let overlay = gtk_overlay_new()
         gtk_overlay_set_child(OpaquePointer(overlay), column)
         gtk_overlay_add_overlay(OpaquePointer(overlay), P(palette.root))
@@ -142,37 +148,75 @@ final class Browser {
     private func loadConfig() {
         let (c, error) = Config.load()
         config = c
+        let (colors, themeError) = ThemeFile.load(c.theme, systemIsDark: Browser.systemIsDark)
+        theme = colors
         let bad = keys.setBindings(c.keys)
         gtk_widget_set_size_request(P(sidebarScroll), Int32(max(120, c.sidebarWidth)), -1)
         applyTheme()
         for t in tabs { if let v = t.view { webkit_web_view_set_zoom_level(P(v), c.pageZoom) } }
         refresh()
-        if let error { flash(error) } else if !bad.isEmpty { flash("unknown actions in keys: " + bad.joined(separator: ", ")) }
+        if let error { flash(error) } else if let themeError { flash(themeError) } else if !bad.isEmpty { flash("unknown actions in keys: " + bad.joined(separator: ", ")) }
     }
 
-    /// Colours of Lean's default theme (Gruvbox Material Dark). Ghostty and Omarchy themes come later.
-    private struct Colors {
-        let background = "#282828", sidebar = "#32302f", foreground = "#d4be98", dim = "#928374"
-        let accent = "#7daea3", insert = "#a9b665", hint = "#d8a657", selection = "#45403d"
-    }
-    private let colors = Colors()
+    private var theme = ThemeColors.fallback
 
+    /// True on window managers that tile and have no use for a title bar.
+    static var tilingWindowManager: Bool {
+        let env = ProcessInfo.processInfo.environment
+        if env["HYPRLAND_INSTANCE_SIGNATURE"] != nil || env["SWAYSOCK"] != nil || env["NIRI_SOCKET"] != nil { return true }
+        let desktop = (env["XDG_CURRENT_DESKTOP"] ?? "").lowercased()
+        return ["hyprland", "sway", "niri", "river", "i3", "bspwm", "dwm", "qtile"].contains { desktop.contains($0) }
+    }
+
+    /// The system's dark preference (GNOME's color-scheme, which Omarchy sets too); false if unknown.
+    static var systemIsDark: Bool {
+        guard let source = g_settings_schema_source_get_default(),
+              let schema = g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", 1) else { return false }
+        defer { g_settings_schema_unref(schema) }
+        guard g_settings_schema_has_key(schema, "color-scheme") != 0, let settings = g_settings_new("org.gnome.desktop.interface") else { return false }
+        defer { g_object_unref(raw(OpaquePointer(settings))) }
+        return takeString(g_settings_get_string(settings, "color-scheme")) == "prefer-dark"
+    }
+
+    /// Mac points and CSS pixels are the same size; GTK's "pt" would be a third larger.
     private func applyTheme() {
-        let k = colors
-        let font = config.fontFamily.isEmpty ? "" : "font-family: \"\(config.fontFamily)\";"
+        let t = theme
+        lean_prefer_dark(t.isDark ? 1 : 0)
+        let size = config.fontSize
+        let family = config.fontFamily.lowercased() == "ghostty" ? (ThemeFile.ghostty("font-family") ?? "") : config.fontFamily
+        let font = family.isEmpty ? "" : "font-family: \"\(family)\";"
         let style = """
-        window { background: \(k.background); color: \(k.foreground); }
-        .sidebar, .sidebar row { background: \(k.sidebar); color: \(k.foreground); font-size: \(config.fontSize)pt; \(font) }
-        .sidebar row { padding: 3px 10px; min-height: 0; }
-        .sidebar row:selected { background: \(k.selection); color: \(k.foreground); }
-        .sidebar row.group { color: \(k.dim); font-weight: bold; padding-top: 9px; }
-        .status { background: \(k.background); color: \(k.dim); padding: 2px 8px; font-size: \(config.fontSize)pt; \(font) }
-        .palette { background: \(k.sidebar); border: 1px solid \(k.selection); border-radius: 6px; padding: 6px; }
-        .palette entry { background: \(k.background); color: \(k.foreground); }
-        .palette list, .palette row { background: \(k.sidebar); color: \(k.foreground); }
-        .palette row:selected { background: \(k.selection); }
+        window, .page { background: \(t.background.hex); color: \(t.foreground.hex); }
+        * { outline: none; -gtk-icon-shadow: none; }
+        headerbar { background: \(t.sidebar.hex); color: \(t.dim.hex); min-height: 26px; padding: 0 6px;
+                    border: none; box-shadow: none; }
+        headerbar .title { font-size: \(size)px; font-weight: bold; }
+        headerbar button { min-height: 16px; min-width: 16px; padding: 2px; color: \(t.dim.hex); background: none; }
+        scrolledwindow.sidebar, list.sidebar { background: \(t.sidebar.hex); }
+        list.sidebar { padding: 6px 0; \(font) font-size: \(size)px; }
+        list.sidebar row { background: none; color: \(t.foreground.hex); padding: 3px 8px; margin: 0 6px;
+                           border-radius: 5px; min-height: 0; }
+        list.sidebar row:hover { background: \(t.sidebar.blend(t.selection, 0.5).hex); }
+        list.sidebar row:selected { background: \(t.selection.hex); }
+        list.sidebar row.group { padding: 10px 8px 3px 8px; font-size: \(max(9, size - 1.5))px; font-weight: bold; }
+        list.sidebar row.group:hover { background: none; }
+        scrollbar { background: none; border: none; }
+        scrollbar slider { background: \(t.dim.hex); opacity: 0.5; min-width: 4px; min-height: 4px; border-radius: 2px; }
+        .status { background: \(t.background.blend(t.sidebar, 0.6).hex); color: \(t.dim.hex); padding: 3px 0;
+                  font-family: monospace; font-size: \(max(9, size - 1.5))px; }
+        searchentry.find { background: \(t.sidebar.hex); color: \(t.foreground.hex); border: none; border-radius: 0;
+                           box-shadow: none; padding: 4px 8px; font-size: \(size)px; }
+        .palette { background: \(t.sidebar.hex); border: 1px solid \(t.selection.hex); border-radius: 8px; padding: 8px;
+                   box-shadow: 0 12px 40px rgba(0,0,0,0.45); }
+        .palette entry { background: none; color: \(t.foreground.hex); border: none; box-shadow: none; outline: none;
+                         font-size: \(size + 3)px; padding: 6px 8px; caret-color: \(t.accent.hex); min-height: 0; }
+        .palette entry text selection { background: \(t.selection.hex); }
+        .palette list { background: none; margin-top: 6px; }
+        .palette row { background: none; color: \(t.foreground.hex); padding: 5px 10px; border-radius: 5px; font-size: \(size + 1)px; }
+        .palette row:selected { background: \(t.selection.hex); }
         """
         gtk_css_provider_load_from_string(css, style)
+        palette.dim = t.dim.hex
     }
 
     // MARK: tabs
@@ -325,10 +369,10 @@ final class Browser {
         for g in groupOrder() {
             let members = tabs.filter { group(of: $0) == g }
             let folded = collapsed.contains(g)
-            let color = config.projects.first { $0.name == g }?.color
+            let color = config.projects.first { $0.name == g }?.color ?? theme.dim.hex
             let header = gtk_label_new(nil)
-            let dot = color.map { "<span foreground=\"\($0)\">●</span> " } ?? ""
-            gtk_label_set_markup(OpaquePointer(header), dot + escape(g) + (folded ? "  ▸ \(members.count)" : ""))
+            let name = escape((folded ? "▸ " : "▾ ") + g.uppercased() + (folded ? "  \(members.count)" : ""))
+            gtk_label_set_markup(OpaquePointer(header), "<span foreground=\"\(color)\" letter_spacing=\"800\">\(name)</span>")
             gtk_label_set_xalign(OpaquePointer(header), 0)
             gtk_list_box_append(P(sidebar), header)
             let headerRow = gtk_list_box_get_row_at_index(P(sidebar), Int32(rowTabs.count))
@@ -338,10 +382,16 @@ final class Browser {
             rowTabs.append(nil)
             if folded { continue }
             for t in members {
-                let l = gtk_label_new(label(of: t))
+                // As on the Mac: a filled dot for a live tab, a ring for a suspended one, in the group's colour.
+                let live = t.view != nil
+                let dot = live ? color : (RGB(hex: color).map { $0.blend(theme.sidebar, 0.35).hex } ?? color)
+                let ink = live ? theme.foreground.hex : theme.dim.hex
+                let l = gtk_label_new(nil)
+                gtk_label_set_markup(OpaquePointer(l), "<span foreground=\"\(dot)\" size=\"80%\">\(live ? "●" : "○")</span>  "
+                                     + "<span foreground=\"\(ink)\">\(escape(label(of: t)))</span>")
                 gtk_label_set_xalign(OpaquePointer(l), 0)
                 gtk_label_set_ellipsize(OpaquePointer(l), PANGO_ELLIPSIZE_END)
-                if t.view == nil { gtk_widget_set_opacity(l, 0.55) }
+                gtk_widget_set_tooltip_text(l, t.url)
                 gtk_list_box_append(P(sidebar), l)
                 if t === current { selected = rowTabs.count }
                 rowTabs.append(t)
@@ -363,16 +413,18 @@ final class Browser {
 
     private func updateStatus() {
         guard status != nil else { return }
-        let fill = mode == .normal ? colors.insert : mode == .insert ? colors.accent : colors.hint
-        var text = "<span background=\"\(fill)\" foreground=\"\(colors.background)\"><b> \(mode.rawValue) </b></span>  "
+        let fill = mode == .normal ? theme.insert : mode == .insert ? theme.accent : theme.hint
+        var text = " <span background=\"\(fill.hex)\" foreground=\"\(theme.background.hex)\"><b> \(mode.rawValue) </b></span>   "
+        let live = tabs.filter { $0.view != nil }.count
+        text += "\(tabs.count) tabs, \(live) live   "
         if let f = flashText {
-            text += "<span foreground=\"\(colors.foreground)\">\(escape(f))</span>"
+            text += "<span foreground=\"\(theme.foreground.hex)\">\(escape(f))</span>"
         } else if let c = current {
             text += escape(c.url)
         }
-        if !keys.pending.isEmpty { text += "   <span foreground=\"\(colors.hint)\">\(escape(keys.pending))</span>" }
+        if !keys.pending.isEmpty { text += "   <span foreground=\"\(theme.hint.hex)\">\(escape(keys.pending))</span>" }
         gtk_label_set_markup(OpaquePointer(status), text)
-        if let c = current { gtk_window_set_title(P(window), (c.title.isEmpty ? c.url : c.title) + " — Lean " + leanVersion) }
+        if let c = current { gtk_window_set_title(P(window), (c.title.isEmpty ? c.url : c.title) + " · " + leanVersion) }
     }
 
     /// A short message in the status line.

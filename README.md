@@ -33,12 +33,14 @@ libwebkitgtk-6.0-dev` on Debian and Ubuntu. The Swift runtime is linked into the
 
 It reads the same `~/.config/lean/config.json` and writes the same `session.json` as the Mac.
 Site data is kept in `~/.local/share/lean`, the cache in `~/.cache/lean`. Super and Alt keys are
-left to the window manager (Hyprland) and the page.
+left to the window manager (Hyprland) and the page. On tiling window managers (Hyprland, sway,
+niri and the like) Lean has no title bar; elsewhere a slim one in the theme's colours. On Omarchy,
+`"theme": "omarchy"` takes the colours of the current Omarchy theme; `gr` picks up a theme change.
 
 In the Linux version so far: sidebar with project groups and folding, tabs and their suspension
 (`liveTabs`), every default key for scrolling, tabs, projects, link hints, insert mode, find,
-copy and paste, the palette (`o` `O` `t` `T` `ge`), the command line, Web Inspector, the session.
-Not yet: themes (it uses Gruvbox Material Dark), settings window, notepad, panes, the MCP server,
+copy and paste, the palette (`o` `O` `t` `T` `ge`), the command line, Web Inspector, the session,
+themes and fonts. Not yet: settings window, notepad, panes, the MCP server,
 Proton Pass, Passbolt, Jira status, environment marks, downloads handling, paint mode, kittens.
 Those actions say so in the status line.
 
@@ -111,8 +113,11 @@ A config usually names internal hosts; think before putting it into a public rep
 - `clusterTabs` -- inside a sidebar group, tabs of one kind are listed together: Jira issues, and
   tabs with the same rule label or host. Default on.
 - `mcpPort` -- port of the MCP server on 127.0.0.1, `0` turns it off. Read at start only.
-- `theme` -- a Ghostty theme name; `light:Name,dark:Name` follows the macOS appearance; `ghostty`
-  uses the theme of your Ghostty config; `random` picks another one at every start.
+- `theme` -- a Ghostty theme name; `light:Name,dark:Name` follows the system appearance (macOS, or
+  GNOME's `color-scheme` on Linux); `ghostty` uses the theme of your Ghostty config; `omarchy` the
+  current Omarchy theme (its `ghostty.conf`); `random` picks another one at every start. On Linux
+  the themes are looked for in `~/.config/lean/themes`, `~/.config/ghostty/themes` and
+  `/usr/share/ghostty/themes`.
 - `fontFamily`, `fontSize` -- font of sidebar and status line; `ghostty` uses Ghostty's `font-family`.
 - `opacity` -- 0.3 to 1; below 1 the sidebar and status line show the blurred desktop.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
