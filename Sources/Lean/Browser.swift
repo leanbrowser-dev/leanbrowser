@@ -149,6 +149,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         c.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"
         c.preferences.setValue(true, forKey: "developerExtrasEnabled")
         c.preferences.isFraudulentWebsiteWarningEnabled = true
+        // Lets a page put one of its elements on the whole screen: the full-screen button of a
+        // video player, also of one embedded in another page. WebKit leaves this off for apps.
+        c.preferences.isElementFullscreenEnabled = true
         // A page may open a new tab only in answer to a click or key press, not by itself.
         c.preferences.javaScriptCanOpenWindowsAutomatically = false
         if ProcessInfo.processInfo.environment["LEAN_EPHEMERAL"] == "1" {
