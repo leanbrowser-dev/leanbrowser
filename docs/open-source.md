@@ -25,21 +25,17 @@ notarised, as pre-releases of the private repository, so only invited people can
 
 Without an Apple Developer ID (99 USD a year, enrolled with a personal Apple ID, not an
 employer's team) and notarisation, a build downloaded with a browser is blocked by Gatekeeper and
-has to be allowed by hand. The Developer ID also matters for Proton Pass: the Keychain ties the
-session key to the app's signature, and an ad hoc signature changes with every build, so every
-update makes macOS ask for the login password again. Lean announces that window, but only a
-stable signature removes it.
+has to be allowed by hand.
 
-## Proton Pass: open before more people use it
+## Extensions (Proton Pass): open before more people use it
 
-- The session key reaches `pass-cli` through its environment, readable by other programs of
-  the same user while it runs. Check whether the CLI takes the key another way.
-- Build with the hardened runtime (`codesign -o runtime`), and check nothing breaks.
-- An item saved for `example.com` fills on any subdomain without asking. Ask instead, or use a
-  list of public suffixes.
-- Idle sign-out is 60 minutes by default; consider less.
-- The fill path has been used with a real vault only by the maintainer. Tell testers the
-  integration is experimental; it is off by default.
+- Extensions get every permission they ask for, on every site, once listed. Consider showing
+  what an extension asks for when it is added, as Safari does.
+- Build with the hardened runtime (`codesign -o runtime`), and check that extensions still load.
+- Only Proton Pass has been used with a real vault, and only by the maintainer. Tell testers
+  that other Safari extensions are untested.
+- WebKit keeps extension storage (the Proton sign-in) in `~/Library/WebKit/local.lean.browser`.
+  Check its file modes, as for `~/.config/lean`.
 
 ## Linux
 

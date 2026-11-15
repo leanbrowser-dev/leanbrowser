@@ -49,8 +49,7 @@
     "?": "showKeys",
     "gp": "togglePaint",
     "gC": "randomTheme",
-    "gl": "passFill",
-    "gL": "passTotp",
+    "gl": "extensionPopup",
     "gb": "passbolt",
     "<<": "moveTabUp",
     ">>": "moveTabDown",
@@ -133,8 +132,8 @@
     "console": "devConsole",
     "restart": "restartTab",
     "kittens": "kittens",
-    "pass": "passFill",
-    "totp": "passTotp",
+    "pass": "extensionPopup",
+    "ext": "extensionPopup",
     "passbolt": "passbolt"
   }
 }

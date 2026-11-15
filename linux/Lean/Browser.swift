@@ -698,7 +698,7 @@ final class Browser {
         case .quit:
             saveSession()
             g_application_quit(P(app))
-        case .settings, .showKeys, .togglePaint, .randomTheme, .passFill, .passTotp, .passbolt,
+        case .settings, .showKeys, .togglePaint, .randomTheme, .extensionPopup, .passbolt,
              .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane,
              .closeOtherPanes, .kittens:
             flash("\(action.rawValue) is not in the Linux version yet")

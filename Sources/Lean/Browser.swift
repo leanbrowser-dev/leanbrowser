@@ -1,5 +1,4 @@
 import AppKit
-import LocalAuthentication
 import WebKit
 
 /// One tab. A tab without a web view is suspended and costs no web process.
@@ -16,10 +15,6 @@ final class Tab {
     var jiraStatus: (name: String, color: NSColor)?
     /// Sidebar group the user dragged this tab into; nil lets the address decide.
     var group: String?
-    /// Proton Pass item last filled in this tab; the one-time code is taken from it.
-    var passEntry: PassStore.Entry?
-    /// Host of the page `passEntry` was filled on; on another host the item is forgotten.
-    var passHost = ""
     /// The page's process does not answer (endless script, for example).
     var unresponsive = false
     /// When the oldest unanswered script call was sent; nil if none is pending.
@@ -107,15 +102,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var tabFont = NSFont.systemFont(ofSize: 12.5)
     private var headerFont = NSFont.systemFont(ofSize: 11, weight: .bold)
     private var idleTimer: Timer?
-    private let pass = PassStore()
-    private var passChoices: [PassStore.Entry] = []
-    private var passForCode = false
     /// Rows of the downloads palette (gf), and whether the palette shows them.
     private var downloadChoices: [DownloadEntry] = []
     private var pickingDownloads = false
-    private var passMatchCount = 0
-    private var passPage = ""
-    private var passLookup: DispatchWorkItem?
     private lazy var settings = Settings(onChange: { [weak self] in self?.loadConfig() })
     private var findActive: Bool { !findField.isHidden }
     private let progress = NSView()
@@ -123,6 +112,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var flashTimer: Timer?
 
     private var tabs: [Tab] = []
+    /// Runs the Safari web extensions in `extensions` (macOS 15.4 and later); nil without any.
+    private var extensionHost: ExtensionEvents?
+    private func extensions(_ f: (ExtensionEvents) -> Void) { if let h = extensionHost { f(h) } }
     private var current: Tab?
     private var rows: [Row] = []
     private var groups: [[Tab]] = []
@@ -163,6 +155,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         // The app's scripts and message handler live in an isolated world, so pages cannot see or call them.
         c.userContentController.add(self, contentWorld: .defaultClient, name: "lean")
+        // Extensions are read once, here: the first configuration is made after the config is loaded.
+        if #available(macOS 15.4, *), !config.extensions.isEmpty {
+            let host = ExtensionHost()
+            extensionHost = host
+            c.webExtensionController = host.controller
+        }
         return c
     }()
 
@@ -226,10 +224,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                                                queue: .main) { [weak self] _ in self?.passboltReturned() }
         // The folder holds the session, the endpoint token and the Proton session: owner only.
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Config.dir.path)
-        // Proton Pass: a session left over from a crash or an old run is signed out once it is stale,
-        // and a running one after `passLogoutMinutes` without a fill. Only a file's age is checked.
-        passExpire()
-        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.passExpire() }
+        startExtensions()
         // Mouse buttons 4 and 5 go back and forward, as in other browsers.
         NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { [weak self] e in
             guard let self, e.window === self.window, e.buttonNumber == 3 || e.buttonNumber == 4 else { return e }
@@ -366,7 +361,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         palette.onPick = { [weak self] item, text in self?.picked(item, text: text) }
         palette.onClose = { [weak self] in
             self?.palette.onFilter = nil
-            self?.passLookup?.cancel()
             self?.focusPage()
         }
     }
@@ -542,6 +536,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         } else {
             tabs.append(tab)
         }
+        extensions { $0.opened(tab) }
         refresh()
         return tab
     }
@@ -567,12 +562,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             wv.observe(\.title) { [weak self, weak tab] view, _ in
                 guard let tab else { return }
                 if let t = view.title, !t.isEmpty { tab.title = t }
+                self?.extensions { $0.changed(tab) }
                 self?.refresh()
             },
             wv.observe(\.url) { [weak self, weak tab] view, _ in
                 guard let self, let tab else { return }
                 if let u = view.url?.absoluteString { tab.took(u) }
                 self.updateJira(tab, force: false)
+                self.extensions { $0.changed(tab) }
                 self.refresh()
             },
             wv.observe(\.isLoading) { [weak self, weak tab] _, _ in
@@ -588,7 +585,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func wake(_ tab: Tab) {
-        let wv = makeWebView(webConfig)
+        var configuration = webConfig
+        extensions { if let c = $0.configuration(for: tab.url) { configuration = c } }
+        let wv = makeWebView(configuration)
         attach(wv, to: tab)
         if let state = tab.interactionState {
             wv.interactionState = state
@@ -625,7 +624,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // A tab that is already on screen in another pane gets the focus there; a web view can only
         // be in one place.
         if let shown = panes.first(where: { $0.tab === tab }) { focused = shown }
+        let previous = current
         current = tab
+        if previous !== tab { extensions { $0.activated(tab, previous: previous) } }
         tab.lastUsed = Date()
         show(tab, in: focused)
         markFocusedPane()
@@ -687,6 +688,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func close(_ tab: Tab) {
         guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
+        extensions { $0.closed(tab) }
         closed.append((SessionTab(url: tab.url, title: tab.title, jiraStatus: tab.jiraStatus?.name,
                                   jiraColor: tab.jiraStatus?.color.hex, group: tab.group),
                        tab.failedURL == nil ? (tab.webView?.interactionState ?? tab.interactionState) : nil))
@@ -803,6 +805,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func navigate(_ tab: Tab, to url: String) {
         tab.failedURL = nil
+        if tab.webView != nil, isExtensionPage(url) != isExtensionPage(tab.url) {
+            // An extension's pages load only in a web view made with its configuration.
+            suspend(tab)
+            tab.url = url
+            tab.interactionState = nil
+            if tab === current { select(tab) } else if let pane = panes.first(where: { $0.tab === tab }) { show(tab, in: pane) }
+            return
+        }
         tab.url = url
         tab.interactionState = nil
         if let wv = tab.webView, let u = URL(string: url) {
@@ -1371,8 +1381,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .scrollBottom: scroll("bottom")
         case .settings: settings.show()
         case .showKeys: settings.show(page: "Keys")
-        case .passFill: passStart(code: false)
-        case .passTotp: passStart(code: true)
+        case .extensionPopup:
+            var error: String? = "extensions need macOS 15.4 or later"
+            if #available(macOS 15.4, *) { error = "no extensions configured; add one under Settings → General" }
+            extensions { error = $0.performAction(argument) }
+            if let error { flash(error) }
         case .passbolt: passboltLookup()
         case .splitRight: split(sideBySide: true)
         case .splitDown: split(sideBySide: false)
@@ -1605,294 +1618,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         refresh()
     }
 
-    // MARK: Proton Pass
-
-    /// Fills the login (or the one-time code) for the current page. Only ever runs on a key press.
-    /// Signs the Proton Pass session out when it has not been used for `passLogoutMinutes`.
-    private func passExpire() {
-        guard config.passLogoutMinutes > 0, let idle = PassStore.idleSeconds(),
-              idle > Double(config.passLogoutMinutes) * 60 else { return }
-        pass.signOut { [weak self] in self?.flash("Proton Pass signed out after \(self?.config.passLogoutMinutes ?? 0) min without use") }
-    }
-
-    /// Called when the app quits.
-    func passQuit() {
-        pass.cancelSignIn()
-        if config.passLogoutOnQuit { pass.signOut(wait: true) }
-    }
-
-    private var passAuthorizedUntil = Date.distantPast
-
-    /// Asks for Touch ID (or the login password) before the vault is used; one confirmation holds
-    /// for `passAuthMinutes`.
-    private func passAuthorize(_ then: @escaping () -> Void) {
-        guard config.passTouchId, Date() > passAuthorizedUntil else { then(); return }
-        let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            flash("Proton Pass: this Mac cannot confirm it is you (no Touch ID or password)")
-            return
-        }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "fill a login from Proton Pass") { [weak self] ok, _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                guard ok else { self.flash("Proton Pass: not confirmed"); return }
-                self.passAuthorizedUntil = Date().addingTimeInterval(Double(max(0, self.config.passAuthMinutes)) * 60)
-                self.window.makeKeyAndOrderFront(nil)
-                self.focusPage()
-                then()
-            }
-        }
-    }
-
-    private var passSigningIn = false
-    private var passRetried = false
-
-    /// Says what the coming macOS password window is for, before Lean reads `entry` from the
-    /// Keychain. macOS words that window itself; without this nobody can tell what is asking.
-    /// Returns false if the user cancels.
-    private func passKeychainNotice(entry: String, holds: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = "macOS will now ask for your Mac password"
-        alert.informativeText = """
-            Lean keeps \(holds) in the macOS Keychain, in the entry “\(entry)”. This is a new build \
-            of Lean, so macOS asks you before it hands the entry over.
-
-            The next window comes from macOS. Enter the password you log in to this Mac with, and \
-            choose Always Allow. With Allow, macOS asks again at every use.
-
-            It is not your Proton password. Lean never asks for that.
-            """
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Cancel")
-        let go = alert.runModal() == .alertFirstButtonReturn
-        window.makeKeyAndOrderFront(nil)
-        focusPage()
-        return go
-    }
-
-    /// Not signed in: sign in with the stored access token and carry on, or, without a token, start
-    /// Proton's web login in the default browser.
-    private func passSignIn(code: Bool) {
-        if passSigningIn { flash("Proton Pass: signing in …"); return }
-        passSigningIn = true
-        if PassStore.hasToken() {
-            if PassStore.tokenWillAsk, !passKeychainNotice(entry: PassStore.tokenLabel,
-                    holds: "the access token that signs it in to Proton Pass") {
-                passSigningIn = false
-                flash("Proton Pass: cancelled")
-                return
-            }
-            flash("Proton Pass: signing in …")
-            pass.signInWithToken { [weak self] error in
-                guard let self else { return }
-                self.passSigningIn = false
-                if let error { self.flash(error); return }
-                // Once only: if the session is still refused, the error is shown instead of a loop.
-                if self.passRetried { self.passRetried = false; self.flash("Proton Pass: signed in, but the vault is not readable"); return }
-                self.passRetried = true
-                self.passBegin(code: code)
-            }
-            return
-        }
-        let alert = NSAlert()
-        alert.messageText = "Sign Lean in to Proton Pass"
-        alert.informativeText = """
-            Lean is not signed in to Proton Pass. Proton's sign-in page opens in your default \
-            browser; confirm the sign-in there, then come back and press the key again.
-
-            You sign in on Proton's page, not in Lean. Lean gets a session of its own and never \
-            sees your Proton password.
-            """
-        alert.addButton(withTitle: "Open Proton's Sign-In Page")
-        alert.addButton(withTitle: "Cancel")
-        let go = alert.runModal() == .alertFirstButtonReturn
-        window.makeKeyAndOrderFront(nil)
-        focusPage()
-        guard go else { passSigningIn = false; flash("Proton Pass: cancelled"); return }
-        flash("Proton Pass: waiting for the sign-in in your browser")
-        pass.signIn(open: { NSWorkspace.shared.open($0) }) { [weak self] error in
-            guard let self else { return }
-            self.passSigningIn = false
-            guard let error else { self.flash("Proton Pass: signed in, press the key again"); return }
-            // A window, not the status line: the reason has to be readable and stay.
-            let failed = NSAlert()
-            failed.messageText = "Lean is not signed in to Proton Pass"
-            failed.informativeText = error
-            failed.runModal()
-            self.window.makeKeyAndOrderFront(nil)
-            self.focusPage()
-        }
-    }
-
-    private func passStart(code: Bool) {
-        guard config.protonPass else { flash("Proton Pass is off; turn it on in the settings"); return }
-        guard current?.webView != nil else { return }
-        passAuthorize { [weak self] in
-            guard let self else { return }
-            if self.pass.keyWillAsk, !self.passKeychainNotice(entry: PassStore.keyLabel,
-                    holds: "the key to its Proton Pass session") {
-                self.flash("Proton Pass: cancelled")
-                return
-            }
-            self.passBegin(code: code)
-        }
-    }
-
-    private func passBegin(code: Bool) {
-        guard let tab = current, tab.webView != nil else { return }
-        if code, let entry = tab.passEntry {
-            if tab.passHost == PassStore.host(tab.url) { passCode(entry, in: tab); return }
-            tab.passEntry = nil   // the tab went to another site: pick again
-        }
-        flash("Proton Pass …")
-        pass.refresh { [weak self, weak tab] error in
-            guard let self, let tab, tab === self.current else { return }
-            if error == PassStore.notSignedIn { self.passSignIn(code: code); return }
-            self.passRetried = false
-            if let error { self.flash(error); return }
-            let matches = self.pass.candidates(for: tab.url)
-            if matches.count == 1 {
-                if code { self.passCode(matches[0], in: tab) } else { self.passFill(matches[0], in: tab) }
-                return
-            }
-            // Several or no matches by title: pick from the palette. The user names of the best
-            // matches are looked up first, so logins with the same title can be told apart.
-            let page = PassStore.host(tab.url)
-            self.pass.describe(Array(matches.prefix(12))) { [weak self, weak tab] in
-                guard let self, let tab, tab === self.current else { return }
-                // Saved for this site first, then the other title matches, then everything else.
-                let ranked = matches.filter { self.passOnSite($0, page) } + matches.filter { !self.passOnSite($0, page) }
-                let ids = Set(matches.map { PassStore.key($0) })
-                self.passChoices = ranked + self.pass.entries.filter { !ids.contains(PassStore.key($0)) }
-                self.passForCode = code
-                self.passMatchCount = matches.count
-                self.passPage = page
-                self.pickingDownloads = false
-                self.palette.show(source: self.passItems(), text: "",
-                                  placeholder: code ? "One-time code from" : "Proton Pass login",
-                                  inputFirst: false, input: false)
-                // Typing a filter brings up logins that were not looked up yet; fetch their user names too.
-                self.palette.onFilter = { [weak self] visible in
-                    guard let self else { return }
-                    self.passLookup?.cancel()
-                    let wanted = visible.prefix(12).compactMap { item -> PassStore.Entry? in
-                        guard case .pick(let i) = item.target, i < self.passChoices.count else { return nil }
-                        return self.pass.meta[PassStore.key(self.passChoices[i])] == nil ? self.passChoices[i] : nil
-                    }
-                    guard !wanted.isEmpty, visible.count < self.passChoices.count else { return }
-                    let work = DispatchWorkItem { [weak self] in
-                        self?.pass.describe(wanted) { [weak self] in
-                            guard let self, self.palette.isOpen, self.palette.onFilter != nil else { return }
-                            self.palette.replaceSource(self.passItems())
-                        }
-                    }
-                    self.passLookup = work
-                    // Wait until typing pauses; every lookup starts the CLI.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
-                }
-            }
-        }
-    }
-
-    private func passOnSite(_ e: PassStore.Entry, _ page: String) -> Bool {
-        pass.meta[PassStore.key(e)]?.urls.contains { PassStore.covers($0, pageHost: page) } ?? false
-    }
-
-    /// Picker rows for `passChoices`, with the user names known so far.
-    private func passItems() -> [PaletteItem] {
-        passChoices.enumerated().map { i, e in
-            let user = pass.meta[PassStore.key(e)]?.user ?? ""
-            let site = passOnSite(e, passPage)
-            let note = site ? "saved for this site" : (i < passMatchCount ? "title matches" : "")
-            return PaletteItem(title: e.title, detail: [user, note].filter { !$0.isEmpty }.joined(separator: " · "),
-                               color: site ? theme.insert : (i < passMatchCount ? theme.dim : nil), target: .pick(i))
-        }
-    }
-
-    /// A secret only goes to the site it was saved for, unless the user confirms. False: do not fill.
-    private func passConfirm(_ entry: PassStore.Entry, urls: [String], pageURL: String, what: String) -> Bool {
-        let host = PassStore.host(pageURL)
-        let local = host == "localhost" || host == "127.0.0.1"
-        var warning: String?
-        if !PassStore.matches(urls: urls, pageURL: pageURL) {
-            let saved = urls.map { PassStore.host($0) }.joined(separator: ", ")
-            warning = "\"\(entry.title)\" is saved for \(saved.isEmpty ? "no website" : saved), but this page is \(host)."
-        } else if pageURL.hasPrefix("http://"), !local {
-            warning = "This page is not encrypted (http). The \(what) would be sent in the clear."
-        }
-        guard let warning else { return true }
-        let alert = NSAlert()
-        alert.messageText = "Fill this \(what) here?"
-        alert.informativeText = warning
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Fill anyway")
-        return alert.runModal() == .alertSecondButtonReturn
-    }
-
-    /// Arguments that tie a fill script to the page the decision was made for.
-    private func passExpect(_ pageURL: String) -> [String: Any] {
-        ["expect": PassStore.host(pageURL), "scheme": (URL(string: pageURL)?.scheme ?? "").lowercased() + ":"]
-    }
-
-    private static let passMoved = "the page changed while the login was fetched; nothing filled"
-
-    private func passFill(_ entry: PassStore.Entry, in tab: Tab) {
-        let pageURL = tab.url
-        pass.login(entry) { [weak self, weak tab] login, error in
-            guard let self, let tab, tab === self.current, tab.url == pageURL else { return }
-            guard let login else { self.flash(error ?? "Proton Pass: failed"); return }
-            guard self.passConfirm(entry, urls: login.urls, pageURL: pageURL, what: "login") else { return }
-            // The dialog was open for a while: the tab must still be the one that was asked about.
-            guard tab === self.current, tab.url == pageURL, let wv = tab.webView else {
-                self.flash("\(entry.title): \(Browser.passMoved)")
-                return
-            }
-            var arguments = self.passExpect(pageURL)
-            arguments["user"] = login.user
-            arguments["pass"] = login.password
-            wv.callAsyncJavaScript(Scripts.fillLogin, arguments: arguments, in: nil, in: .defaultClient) { [weak self, weak tab] result in
-                var did = "none"
-                if case .success(let v) = result, let s = v as? String { did = s }
-                if did == "moved" { self?.flash("\(entry.title): \(Browser.passMoved)"); return }
-                tab?.passEntry = entry
-                tab?.passHost = PassStore.host(pageURL)
-                let what = ["both": "filled user name and password", "pass": "filled password",
-                            "user": "filled user name", "none": "no login field found"][did] ?? did
-                self?.flash("\(entry.title): \(what)" + (login.hasTotp ? "  (gL for the code)" : ""))
-            }
-        }
-    }
-
-    private func passCode(_ entry: PassStore.Entry, in tab: Tab) {
-        let pageURL = tab.url
-        // The item's URLs first: a code is checked against the site like a password.
-        pass.describe([entry]) { [weak self, weak tab] in
-            guard let self, let tab, tab === self.current, tab.url == pageURL else { return }
-            guard let urls = self.pass.meta[PassStore.key(entry)]?.urls else { self.flash("Proton Pass: failed"); return }
-            guard self.passConfirm(entry, urls: urls, pageURL: pageURL, what: "one-time code") else { return }
-            self.pass.totp(entry) { [weak self, weak tab] code, error in
-                guard let self, let tab, tab === self.current, tab.url == pageURL, let wv = tab.webView else { return }
-                guard let code else { self.flash(error ?? "Proton Pass: failed"); return }
-                var arguments = self.passExpect(pageURL)
-                arguments["code"] = code
-                wv.callAsyncJavaScript(Scripts.fillCode, arguments: arguments, in: nil, in: .defaultClient) { [weak self] result in
-                    var did = "none"
-                    if case .success(let v) = result, let s = v as? String { did = s }
-                    if did == "filled" {
-                        self?.flash("\(entry.title): one-time code filled")
-                    } else if did == "moved" {
-                        self?.flash("\(entry.title): \(Browser.passMoved)")
-                    } else {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(code, forType: .string)
-                        self?.flash("\(entry.title): no code field found, code copied")
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: palette
 
     private func showPalette(text: String, newTab: Bool, inputFirst: Bool, placeholder: String) {
@@ -2014,8 +1739,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 if i < downloadChoices.count { useDownload(downloadChoices[i], .open) }
                 return
             }
-            guard i < passChoices.count, let tab = current else { return }
-            if passForCode { passCode(passChoices[i], in: tab) } else { passFill(passChoices[i], in: tab) }
             return
         }
         if paletteNewTab || current == nil {
@@ -2084,7 +1807,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let key = NSApp.keyWindow, key !== window { key.performClose(nil) } else { run(.closeTab) }
     }
     @objc func menuSettings() { run(.settings) }
-    @objc func menuPassFill() { run(.passFill) }
+    @objc func menuExtensionPopup() { run(.extensionPopup) }
     @objc func menuPassbolt() { run(.passbolt) }
     @objc func menuSplitRight() { run(.splitRight) }
     @objc func menuSplitDown() { run(.splitDown) }
@@ -2371,7 +2094,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     @objc func menuDevConsole() { run(.devConsole) }
     @objc func menuRestartTab() { run(.restartTab) }
     @objc func menuRestoreTab() { run(.restoreTab) }
-    @objc func menuPassTotp() { run(.passTotp) }
     @objc func menuOpenLocation() { run(.editUrl) }
     @objc func menuReload() { run(.reload) }
     @objc func menuFind() { run(.find) }
@@ -2493,6 +2215,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         } else {
             tabs.append(tab)
         }
+        extensions { $0.opened(tab) }
         select(tab)
         return wv
     }
@@ -2587,6 +2310,26 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         ]
     }()
 
+    /// Loads the configured extensions in the background; problems show in the status line.
+    private func startExtensions() {
+        if #available(macOS 15.4, *), let h = extensionHost as? ExtensionHost {
+            h.allTabs = { [weak self] in self?.tabs ?? [] }
+            h.activeTab = { [weak self] in self?.current }
+            h.nsWindow = { [weak self] in self?.window }
+            h.openTab = { [weak self] url, active in
+                guard let self else { return nil }
+                let t = self.newTab(url: url?.absoluteString ?? self.config.homepage)
+                if active { self.select(t) }
+                return t
+            }
+            h.activate = { [weak self] t in self?.select(t) }
+            h.closeTab = { [weak self] t in self?.close(t) }
+            h.loadURL = { [weak self] t, u in self?.navigate(t, to: u.absoluteString) }
+            h.report = { [weak self] text in self?.flash(text) }
+            h.start(paths: config.extensions)
+        }
+    }
+
     private func startMcp() {
         guard config.mcpPort > 0, config.mcpPort < 65536 else { return }
         do {
@@ -2634,6 +2377,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             ok(tabs.map { mcpInfo($0) })
         case "read_page":
             guard let tab = target() else { fail("no such tab"); return }
+            guard !isExtensionPage(tab.url) else { fail("extension pages are not readable"); return }
             guard let wv = tab.webView else { fail("tab \(tab.id) is suspended; call select_tab first"); return }
             let limit = min(200_000, max(1, args["max_chars"] as? Int ?? 20000))
             wv.evaluateJavaScript("document.body ? document.body.innerText : ''", in: nil, in: .defaultClient) { result in
@@ -2666,7 +2410,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             close(tab)
             ok(["closed": tab.id])
         case "screenshot":
-            guard let wv = current?.webView else { fail("no current tab"); return }
+            guard let tab = current, let wv = tab.webView else { fail("no current tab"); return }
+            guard !isExtensionPage(tab.url) else { fail("extension pages are not readable"); return }
             let whole = args["window"] as? Bool ?? false
             wv.takeSnapshot(with: nil) { [weak self] image, error in
                 var image = image
