@@ -279,6 +279,10 @@ h1 em { font-style: italic; }
 
 .links { display: flex; flex-wrap: wrap; gap: .3rem .6rem; }
 .links a, .links span { white-space: nowrap; }
+.links-rows { display: grid; gap: .45rem; }
+.links-rows .links { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); align-items: baseline; gap: 0; }
+.links-rows .links > .dim { font-size: .6875rem; letter-spacing: .14em; text-transform: uppercase; }
+.links-rows .items { display: flex; flex-wrap: wrap; gap: .3rem .6rem; }
 
 footer {
   display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 2rem; margin-top: 3rem; padding: 1.1rem 0 3.5rem;
@@ -327,6 +331,8 @@ pre.code .copy { position: absolute; top: .6rem; right: .7rem; font-size: .6875r
 .tbl td:first-child { white-space: nowrap; color: var(--fg); }
 .tbl td:first-child code { white-space: nowrap; }
 .tbl table.keys td:first-child { white-space: normal; min-width: 11rem; }
+.tbl table.wrap td:first-child { white-space: normal; }
+.tbl table.wrap td:not(:first-child) { white-space: nowrap; }
 .docs-next { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
 .docs-next a { display: grid; gap: .15rem; text-decoration: none; border: 1px solid var(--line); padding: .6rem .9rem; min-width: 11rem; }
 .docs-next a:hover { border-color: var(--accent); color: var(--fg); }

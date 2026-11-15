@@ -5,7 +5,7 @@
 
   // The one list of pages. A new page goes here and nowhere else.
   const NAV = [
-    ["Start", [["A look at Lean", "/docs/"], ["First steps", "/docs/first-steps"]]],
+    ["Start", [["A look at Lean", "/docs/"], ["First steps", "/docs/first-steps"], ["Linux", "/docs/linux"]]],
     ["Use", [["Keys", "/docs/keys"], ["Command line", "/docs/command-line"],
              ["Projects and tabs", "/docs/projects"], ["Panes", "/docs/panes"]]],
     ["Customize", [["Configuration", "/docs/configuration"], ["Themes", "/docs/themes"]]],

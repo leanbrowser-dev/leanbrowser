@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://www.leanbrowser.dev/</loc><lastmod>2026-11-14</lastmod></url>
+  <url><loc>https://www.leanbrowser.dev/</loc><lastmod>2026-11-15</lastmod></url>
   <url><loc>https://www.leanbrowser.dev/privacy</loc><lastmod>2026-11-14</lastmod></url>
   <url><loc>https://www.leanbrowser.dev/docs/claude-code</loc><lastmod>2026-11-14</lastmod></url>
   <url><loc>https://www.leanbrowser.dev/docs/command-line</loc><lastmod>2026-11-14</lastmod></url>
@@ -15,4 +15,5 @@
   <url><loc>https://www.leanbrowser.dev/docs/security</loc><lastmod>2026-11-14</lastmod></url>
   <url><loc>https://www.leanbrowser.dev/docs/themes</loc><lastmod>2026-11-14</lastmod></url>
   <url><loc>https://www.leanbrowser.dev/changes</loc><lastmod>2026-11-15</lastmod></url>
+  <url><loc>https://www.leanbrowser.dev/docs/linux</loc><lastmod>2026-11-15</lastmod></url>
 </urlset>
