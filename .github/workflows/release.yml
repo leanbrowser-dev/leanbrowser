@@ -72,12 +72,15 @@ jobs:
           # The toolchain from swift.org, checked against the signing keys swift.org publishes.
           BASE="https://download.swift.org/swift-$SWIFT_VERSION-release/$(echo ${{ matrix.swift }} | tr -d .)/swift-$SWIFT_VERSION-RELEASE"
           FILE="swift-$SWIFT_VERSION-RELEASE-${{ matrix.swift }}.tar.gz"
+          # Downloaded outside the checkout, so the build does not count as having uncommitted files.
+          cd "$RUNNER_TEMP"
           curl -fsSL -o swift.tar.gz "$BASE/$FILE"
           curl -fsSL -o swift.tar.gz.sig "$BASE/$FILE.sig"
           curl -fsSL --compressed https://www.swift.org/keys/all-keys.asc | gpg --import -
           gpg --verify swift.tar.gz.sig swift.tar.gz
           mkdir "$HOME/swift"
           tar xzf swift.tar.gz -C "$HOME/swift" --strip-components 1
+          rm swift.tar.gz swift.tar.gz.sig
           echo "$HOME/swift/usr/bin" >> "$GITHUB_PATH"
 
       - name: Build
