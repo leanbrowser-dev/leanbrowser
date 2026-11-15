@@ -11,7 +11,7 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHARED = os.path.join(ROOT, "shared")
-OUT = os.path.join(ROOT, "Sources", "Lean", "Shared.generated.swift")
+OUT = os.path.join(ROOT, "Sources", "Core", "Shared.generated.swift")
 
 # Swift name -> file in shared/scripts.
 SCRIPTS = [

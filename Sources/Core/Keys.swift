@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// Actions that can be bound to key sequences in config.json.
 enum Action: String, CaseIterable {
@@ -29,8 +29,15 @@ enum Mode: String {
 final class KeyMapper {
     private var bindings: [String: Action] = [:]
     private(set) var pending = ""
-    private var timer: Timer?
+    /// Cancels the timer that drops an unfinished sequence.
+    private var cancelTimer: (() -> Void)?
     var onPendingChange: (() -> Void)?
+    /// Starts a one-shot timer on the platform's main loop and returns a function that cancels it.
+    private let startTimer: (TimeInterval, @escaping () -> Void) -> () -> Void
+
+    init(startTimer: @escaping (TimeInterval, @escaping () -> Void) -> () -> Void) {
+        self.startTimer = startTimer
+    }
 
     enum Result {
         case action(Action)
@@ -49,24 +56,9 @@ final class KeyMapper {
         return bad.sorted()
     }
 
-    /// Vim-style name of a key event, or nil for keys that are never mapped (arrows, return, tab ...).
-    static func name(for e: NSEvent) -> String? {
-        if e.keyCode == 53 { return "<Esc>" }
-        let flags = e.modifierFlags
-        if flags.contains(.control) {
-            if e.keyCode == 48 { return flags.contains(.shift) ? "<C-S-Tab>" : "<C-Tab>" }
-            guard let c = e.charactersIgnoringModifiers?.lowercased(), c.count == 1,
-                  let u = c.unicodeScalars.first, u.value > 32, u.value < 127 else { return nil }
-            return "<C-\(c)>"
-        }
-        guard let chars = e.characters, chars.count == 1, let u = chars.unicodeScalars.first else { return nil }
-        if u.value == 32 { return "<Space>" }
-        if u.value < 32 || u.value == 127 || u.value >= 0xF700 { return nil }
-        return chars
-    }
 
     func reset() {
-        timer?.invalidate()
+        cancelTimer?()
         if !pending.isEmpty {
             pending = ""
             onPendingChange?()
@@ -74,7 +66,7 @@ final class KeyMapper {
     }
 
     func feed(_ key: String) -> Result {
-        timer?.invalidate()
+        cancelTimer?()
         let seq = pending + key
         if let a = bindings[seq] {
             reset()
@@ -83,7 +75,7 @@ final class KeyMapper {
         if bindings.keys.contains(where: { $0.hasPrefix(seq) && $0.count > seq.count }) {
             pending = seq
             onPendingChange?()
-            timer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in self?.reset() }
+            cancelTimer = startTimer(1.2) { [weak self] in self?.reset() }
             return .wait
         }
         if !pending.isEmpty {

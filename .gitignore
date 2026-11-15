@@ -4,4 +4,7 @@ Lean.app/
 /private
 .DS_Store
 # compiled from shared/ by scripts/gen-shared.py on each build
-Sources/Lean/Shared.generated.swift
+Sources/Core/Shared.generated.swift
+# Linux build output, and the version linux/build.sh writes
+/linux/out/
+linux/Lean/Version.generated.swift

@@ -1,0 +1,109 @@
+import CGtk
+
+/// One line of the palette.
+struct PaletteItem {
+    let title: String
+    let detail: String
+    let run: () -> Void
+}
+
+/// The open/search overlay: a text field and the matching lines below it. The caller supplies
+/// the lines for what was typed and what Return does when no line is picked.
+final class Palette {
+    let root: Widget
+    private let entry: Widget
+    private let list: Widget
+    private var items: [PaletteItem] = []
+    private var source: (String) -> [PaletteItem] = { _ in [] }
+    private var fallback: ((String) -> Void)?
+    private(set) var isOpen = false
+    var onClose: (() -> Void)?
+
+    init() {
+        root = O(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0))!
+        entry = O(gtk_entry_new())!
+        list = O(gtk_list_box_new())!
+        gtk_widget_add_css_class(P(root), "palette")
+        gtk_widget_set_halign(P(root), GTK_ALIGN_CENTER)
+        gtk_widget_set_valign(P(root), GTK_ALIGN_START)
+        gtk_widget_set_margin_top(P(root), 60)
+        gtk_widget_set_size_request(P(root), 640, -1)
+        gtk_list_box_set_selection_mode(P(list), GTK_SELECTION_BROWSE)
+        gtk_box_append(P(root), P(entry))
+        gtk_box_append(P(root), P(list))
+        gtk_widget_set_visible(P(root), 0)
+        on(entry, "changed") { [weak self] in self?.update() }
+        on(entry, "activate") { [weak self] in self?.activate() }
+        onRow(list) { [weak self] row in
+            guard let self, let row else { return }
+            self.run(Int(gtk_list_box_row_get_index(P(row))))
+        }
+    }
+
+    func show(placeholder: String, text: String = "", items: @escaping (String) -> [PaletteItem],
+              fallback: ((String) -> Void)?) {
+        source = items
+        self.fallback = fallback
+        isOpen = true
+        gtk_entry_set_placeholder_text(P(entry), placeholder)
+        gtk_editable_set_text(OpaquePointer(entry), text)
+        gtk_widget_set_visible(P(root), 1)
+        update()
+        gtk_widget_grab_focus(P(entry))
+        gtk_editable_set_position(OpaquePointer(entry), -1)
+    }
+
+    func close() {
+        guard isOpen else { return }
+        isOpen = false
+        gtk_widget_set_visible(P(root), 0)
+        onClose?()
+    }
+
+    /// Ctrl+J / Ctrl+K: the next or previous line.
+    func moveSelection(_ by: Int) {
+        guard !items.isEmpty else { return }
+        let now = gtk_list_box_get_selected_row(P(list)).map { Int(gtk_list_box_row_get_index($0)) } ?? -1
+        let next = max(0, min(items.count - 1, now + by))
+        gtk_list_box_select_row(P(list), gtk_list_box_get_row_at_index(P(list), Int32(next)))
+    }
+
+    private var text: String { String(cString: gtk_editable_get_text(OpaquePointer(entry))) }
+
+    private func update() {
+        items = Array(source(text).prefix(40))
+        gtk_list_box_remove_all(P(list))
+        for item in items {
+            let label = gtk_label_new(nil)
+            let markup = "<b>\(escape(item.title))</b>" + (item.detail.isEmpty ? "" : "  <span alpha=\"60%\">\(escape(item.detail))</span>")
+            gtk_label_set_markup(OpaquePointer(label), markup)
+            gtk_label_set_xalign(OpaquePointer(label), 0)
+            gtk_label_set_ellipsize(OpaquePointer(label), PANGO_ELLIPSIZE_END)
+            gtk_list_box_append(P(list), label)
+        }
+        gtk_widget_set_visible(P(list), items.isEmpty ? 0 : 1)
+        if !items.isEmpty { gtk_list_box_select_row(P(list), gtk_list_box_get_row_at_index(P(list), 0)) }
+    }
+
+    private func activate() {
+        if let row = gtk_list_box_get_selected_row(P(list)) {
+            run(Int(gtk_list_box_row_get_index(row)))
+        } else {
+            let t = text
+            close()
+            if !t.isEmpty { fallback?(t) }
+        }
+    }
+
+    private func run(_ i: Int) {
+        guard i >= 0, i < items.count else { return }
+        let item = items[i]
+        close()
+        item.run()
+    }
+}
+
+/// Text made safe for Pango markup.
+func escape(_ s: String) -> String {
+    takeString(g_markup_escape_text(s, -1)) ?? ""
+}

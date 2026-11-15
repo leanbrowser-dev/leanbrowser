@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// One URL rule inside a project. `pattern` is a plain substring tested against the URL.
 struct Rule: Codable {
@@ -299,22 +299,50 @@ private struct PartialConfig: Codable {
     }
 }
 
-extension NSColor {
-    /// "#rrggbb"
-    var hex: String {
-        let c = usingColorSpace(.sRGB) ?? self
-        return String(format: "#%02x%02x%02x", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)),
-                      Int(round(c.blueComponent * 255)))
+extension Config {
+    /// The address for what was typed into the palette or after `:open`: a URL as it is, a host
+    /// name with https:// (http:// for localhost and IP addresses), anything else as a search.
+    func address(for text: String) -> String {
+        if text.contains("://") || text.hasPrefix("about:") { return text }
+        let hostLike = !text.contains(" ") && (text.contains(".") || text.hasPrefix("localhost") || text.contains(":"))
+        if hostLike {
+            let host = text.split(separator: "/").first.map(String.init) ?? text
+            let name = host.split(separator: ":").first.map(String.init) ?? host
+            let isIp = name.allSatisfy { $0.isNumber || $0 == "." }
+            return ((name == "localhost" || isIp) ? "http://" : "https://") + text
+        }
+        let q = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
+            .replacingOccurrences(of: "&", with: "%26").replacingOccurrences(of: "+", with: "%2B") ?? text
+        return searchUrl.replacingOccurrences(of: "%s", with: q)
+    }
+}
+
+/// What a `:` command comes to.
+enum CommandResult {
+    case run(Action, argument: String)
+    case failed(String)
+}
+
+extension Config {
+    /// A value of `commands`: an action name, optionally followed by an argument.
+    static func commandAction(_ spec: String) -> (action: Action, argument: String)? {
+        let parts = spec.split(separator: " ", maxSplits: 1).map(String.init)
+        guard let first = parts.first, let action = Action(rawValue: first) else { return nil }
+        return (action, parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "")
     }
 
-    /// Parses "#RRGGBB".
-    convenience init?(hex: String) {
-        var s = hex.trimmingCharacters(in: .whitespaces)
-        if s.hasPrefix("#") { s.removeFirst() }
-        guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
-        self.init(srgbRed: CGFloat((v >> 16) & 0xFF) / 255,
-                  green: CGFloat((v >> 8) & 0xFF) / 255,
-                  blue: CGFloat(v & 0xFF) / 255,
-                  alpha: 1)
+    /// `:name typed`: `name` is a key of `commands` or an action name. `%s` in a command's
+    /// argument stands for what was typed after it.
+    func command(_ name: String, typed: String) -> CommandResult {
+        guard let (action, fixed) = Config.commandAction(commands[name] ?? name), action != .command else {
+            return .failed("not a command: " + name)
+        }
+        var argument = typed.isEmpty ? fixed : typed
+        if fixed.contains("%s") {
+            guard !typed.isEmpty else { return .failed(":" + name + " needs an argument") }
+            let safe = typed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? typed
+            argument = fixed.replacingOccurrences(of: "%s", with: safe)
+        }
+        return .run(action, argument: argument)
     }
 }
