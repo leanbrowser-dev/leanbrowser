@@ -36,7 +36,7 @@ are gone when the server stops.
 - Every number on the page comes from `bench/results/`. After a new benchmark run, update the bars
   in `index.html` (`data-v`) and the date in the note below them.
 - The keys on the page and in the demo are Lean's default keys. If a default changes in
-  `Sources/Lean/Config.swift`, change it here too.
+  `shared/defaults.json`, change it here too.
 - The docs under `public/docs/` restate the main `README.md` for users: keys, commands, config
   keys and defaults, Proton Pass, limits. Change the page when the README section changes.
   To add a page, copy an existing one and add it to the `NAV` list at the top of `docs.js`.

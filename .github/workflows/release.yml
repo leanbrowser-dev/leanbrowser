@@ -1,9 +1,12 @@
-# Builds Lean.app on a GitHub runner and publishes it as a pre-release of this repository.
-# Start it by hand: Actions > Release > Run workflow, or `gh workflow run release.yml`.
-# The version is the one build.sh stamps (v0.<commit count>), so one commit gives one release.
+# Builds Lean for macOS and Linux on GitHub runners and publishes them as one pre-release of this
+# repository. Start it by hand: Actions > Release > Run workflow, or `gh workflow run release.yml`
+# (add `--ref <branch>` for another branch). The version is the one build.sh stamps
+# (v0.<commit count>), so one commit gives one release.
 #
-# The app is signed ad hoc, not with a Developer ID, and is not notarised. macOS blocks it when
+# The Mac app is signed ad hoc, not with a Developer ID, and is not notarised. macOS blocks it when
 # it was downloaded with a browser; the release notes say how to open it.
+# The Linux builds are made on Ubuntu 24.04 and run on newer systems too (Arch, Omarchy, Fedora);
+# they need GTK 4 and WebKitGTK 6 installed. The Swift runtime is linked in.
 name: Release
 
 on:
@@ -11,6 +14,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  SWIFT_VERSION: "6.4.2"
 
 jobs:
   macos:
@@ -26,38 +32,138 @@ jobs:
       - name: Package
         run: |
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :LeanVersion' Lean.app/Contents/Info.plist)
-          case "$VERSION" in *+) echo "the build contains uncommitted changes" >&2; exit 1 ;; esac
+          case "$VERSION" in *+*) echo "the build contains uncommitted changes" >&2; exit 1 ;; esac
           lipo -archs Lean.app/Contents/MacOS/Lean
           codesign --verify --strict Lean.app
-          ZIP="Lean-$VERSION-macos.zip"
+          mkdir out
+          ZIP="out/Lean-$VERSION-macos.zip"
           ditto -c -k --keepParent Lean.app "$ZIP"
-          shasum -a 256 "$ZIP" > "$ZIP.sha256"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+          echo "$VERSION" > out/version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/
+
+  linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            swift: ubuntu24.04
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            swift: ubuntu24.04-aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # linux/build.sh counts the commits
+
+      - name: Libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev libcurl4-openssl-dev libxml2-dev \
+            libncurses-dev libz3-dev libedit2 libsqlite3-0 gnupg
+
+      - name: Swift
+        run: |
+          # The toolchain from swift.org, checked against the signing keys swift.org publishes.
+          BASE="https://download.swift.org/swift-$SWIFT_VERSION-release/$(echo ${{ matrix.swift }} | tr -d .)/swift-$SWIFT_VERSION-RELEASE"
+          FILE="swift-$SWIFT_VERSION-RELEASE-${{ matrix.swift }}.tar.gz"
+          # Downloaded outside the checkout, so the build does not count as having uncommitted files.
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o swift.tar.gz "$BASE/$FILE"
+          curl -fsSL -o swift.tar.gz.sig "$BASE/$FILE.sig"
+          curl -fsSL --compressed https://www.swift.org/keys/all-keys.asc | gpg --import -
+          gpg --verify swift.tar.gz.sig swift.tar.gz
+          mkdir "$HOME/swift"
+          tar xzf swift.tar.gz -C "$HOME/swift" --strip-components 1
+          rm swift.tar.gz swift.tar.gz.sig
+          echo "$HOME/swift/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          swift --version
+          ./linux/build.sh
+
+      - name: Package
+        run: |
+          VERSION=$(sed -n 's/^let leanVersion = "\(.*\)"$/\1/p' linux/Lean/Version.generated.swift)
+          case "$VERSION" in ""|*+*) echo "no version, or the build contains uncommitted changes" >&2; exit 1 ;; esac
+          file linux/out/lean
+          if ldd linux/out/lean | grep -q libswift; then echo "the Swift runtime is not linked in" >&2; exit 1; fi
+          DIR="lean-$VERSION-linux-${{ matrix.arch }}"
+          mkdir -p "$DIR" out
+          cp linux/out/lean "$DIR/lean"
+          cp linux/lean.desktop "$DIR/dev.leanbrowser.Lean.desktop"
+          tar czf "out/$DIR.tar.gz" "$DIR"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: out/
+
+  publish:
+    needs: [macos, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<NOTES
-          Closed alpha build for macOS 13 or later, Apple silicon and Intel.
+          VERSION=$(cat artifacts/macos/version)
+          mkdir release
+          find artifacts -name '*.zip' -o -name '*.tar.gz' | xargs -I{} cp {} release/
+          cd release
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+          cat > ../notes.md <<NOTES
+          Closed alpha build. macOS 13 or later (Apple silicon and Intel), and Linux with GTK 4 and
+          WebKitGTK 6 (x86_64 and arm64). The Linux version is early: see "Linux (early)" in the README
+          for what it does not do yet.
 
-          **Install**
+          **macOS**
 
-              gh release download $VERSION -R $GITHUB_REPOSITORY -p '*.zip'
-              unzip $ZIP && mv Lean.app /Applications/ && open /Applications/Lean.app
+              gh release download $VERSION -R $GITHUB_REPOSITORY -p '*macos.zip'
+              unzip Lean-$VERSION-macos.zip && mv Lean.app /Applications/ && open /Applications/Lean.app
 
           Downloaded this way the app opens directly. Downloaded with a browser, macOS blocks it,
           because the app is not notarised by Apple yet. Then run this once:
 
               xattr -dr com.apple.quarantine /Applications/Lean.app
 
+          **Linux: Omarchy and Arch**
+
+              sudo pacman -S --needed gtk4 webkitgtk-6.0
+              gh release download $VERSION -R $GITHUB_REPOSITORY -p '*linux-x86_64.tar.gz'
+              tar xzf lean-$VERSION-linux-x86_64.tar.gz && cd lean-$VERSION-linux-x86_64
+              install -Dm755 lean ~/.local/bin/lean
+              sed "s|^Exec=.*|Exec=\$HOME/.local/bin/lean %u|" dev.leanbrowser.Lean.desktop \\
+                | install -Dm644 /dev/stdin ~/.local/share/applications/dev.leanbrowser.Lean.desktop
+
+          Then start it with \`lean\`, or from the app launcher (Super+Space on Omarchy). To make it the
+          default browser: \`xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop\`.
+
+          **Linux: Debian and Ubuntu 24.04 or later**
+
+              sudo apt install libgtk-4-1 libwebkitgtk-6.0-4
+
+          then the same steps as above. On an ARM machine use the \`linux-aarch64\` file.
+
+          Lean reads \`~/.config/lean/config.json\` on every system; the same file works on Mac and Linux.
+
           **Check the download**
 
-              shasum -a 256 -c $ZIP.sha256
+              sha256sum -c SHA256SUMS --ignore-missing      # on macOS: shasum -a 256 -c SHA256SUMS
 
           Built from commit $GITHUB_SHA.
           NOTES
-          sed -i '' 's/^          //' notes.md
-          gh release create "$VERSION" "$ZIP" "$ZIP.sha256" \
-            --target "$GITHUB_SHA" --prerelease --title "Lean $VERSION" --notes-file notes.md
+          sed -i 's/^          //' ../notes.md
+          gh release create "$VERSION" * --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Lean $VERSION" --notes-file ../notes.md

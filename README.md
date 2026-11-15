@@ -8,12 +8,48 @@ Small macOS browser shell around WKWebView. Personal tool, not a general-purpose
 
 Needs the Swift toolchain (Command Line Tools are enough). No dependencies.
 
+The code is split by how far it travels:
+
+- `shared/`: used unchanged by every port. The scripts injected into pages (`shared/scripts/`)
+  and the default keys and commands (`shared/defaults.json`).
+- `Sources/Core`: Swift that both the macOS and the Linux app compile. Config, key sequences,
+  `:` commands, typed addresses, the session format.
+- `Sources/Lean`: the macOS app (AppKit, WKWebView). `linux/`: the Linux app (GTK 4, WebKitGTK).
+
+Behaviour goes into `shared/` or `Sources/Core`; the platform folders only talk to the system.
+`build.sh` runs `scripts/gen-shared.py`, which compiles `shared/` into
+`Sources/Core/Shared.generated.swift` (not committed). Run that script once before a bare
+`swift build` or before opening the package in an editor.
+
+## Linux (early)
+
+    ./linux/build.sh            # builds linux/out/lean
+    ./linux/build.sh install    # copies it to ~/.local/bin and adds a launcher entry
+
+Needs the Swift toolchain (from swift.org, or `swiftly`) and the GTK 4 and WebKitGTK 6 headers:
+`sudo pacman -S gtk4 webkitgtk-6.0` on Arch and Omarchy, `sudo apt install libgtk-4-dev
+libwebkitgtk-6.0-dev` on Debian and Ubuntu. The Swift runtime is linked into the program, so
+`linux/out/lean` runs on machines without Swift; they need only GTK 4 and WebKitGTK 6.
+
+It reads the same `~/.config/lean/config.json` and writes the same `session.json` as the Mac.
+Site data is kept in `~/.local/share/lean`, the cache in `~/.cache/lean`. Super and Alt keys are
+left to the window manager (Hyprland) and the page.
+
+In the Linux version so far: sidebar with project groups and folding, tabs and their suspension
+(`liveTabs`), every default key for scrolling, tabs, projects, link hints, insert mode, find,
+copy and paste, the palette (`o` `O` `t` `T` `ge`), the command line, Web Inspector, the session.
+Not yet: themes (it uses Gruvbox Material Dark), settings window, notepad, panes, the MCP server,
+Proton Pass, Passbolt, Jira status, environment marks, downloads handling, paint mode, kittens.
+Those actions say so in the status line.
+
 ## Releases
 
 A downloadable build is made on GitHub, not on a developer's Mac: Actions -> Release -> Run
-workflow, or `gh workflow run release.yml`. It builds one app for Apple silicon and Intel
-(`LEAN_UNIVERSAL=1 ./build.sh`, which needs Xcode), zips it and publishes a pre-release named after
-the version, with a checksum file. One commit gives one release; a second run on the same commit
+workflow, or `gh workflow run release.yml` (`--ref <branch>` for another branch). It builds one
+Mac app for Apple silicon and Intel (`LEAN_UNIVERSAL=1 ./build.sh`, which needs Xcode) and the
+Linux program for x86_64 and arm64 (`linux/build.sh` on Ubuntu 24.04, Swift from swift.org checked
+against its signature), and publishes them as one pre-release named after the version, with a
+`SHA256SUMS` file. The notes carry the install steps for macOS, Omarchy and Arch, and Debian/Ubuntu. One commit gives one release; a second run on the same commit
 fails because the tag exists. The release notes carry the install steps.
 
 The app is signed ad hoc, not with a Developer ID, and is not notarised. Downloaded with

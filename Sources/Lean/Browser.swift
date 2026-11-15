@@ -46,36 +46,6 @@ final class Tab {
     }
 }
 
-private struct SessionTab: Codable {
-    var url: String
-    var title: String
-    /// Last seen Jira status and its colour, so suspended tabs still show it after a restart.
-    var jiraStatus: String?
-    var jiraColor: String?
-    /// Group the tab was dragged into, if it is not the one its address belongs to.
-    var group: String?
-}
-
-private struct Session: Codable {
-    var tabs: [SessionTab]
-    var current: Int
-    var collapsed: [String]?
-    /// Recently closed tabs, oldest first, so they can be reopened after a restart.
-    var closed: [SessionTab]?
-    /// Split layout of the page area; nil while there is a single pane.
-    var layout: PaneNode?
-}
-
-/// Saved pane layout: a leaf shows the tab at index `tab`; a split has `parts` side by side or
-/// stacked, with each part's share of the space in `sizes`.
-private struct PaneNode: Codable {
-    var tab: Int?
-    var focused: Bool?
-    var sideBySide: Bool?
-    var parts: [PaneNode]?
-    var sizes: [Double]?
-}
-
 /// Invisible strip on the sidebar's right edge; dragging it changes the sidebar width.
 final class SidebarHandle: NSView {
     var onDrag: ((CGFloat) -> Void)?
@@ -161,7 +131,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var refreshQueued = false
     private var saveTimer: Timer?
 
-    private let keys = KeyMapper()
+    private let keys = KeyMapper { seconds, fire in
+        let t = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in fire() }
+        return { t.invalidate() }
+    }
     private var mode: Mode = .normal
     private var insertForced = false
     private var paletteNewTab = false
@@ -408,7 +381,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             message = themeError
         } else if !bad.isEmpty {
             message = "unknown actions in keys: " + bad.joined(separator: ", ")
-        } else if let name = c.commands.keys.sorted().first(where: { commandAction(c.commands[$0] ?? "") == nil }) {
+        } else if let name = c.commands.keys.sorted().first(where: { Config.commandAction(c.commands[$0] ?? "") == nil }) {
             message = "unknown action in commands: \(name)=\(c.commands[name] ?? "")"
         } else {
             message = nil
@@ -832,19 +805,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// Turns typed text into a URL: full URL, bare host, or a search.
-    private func resolve(_ text: String) -> String {
-        if text.contains("://") || text.hasPrefix("about:") { return text }
-        let hostLike = !text.contains(" ") && (text.contains(".") || text.hasPrefix("localhost") || text.contains(":"))
-        if hostLike {
-            let host = text.split(separator: "/").first.map(String.init) ?? text
-            let name = host.split(separator: ":").first.map(String.init) ?? host
-            let isIp = name.allSatisfy { $0.isNumber || $0 == "." }
-            return ((name == "localhost" || isIp) ? "http://" : "https://") + text
-        }
-        let q = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
-            .replacingOccurrences(of: "&", with: "%26").replacingOccurrences(of: "+", with: "%2B") ?? text
-        return config.searchUrl.replacingOccurrences(of: "%s", with: q)
-    }
+    private func resolve(_ text: String) -> String { config.address(for: text) }
 
     // MARK: projects and sidebar
 
@@ -1993,12 +1954,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     // MARK: `:` commands
 
     /// Action and fixed argument of a `commands` entry such as "closeTab" or "openNewTab https://host/%s".
-    private func commandAction(_ spec: String) -> (action: Action, argument: String)? {
-        let parts = spec.split(separator: " ", maxSplits: 1).map(String.init)
-        guard let first = parts.first, let action = Action(rawValue: first) else { return nil }
-        return (action, parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "")
-    }
-
     private func showCommands() {
         let table = config.commands
         var items = table.keys.sorted().map {
@@ -2015,17 +1970,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     ///   - name: a key of `commands`, or an action name
     ///   - typed: what followed the command word
     private func runCommand(_ name: String, typed: String) {
-        guard let (action, fixed) = commandAction(config.commands[name] ?? name), action != .command else {
-            flash("not a command: " + name)
-            return
+        switch config.command(name, typed: typed) {
+        case .run(let action, let argument): run(action, argument: argument)
+        case .failed(let message): flash(message)
         }
-        var argument = typed.isEmpty ? fixed : typed
-        if fixed.contains("%s") {
-            guard !typed.isEmpty else { flash(":" + name + " needs an argument"); return }
-            let safe = typed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? typed
-            argument = fixed.replacingOccurrences(of: "%s", with: safe)
-        }
-        run(action, argument: argument)
     }
 
     private func picked(_ item: PaletteItem, text: String) {

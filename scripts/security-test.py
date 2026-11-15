@@ -249,11 +249,18 @@ def test_files(profile):
 
 
 def test_source():
+    # macOS app, the Swift both apps share, and the Linux app. Names stay unique across the three.
     sources = {}
-    folder = os.path.join(ROOT, "Sources", "Lean")
-    for name in sorted(os.listdir(folder)):
-        if name.endswith(".swift"):
-            sources[name] = open(os.path.join(folder, name)).read()
+    for folder in (os.path.join(ROOT, "Sources", "Lean"), os.path.join(ROOT, "Sources", "Core"),
+                   os.path.join(ROOT, "linux", "Lean")):
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".swift"):
+                key = name if name not in sources else os.path.basename(os.path.dirname(folder)) + "/" + name
+                if folder.endswith(os.path.join("linux", "Lean")):
+                    key = "linux/" + name
+                sources[key] = open(os.path.join(folder, name)).read()
     everything = "\n".join(sources.values())
 
     # Every script Lean runs in a page, and every script it installs, names the isolated world.
@@ -280,9 +287,18 @@ def test_source():
                 logged.append("%s:%d" % (name, n))
     record(not logged, "source: token and passwords are not logged", ", ".join(logged) or "no such log line")
 
+    linux_browser = sources.get("linux/Browser.swift", "")
+    if linux_browser:
+        scripts_in = re.findall(r"webkit_user_script_new_for_world\((?:.|\n)*?nil, nil\)", linux_browser)
+        record(bool(scripts_in) and all("leanWorld" in c for c in scripts_in)
+               and any("register_script_message_handler(" in l and "leanWorld" in l for l in linux_browser.splitlines()),
+               "source: Linux scripts and message channel are in the isolated world", "%d scripts" % len(scripts_in))
+        record("is_user_gesture" in linux_browser and "javascript_can_open_windows_automatically(settings, 0)" in linux_browser,
+               "source: Linux pop-ups need a click", "")
     browser = sources.get("Browser.swift", "")
     pass_source = sources.get("Pass.swift", "")
-    scripts_source = sources.get("Scripts.swift", "")
+    with open(os.path.join(ROOT, "shared", "scripts", "fill-helpers.js")) as f:
+        scripts_source = f.read()
     record(browser.count("passConfirm(entry, urls:") >= 2 and "PassStore.matches(urls: urls, pageURL: pageURL)" in browser,
            "source: Proton fill and code compare the address", "")
     record(browser.count("passKeychainNotice(entry:") >= 3 and "if PassStore.idleSeconds() != nil, keyWillAsk" in pass_source,

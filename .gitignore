@@ -3,6 +3,11 @@ Lean.app/
 # the maintainer's private notes: links to a place outside the repository, never committed
 /private
 .DS_Store
+# compiled from shared/ by scripts/gen-shared.py on each build
+Sources/Core/Shared.generated.swift
+# Linux build output, and the version linux/build.sh writes
+/linux/out/
+linux/Lean/Version.generated.swift
 # written by site/changes.py at every deployment
 /site/public/changes.html
 /site/public/changes-latest.html
