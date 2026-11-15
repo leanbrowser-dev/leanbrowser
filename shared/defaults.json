@@ -67,7 +67,8 @@
     ":": "command",
     "za": "toggleGroup",
     "zM": "foldAll",
-    "zR": "unfoldAll"
+    "zR": "unfoldAll",
+    "ga": "adblockSite"
   },
   "commands": {
     "q": "closeTab",
@@ -131,6 +132,8 @@
     "kittens": "kittens",
     "pass": "passFill",
     "totp": "passTotp",
-    "passbolt": "passbolt"
+    "passbolt": "passbolt",
+    "ads": "adblockSite",
+    "adblock": "adblockSite"
   }
 }

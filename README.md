@@ -48,6 +48,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Palette (`o` `O` `t` `T` `ge`) and command line (`:`) | yes | yes |
 | Themes and fonts | yes | yes, plus `"theme": "omarchy"` |
 | Notepad (`gn`) with its Vim keys | yes | yes |
+| Ad blocking (`ga`) | yes | not yet |
 | Session, Web Inspector | yes | yes |
 | Settings window, key overview, random theme (`gC`) | yes | not yet |
 | Panes (splits) | yes | not yet |
@@ -119,6 +120,9 @@ A config usually names internal hosts; think before putting it into a public rep
 - `noteFile` -- file of the notepad. Empty: `notes.md` in the config folder. A path (`~` allowed)
   puts the note elsewhere, for example into an Obsidian vault: `~/Vault/Lean.md`. Date codes as
   in `date` make one note a day: `~/Vault/Daily/%Y-%m-%d.md`. Missing folders are created.
+- `adblock` -- block ads and trackers (on). See "Ad blocking" below.
+- `adblockAllow` -- sites on which nothing is blocked, such as `["example.com"]` (subdomains
+  included). `ga` adds and removes the current site.
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
@@ -173,6 +177,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
+| `ga` | adblockSite (ads on the current site off or on again, see below) |
 | `g,` | settings |
 | `?` | showKeys (the settings window on its Keys page: every shortcut, with a search field) |
 | `gl` `gL` | passFill, passTotp (Proton Pass login, one-time code) |
@@ -215,6 +220,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:set` / `:so` `:source` | settings, reloadConfig |
 | `:h` `:help` `:keys` | showKeys |
 | `:note` `:notes` | notes |
+| `:ads` `:adblock` | adblockSite |
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
 | `:devtools` `:console` `:restart` | devTools, devConsole, restartTab |
@@ -266,6 +272,30 @@ Lean serves MCP on `http://127.0.0.1:<mcpPort>/mcp`. Tools: `list_tabs`, `read_p
         --header "Authorization: Bearer $(cat ~/.config/lean/mcp-token)"
 
 Add `--scope user` to have it in every project. Lean must be running.
+
+## Ad blocking
+
+With `adblock` on (the default) Lean blocks ads and trackers with EasyList and EasyPrivacy. The
+lists are downloaded from easylist.to on the first start and then once a week, converted into
+WebKit's content blocker rules (`Sources/Core/Blocklist.swift`, shared with Linux) and compiled
+by WebKit. WebKit applies them itself, before a request is sent; Lean does no work per page.
+
+- **On the first start** blocking begins about ten seconds in, once the lists are downloaded and
+  compiled. Later starts only look the compiled lists up (well under a millisecond).
+- **`ga` on a site that breaks** turns blocking off for that site and its subdomains (stored in
+  `adblockAllow`), `ga` again turns it back on. The lists are compiled again with the change,
+  which takes about five seconds; the tab then reloads.
+- **What is not blocked:** YouTube's own video ads (they come from the same servers as the
+  videos), and the parts of the lists WebKit cannot express: regular expressions, script and HTML
+  filters, procedural selectors. About 1,300 of 136,000 lines are left out.
+- **Files:** `~/Library/Caches/Lean/adblock` holds the downloaded lists, the converted rules and
+  WebKit's compiled store. Deleting the folder is safe; everything is fetched again.
+- **Measured** (15 November 2026, MacBook, same build with `adblock` off and on): startup within
+  about 30 ms either way, memory with six news sites open about 35 MB lower (1,320 instead of
+  1,355 MB). Compiling takes about 2.4 s for EasyList and 1.9 s for EasyPrivacy, in the background.
+
+The lists are © The EasyList authors (GPLv3 / CC BY-SA 3.0). Lean downloads them; it does not
+ship them.
 
 ## Notepad
 
@@ -409,5 +439,5 @@ happen before the code is made public.
 
 ## Not implemented
 
-Passkeys, extensions (including Passbolt), history, bookmarks, ad blocking,
+Passkeys, extensions (including Passbolt), history, bookmarks, blocking YouTube's own video ads,
 private windows, self-signed certificate override.

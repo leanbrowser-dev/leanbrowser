@@ -91,6 +91,10 @@ struct Config: Codable {
     var groupIssuesByProject: Bool = true
     /// Inside a sidebar group, list tabs of one kind together: Jira issues, tabs of one system.
     var clusterTabs: Bool = true
+    /// Block ads and trackers with EasyList and EasyPrivacy (WebKit's content blocker).
+    var adblock: Bool = true
+    /// Sites on which nothing is blocked; `adblockSite` (ga) adds and removes the current one.
+    var adblockAllow: [String] = []
     /// Fill logins from Proton Pass through its `pass-cli`.
     var protonPass: Bool = false
     /// Minutes without a fill after which the Proton Pass session is signed out; 0 never.
@@ -241,6 +245,8 @@ private struct PartialConfig: Codable {
     var clusterTabs: Bool?
     var jiraStatusWhenSuspended: Bool?
     var protonPass: Bool?
+    var adblock: Bool?
+    var adblockAllow: [String]?
     var passLogoutMinutes: Int?
     var passLogoutOnQuit: Bool?
     var passTouchId: Bool?
@@ -279,6 +285,8 @@ private struct PartialConfig: Codable {
         if let v = clusterTabs { c.clusterTabs = v }
         if let v = jiraStatusWhenSuspended { c.jiraStatusWhenSuspended = v }
         if let v = protonPass { c.protonPass = v }
+        if let v = adblock { c.adblock = v }
+        if let v = adblockAllow { c.adblockAllow = v }
         if let v = passLogoutMinutes { c.passLogoutMinutes = v }
         if let v = passLogoutOnQuit { c.passLogoutOnQuit = v }
         if let v = passTouchId { c.passTouchId = v }

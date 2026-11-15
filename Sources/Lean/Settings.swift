@@ -49,7 +49,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "restoreTab": "Reopen closed tab", "moveTabUp": "Move tab up in its group", "moveTabDown": "Move tab down in its group", "open": "Open in this tab", "openNewTab": "Open in new tab",
         "editUrl": "Edit URL", "tabSearch": "Search tabs", "hints": "Link hints", "hintsNewTab": "Link hints, new tab",
         "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config",
-        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
+        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "adblockSite": "Ads on this site, on or off", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
         "unfoldAll": "Unfold all groups", "pasteOpen": "Open clipboard", "pasteOpenNewTab": "Open clipboard in new tab",
         "find": "Find in page", "findNext": "Find next", "findPrev": "Find previous", "settings": "Settings", "showKeys": "Show keys",
         "togglePaint": "Paint pages in theme colours", "randomTheme": "Random theme",
@@ -314,6 +314,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 self?.set("scrollStep", Int(v))
             }),
             ("", check("Smooth scrolling", c.smoothScroll) { [weak self] v in self?.set("smoothScroll", v) }),
+            ("Ad blocking", check("Block ads and trackers", c.adblock) { [weak self] v in self?.set("adblock", v) }),
+            ("", note("EasyList and EasyPrivacy, downloaded once a week from easylist.to and applied by WebKit itself. ga turns it off and on for the current site\(c.adblockAllow.isEmpty ? "" : " (off now on " + c.adblockAllow.joined(separator: ", ") + ")"). YouTube's own ads are not blocked.")),
             ("Proton Pass", check("Fill logins with gl or Cmd+Shift+L", c.protonPass) { [weak self] v in
                 self?.set("protonPass", v)
             }),
