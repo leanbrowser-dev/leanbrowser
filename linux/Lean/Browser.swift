@@ -562,7 +562,10 @@ final class Browser {
                 return false
             }
             switch keys.feed(key) {
-            case .action(let a): run(a); return true
+            case .action(let a):
+                run(a)
+                updateStatus()  // clears the first key of a sequence from the status line
+                return true
             case .wait: updateStatus(); return true
             case .none: return false
             }
@@ -688,6 +691,7 @@ final class Browser {
             if let view { webkit_web_view_terminate_web_process(P(view)); webkit_web_view_reload(P(view)) }
         case .notes: showNote()
         case .downloads: downloadsPalette()
+        case .save: saveCurrent()
         case .saveSession:
             saveSession()
             flash("session saved")
@@ -837,10 +841,11 @@ final class Browser {
     /// manager, Shift+Return opens the page it came from, Alt+Return copies the path.
     private func downloadsPalette() {
         downloadChoices = Downloads.load()
-        guard !downloadChoices.isEmpty else { flash("no downloads yet"); return }
         pickingDownloads = true
         let now = Date()
-        let rows = downloadChoices.enumerated().map { i, e in
+        // An empty list still opens, so gf visibly answers; its one line does nothing.
+        let rows = downloadChoices.isEmpty ? [PaletteItem(title: "No downloads yet", detail: "gS saves what the tab shows", run: {})]
+            : downloadChoices.enumerated().map { i, e in
             PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
                         run: { [weak self] in self?.useDownload(e, .open) }, tag: i)
         }
@@ -848,6 +853,18 @@ final class Browser {
             let words = typed.lowercased().split(separator: " ").map(String.init)
             return rows.filter { r in words.allSatisfy { (r.title + " " + r.detail).lowercased().contains($0) } }
         }, fallback: nil)
+    }
+
+    /// gS: downloads what the tab shows (an image, a PDF, the page itself), with the tab's
+    /// cookies, into the group folder and the gf list like any other download.
+    private func saveCurrent() {
+        guard let tab = current, let v = tab.view, let u = webkit_web_view_get_uri(P(v)),
+              let scheme = URLComponents(string: String(cString: u))?.scheme, ["http", "https", "file"].contains(scheme) else {
+            flash("nothing to save")
+            return
+        }
+        // The session keeps the running download; this reference is ours to drop.
+        if let d = webkit_web_view_download_uri(P(v), u) { g_object_unref(raw(O(d))) }
     }
 
     private func useDownload(_ e: DownloadEntry, _ use: DownloadUse) {

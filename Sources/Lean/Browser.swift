@@ -1458,6 +1458,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .toggleSidebar: toggleSidebar()
         case .notes: showNote()
         case .downloads: downloadsPalette()
+        case .save: saveCurrent()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }
         case .foldAll:
             collapsed = Set(tabs.map { groupName($0) })
@@ -2033,20 +2034,28 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// Shift+Return opens the page it came from, Option+Return copies the path.
     private func downloadsPalette() {
         downloadChoices = Downloads.load()
-        guard !downloadChoices.isEmpty else {
-            flash("no downloads yet")
-            return
-        }
         pickingDownloads = true
         palette.onFilter = nil
         let now = Date()
-        let items = downloadChoices.enumerated().map { i, e in
+        // An empty list still opens, so gf visibly answers; its one line does nothing.
+        let empty = PaletteItem(title: "No downloads yet", detail: "gS saves what the tab shows", color: nil, target: .pick(Int.max))
+        let items = downloadChoices.isEmpty ? [empty] : downloadChoices.enumerated().map { i, e in
             let color = e.group.flatMap { g in config.projects.first { $0.name == g } }.flatMap { NSColor(hex: $0.color) }
             return PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
                                color: color, target: .pick(i))
         }
         palette.show(source: items, text: "", placeholder: "Downloads   ⏎ open  ⌘⏎ Finder  ⇧⏎ page  ⌥⏎ copy path",
                      inputFirst: false, input: false)
+    }
+
+    /// gS: downloads what the tab shows (an image, a PDF, the page itself), with the tab's
+    /// cookies, into the group folder and the gf list like any other download.
+    private func saveCurrent() {
+        guard let wv = current?.webView, let url = wv.url, ["http", "https", "file"].contains(url.scheme ?? "") else {
+            flash("nothing to save")
+            return
+        }
+        wv.startDownload(using: URLRequest(url: url)) { [weak self] download in download.delegate = self }
     }
 
     private func useDownload(_ e: DownloadEntry, _ use: DownloadUse) {

@@ -48,7 +48,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Palette (`o` `O` `t` `T` `ge`) and command line (`:`) | yes | yes |
 | Themes and fonts | yes | yes, plus `"theme": "omarchy"` |
 | Notepad (`gn`) with its Vim keys | yes | yes |
-| Downloads into group folders, downloads palette (`gf`) | yes | yes |
+| Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes |
 | Settings window, key overview, random theme (`gC`) | yes | not yet |
 | Panes (splits) | yes | not yet |
@@ -179,6 +179,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
 | `gf` | downloads (see below) |
+| `gS` | save what the tab shows: an image, a PDF, the page itself |
 | `g,` | settings |
 | `?` | showKeys (the settings window on its Keys page: every shortcut, with a search field) |
 | `gl` `gL` | passFill, passTotp (Proton Pass login, one-time code) |
@@ -308,8 +309,11 @@ What a page cannot show is downloaded. The file goes to the folder of the tab's 
 marked as downloaded from the internet, so macOS checks it before it first opens. The status
 line names the file when it is done.
 
+Pictures and PDFs open in the tab instead, as in every browser. `gS` (or `:save`) downloads what
+the tab shows, with the tab's cookies, into the same folder and list.
+
 `gf` (or `:downloads`) lists past downloads, newest first, with group, age and site; typing
-filters. Return opens the file. Cmd+Return (Linux: Ctrl+Return) shows it in Finder or the file
+filters; with no downloads yet it says so. Return opens the file. Cmd+Return (Linux: Ctrl+Return) shows it in Finder or the file
 manager, Shift+Return opens the page it came from in a new tab, Option+Return (Linux:
 Alt+Return) copies its path. The list is `~/.config/lean/downloads.json` (mode 600, the last 300
 downloads); deleting it empties the list, not the folders. Nothing of this runs at start.
