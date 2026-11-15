@@ -94,6 +94,12 @@ Redirect Rules) so the site has a single address; the page's metadata uses `www.
 It runs `changes.py` and then `npx wrangler pages deploy`. Commit before deploying, so the newest
 change is on the page of changes.
 
+The upload is a copy of `public/` (`.dist`, removed afterwards) in which every page asks for
+`style.css`, `app.js` and `docs.js` with a version in the address (`/style.css?v=043b654d71`). The
+version is taken from the file's content. Reason: on the domain, Cloudflare tells browsers to keep
+`.css` and `.js` files for four hours (the zone's "Browser Cache TTL"), so without it visitors see
+new pages with the old stylesheet. Do not deploy with plain `wrangler pages deploy`; it skips this.
+
 ## The page of changes
 
 `/changes` shows the git history as a graph with two lanes, app and website, and the home page

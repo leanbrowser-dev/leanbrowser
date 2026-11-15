@@ -6,3 +6,4 @@ Lean.app/
 # written by site/changes.py at every deployment
 /site/public/changes.html
 /site/public/changes-latest.html
+/site/.dist/
