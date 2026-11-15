@@ -485,3 +485,14 @@ document.querySelectorAll(".bars").forEach((bars) => {
     }
   });
 })();
+
+// The newest changes on the home page. The list is written by site/changes.py at every
+// deployment; without it the row keeps only its link to the full page.
+(function () {
+  const box = document.getElementById("changes-latest");
+  if (!box) return;
+  fetch("/changes-latest.html")
+    .then((r) => (r.ok && (r.headers.get("Content-Type") || "").includes("text/html") ? r.text() : ""))
+    .then((text) => { if (text.trim().startsWith("<ol")) box.innerHTML = text; })
+    .catch(() => {});
+})();

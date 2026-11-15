@@ -3,3 +3,6 @@ Lean.app/
 # the maintainer's private notes: links to a place outside the repository, never committed
 /private
 .DS_Store
+# written by site/changes.py at every deployment
+/site/public/changes.html
+/site/public/changes-latest.html
