@@ -74,7 +74,7 @@ jobs:
           FILE="swift-$SWIFT_VERSION-RELEASE-${{ matrix.swift }}.tar.gz"
           curl -fsSL -o swift.tar.gz "$BASE/$FILE"
           curl -fsSL -o swift.tar.gz.sig "$BASE/$FILE.sig"
-          curl -fsSL https://www.swift.org/keys/all-keys.asc | gpg --import -
+          curl -fsSL --compressed https://www.swift.org/keys/all-keys.asc | gpg --import -
           gpg --verify swift.tar.gz.sig swift.tar.gz
           mkdir "$HOME/swift"
           tar xzf swift.tar.gz -C "$HOME/swift" --strip-components 1
