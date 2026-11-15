@@ -288,6 +288,13 @@ final class PassStore {
     /// Signs the session out and drops everything kept in memory. With `wait` it blocks for up to
     /// five seconds, for use when the app quits.
     func signOut(wait: Bool = false, _ done: (() -> Void)? = nil) {
+        // `pass-cli logout` deletes the session folder. A web sign-in that is still waiting for its
+        // browser page would then fail to save its new session there ("Error opening temp session
+        // file"), so the timed sign-out waits for it. At quit the sign-in is cancelled first.
+        if let p = signingIn, p.isRunning {
+            done?()
+            return
+        }
         // Signing out happens on a timer and at quit, where a macOS password window would come
         // out of nowhere. If reading the key would bring one up, the local session is removed
         // instead; without its files nothing can use it.
@@ -412,6 +419,10 @@ final class PassStore {
                     let expired = text.contains("session") || text.contains("authenticat") || text.contains("log in")
                         || text.contains("login")
                     let why = self?.reason(errData) ?? ""
+                    // A session the server no longer knows is no session: without the stamp the
+                    // timed sign-out does not run `logout` on it, which would delete the folder
+                    // a sign-in started next is about to write to.
+                    if expired { self?.forget() }
                     done(nil, expired ? PassStore.notSignedIn : "Proton Pass: pass-cli failed" + (why.isEmpty ? "" : ": " + why))
                 }
             }
