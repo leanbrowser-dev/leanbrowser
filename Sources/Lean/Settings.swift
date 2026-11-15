@@ -3,6 +3,22 @@ import LocalAuthentication
 
 /// Settings window (Cmd+,). Every control writes one key of config.json and reloads the config,
 /// so changes apply at once and the file stays the single source of truth.
+/// The settings window closes on Esc and on x, like a tab. While a text field is being edited
+/// the field gets the keys: x is typed, and the first Esc only ends the edit.
+private final class SettingsWindow: NSWindow {
+    /// Called for "/": puts the cursor into the search field of the Keys page.
+    var search: (() -> Bool)?
+
+    override func keyDown(with e: NSEvent) {
+        let plain = e.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        if e.keyCode == 53 || (plain && e.charactersIgnoringModifiers == "x") { close(); return }
+        if plain, e.charactersIgnoringModifiers == "/", search?() == true { return }
+        super.keyDown(with: e)
+    }
+
+    override func cancelOperation(_ sender: Any?) { close() }
+}
+
 final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     private let onChange: () -> Void
     private var window: NSWindow?
@@ -33,9 +49,9 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "restoreTab": "Reopen closed tab", "moveTabUp": "Move tab up in its group", "moveTabDown": "Move tab down in its group", "open": "Open in this tab", "openNewTab": "Open in new tab",
         "editUrl": "Edit URL", "tabSearch": "Search tabs", "hints": "Link hints", "hintsNewTab": "Link hints, new tab",
         "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config",
-        "toggleSidebar": "Show or hide sidebar", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
+        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
         "unfoldAll": "Unfold all groups", "pasteOpen": "Open clipboard", "pasteOpenNewTab": "Open clipboard in new tab",
-        "find": "Find in page", "findNext": "Find next", "findPrev": "Find previous", "settings": "Settings",
+        "find": "Find in page", "findNext": "Find next", "findPrev": "Find previous", "settings": "Settings", "showKeys": "Show keys",
         "togglePaint": "Paint pages in theme colours", "randomTheme": "Random theme",
         "passFill": "Fill login from Proton Pass", "passTotp": "Fill one-time code from Proton Pass",
         "passbolt": "Look up the site in Passbolt (other browser)",
@@ -83,9 +99,17 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         self.onChange = onChange
     }
 
-    func show() {
+    private weak var pages: NSTabView?
+
+    /// Opens the window; `page` names the tab to show ("Keys"), nil leaves the one last seen.
+    func show(page: String? = nil) {
         if window == nil { build() }
+        if let page, let pages, let item = pages.tabViewItems.first(where: { $0.label == page }) {
+            pages.selectTabViewItem(item)
+        }
         window?.makeKeyAndOrderFront(nil)
+        // No field has the cursor at first, so x and Esc close the window instead of being typed.
+        window?.makeFirstResponder(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -233,14 +257,19 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
 
     private func build() {
         let (c, _) = Config.load()
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 560),
+        let w = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 560),
                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Lean Settings — \(Config.version)"
         w.isReleasedWhenClosed = false
         w.delegate = self
         w.center()
 
+        w.search = { [weak self, weak w] in
+            guard let self, self.pages?.selectedTabViewItem?.label == "Keys" else { return false }
+            return w?.makeFirstResponder(self.keySearch) ?? false
+        }
         let tabs = NSTabView()
+        pages = tabs
         for (title, view) in [("General", general(c)), ("Tabs", tabsPage(c)), ("Style", style(c)), ("Keys", keysPage()), ("Odd", odd(c))] {
             let item = NSTabViewItem()
             item.label = title
@@ -275,6 +304,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         }
         return form([
             ("Homepage", text(c.homepage) { [weak self] v in self?.set("homepage", v.isEmpty ? "about:blank" : v) }),
+            ("Notepad file", text(c.noteFile) { [weak self] v in self?.set("noteFile", v) }),
+            ("", note("Empty: notes.md in ~/.config/lean. A path inside an Obsidian vault keeps the note there, such as ~/Vault/Lean.md; date codes make one note a day, such as ~/Vault/Daily/%Y-%m-%d.md.")),
             ("Search engine", engine),
             ("", custom),
             ("", note("The search URL; %s is replaced by what you typed.")),

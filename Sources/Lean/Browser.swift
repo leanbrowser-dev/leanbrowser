@@ -119,6 +119,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private let sidebar = NSTableView()
     private let sidebarScroll = NSScrollView()
     private var sidebarWidth: NSLayoutConstraint!
+    /// The notepad at the right edge; zero wide while hidden.
+    let note = NotePanel()
+    private var noteWidth: NSLayoutConstraint!
     private let container = NSView()
     private let status = NSTextField(labelWithString: "")
     private let palette = Palette(frame: .zero)
@@ -318,7 +321,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         findField.placeholderString = "find in page"
         findField.delegate = self
         findField.isHidden = true
-        for v in [sidebarScroll, container, status, findField, progress, palette] as [NSView] {
+        note.isHidden = true
+        note.onLeave = { [weak self] close in self?.leaveNote(close: close) }
+        note.onMode = { [weak self] in self?.updateStatus() }
+        noteWidth = note.widthAnchor.constraint(equalToConstant: 0)
+        for v in [sidebarScroll, container, note, status, findField, progress, palette] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(v)
         }
@@ -336,7 +343,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             sidebarScroll.topAnchor.constraint(equalTo: content.topAnchor),
             sidebarScroll.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             container.leadingAnchor.constraint(equalTo: sidebarScroll.trailingAnchor),
-            container.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            container.trailingAnchor.constraint(equalTo: note.leadingAnchor),
+            noteWidth,
+            note.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            note.topAnchor.constraint(equalTo: content.topAnchor),
+            note.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             container.topAnchor.constraint(equalTo: content.topAnchor),
             container.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -3),
             status.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
@@ -436,6 +447,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         sidebar.rowHeight = ceil(baseRowHeight * size / 12.5)
 
         palette.apply(theme)
+        note.path = config.noteFile
+        note.apply(theme, font: custom.map { NSFont(descriptor: $0.fontDescriptor, size: size + 0.5) ?? $0 }
+            ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular))
+        if !note.isHidden { noteWidth.constant = CGFloat(max(200, config.noteWidth)) }
         findField.textColor = theme.foreground
         updateAccent()
         for t in tabs {
@@ -669,6 +684,26 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func focusPage() {
         if let wv = current?.webView { window.makeFirstResponder(wv) }
+        if !note.isHidden { note.updateLabel() }
+    }
+
+    // MARK: notepad
+
+    /// Shows the notepad and gives it the keys. From there Esc returns to the page and q closes it.
+    private func showNote() {
+        note.isHidden = false
+        noteWidth.constant = CGFloat(max(200, config.noteWidth))
+        note.focus()
+    }
+
+    private func leaveNote(close: Bool) {
+        if close {
+            note.flush()
+            note.isHidden = true
+            noteWidth.constant = 0
+        }
+        setMode(.normal)
+        focusPage()
     }
 
     private func close(_ tab: Tab) {
@@ -1052,9 +1087,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // The mode as a filled block, as Vim status lines show it: the colour tells the mode
         // from the corner of the eye.
         let fill = mode == .normal ? theme.insert : mode == .insert ? theme.accent : theme.hint
-        let text = NSMutableAttributedString(string: " \(mode.rawValue) ", attributes: [
-            .foregroundColor: theme.background, .backgroundColor: fill, .paragraphStyle: para,
-            .font: NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .bold)])
+        let text = NSMutableAttributedString()
+        // While the notepad has the keys it shows its own mode above its text; the page's mode
+        // would only be a second, different "NORMAL" on screen, so the block is left out.
+        if note.mode == nil {
+            text.append(NSAttributedString(string: " \(mode.rawValue) ", attributes: [
+                .foregroundColor: theme.background, .backgroundColor: fill, .paragraphStyle: para,
+                .font: NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .bold)]))
+        }
         text.append(NSAttributedString(string: head, attributes: base))
         // The kind of system in front of the address, as full badges.
         if let url = current?.url,
@@ -1248,6 +1288,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func handleKey(_ e: NSEvent) -> NSEvent? {
         guard e.window === window, window.attachedSheet == nil else { return e }
+        // The notepad has its own keys; only Ctrl+Tab stays Lean's.
+        if note.hasFocus, e.keyCode != 48 || !e.modifierFlags.contains(.control) { return e }
         if findActive { return e }
         if palette.isOpen {
             if e.modifierFlags.contains(.control), let c = e.charactersIgnoringModifiers {
@@ -1349,6 +1391,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .scrollTop: scroll("top")
         case .scrollBottom: scroll("bottom")
         case .settings: settings.show()
+        case .showKeys: settings.show(page: "Keys")
         case .passFill: passStart(code: false)
         case .passTotp: passStart(code: true)
         case .passbolt: passboltLookup()
@@ -1434,6 +1477,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
         case .reloadConfig: loadConfig()
         case .toggleSidebar: toggleSidebar()
+        case .notes: showNote()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }
         case .foldAll:
             collapsed = Set(tabs.map { groupName($0) })

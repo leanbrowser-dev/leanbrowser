@@ -8,10 +8,10 @@ enum Action: String, CaseIterable {
     case open, openNewTab, editUrl, tabSearch
     case hints, hintsNewTab
     case insertMode, copyUrl, reloadConfig
-    case toggleSidebar, toggleGroup, foldAll, unfoldAll
+    case toggleSidebar, toggleGroup, foldAll, unfoldAll, notes
     case pasteOpen, pasteOpenNewTab
     case find, findNext, findPrev
-    case settings, togglePaint, randomTheme
+    case settings, showKeys, togglePaint, randomTheme
     case passFill, passTotp, passbolt
     case splitRight, splitDown, paneLeft, paneRight, paneUp, paneDown, paneNext, closePane, closeOtherPanes
     case devTools, devConsole, restartTab

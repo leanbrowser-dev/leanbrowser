@@ -59,6 +59,10 @@ struct Project: Codable {
 struct Config: Codable {
     var liveTabs: Int = 8
     var sidebarWidth: Int = 270
+    /// Width of the notepad at the right edge, in points.
+    var noteWidth: Int = 380
+    /// File of the notepad; empty for `notes.md` in the config folder. See `NotePanel.path`.
+    var noteFile: String = ""
     var homepage: String = "about:blank"
     var searchUrl: String = "https://duckduckgo.com/?q=%s"
     var jiraHost: String = ""
@@ -158,8 +162,8 @@ struct Config: Codable {
         "p": "pasteOpen", "P": "pasteOpenNewTab",
         "ge": "editUrl",
         "gr": "reloadConfig",
-        "gs": "toggleSidebar",
-        "g,": "settings", "gp": "togglePaint", "gC": "randomTheme",
+        "gs": "toggleSidebar", "gn": "notes",
+        "g,": "settings", "?": "showKeys", "gp": "togglePaint", "gC": "randomTheme",
         "gl": "passFill", "gL": "passTotp", "gb": "passbolt",
         "<<": "moveTabUp", ">>": "moveTabDown",
         "<C-w>v": "splitRight", "<C-w>s": "splitDown", "<C-w>w": "paneNext",
@@ -183,7 +187,7 @@ struct Config: Codable {
         "u": "restoreTab", "undo": "restoreTab",
         "sp": "splitDown", "split": "splitDown", "vs": "splitRight", "vsplit": "splitRight",
         "close": "closePane", "on": "closeOtherPanes", "only": "closeOtherPanes",
-        "set": "settings", "so": "reloadConfig", "source": "reloadConfig",
+        "set": "settings", "note": "notes", "notes": "notes", "h": "showKeys", "help": "showKeys", "keys": "showKeys", "so": "reloadConfig", "source": "reloadConfig",
         "colo": "randomTheme", "colorscheme": "randomTheme",
         "reload": "reload", "back": "back", "forward": "forward", "y": "copyUrl", "yank": "copyUrl",
         "devtools": "devTools", "console": "devConsole", "restart": "restartTab",
@@ -266,6 +270,8 @@ extension Config {
 private struct PartialConfig: Codable {
     var liveTabs: Int?
     var sidebarWidth: Int?
+    var noteWidth: Int?
+    var noteFile: String?
     var homepage: String?
     var searchUrl: String?
     var jiraHost: String?
@@ -302,6 +308,8 @@ private struct PartialConfig: Codable {
         var c = Config.defaults()
         if let v = liveTabs { c.liveTabs = v }
         if let v = sidebarWidth { c.sidebarWidth = v }
+        if let v = noteWidth { c.noteWidth = v }
+        if let v = noteFile { c.noteFile = v }
         if let v = homepage { c.homepage = v }
         if let v = searchUrl { c.searchUrl = v }
         if let v = jiraHost { c.jiraHost = v }

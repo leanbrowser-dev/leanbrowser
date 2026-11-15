@@ -37,7 +37,8 @@ the title of the settings window. Rebuild after a pull or a commit to see the ne
 
 ## Settings
 
-Cmd+, (or `g,`) opens the settings window; every change is written to `config.json` and applies at
+Cmd+, (or `g,`) opens the settings window (`x` or `Esc` closes it; on the Keys page `/` goes to the
+search field; in a text field `x` is typed and the first `Esc` only ends the edit); every change is written to `config.json` and applies at
 once. Its Keys page lists every shortcut and lets you rebind the normal-mode keys. Projects and URL
 rules are edited in the file itself (Cmd+Opt+, opens it).
 
@@ -64,6 +65,10 @@ A config usually names internal hosts; think before putting it into a public rep
   platform mark such as `SHOP` the axis `what`.
 - `liveTabs` -- number of tabs that keep a web view. Others are suspended and reload when selected.
 - `sidebarWidth` -- sidebar width in points. Dragging the sidebar's right edge sets it.
+- `noteWidth` -- width of the notepad in points (380).
+- `noteFile` -- file of the notepad. Empty: `notes.md` in the config folder. A path (`~` allowed)
+  puts the note elsewhere, for example into an Obsidian vault: `~/Vault/Lean.md`. Date codes as
+  in `date` make one note a day: `~/Vault/Daily/%Y-%m-%d.md`. Missing folders are created.
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
@@ -114,7 +119,9 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gs` | toggleSidebar |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `gr` | reloadConfig |
+| `gn` | notes (the notepad, see below) |
 | `g,` | settings |
+| `?` | showKeys (the settings window on its Keys page: every shortcut, with a search field) |
 | `gl` `gL` | passFill, passTotp (Proton Pass login, one-time code) |
 | `gd` `gD` | devTools, devConsole (Web Inspector: elements, console, network, sources) |
 | `gX` | restartTab (new web process; for a page that hangs) |
@@ -153,6 +160,8 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:sp` `:split` / `:vs` `:vsplit` | splitDown, splitRight |
 | `:close` / `:on` `:only` | closePane, closeOtherPanes |
 | `:set` / `:so` `:source` | settings, reloadConfig |
+| `:h` `:help` `:keys` | showKeys |
+| `:note` `:notes` | notes |
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
 | `:devtools` `:console` `:restart` | devTools, devConsole, restartTab |
@@ -204,6 +213,34 @@ Lean serves MCP on `http://127.0.0.1:<mcpPort>/mcp`. Tools: `list_tabs`, `read_p
         --header "Authorization: Bearer $(cat ~/.config/lean/mcp-token)"
 
 Add `--scope user` to have it in every project. Lean must be running.
+
+## Notepad
+
+`gn` (or `:note`) opens a notepad at the right edge of the window and puts the cursor in it. The
+text is one plain file, `~/.config/lean/notes.md` or the file named by `noteFile` (Settings ->
+General -> Notepad file), saved a second after the last change and when the notepad closes or
+Lean quits. With `noteFile` inside an Obsidian vault the note is an ordinary note there. The file can be edited elsewhere too; the notepad reads it again
+when it gets the keys, unless something typed here is still unsaved. Nothing is read or built
+before the notepad is first opened.
+
+It has a small set of Vim keys. It is an imitation, not Vim: one register (the system
+clipboard, so `yy` here and Cmd+V elsewhere work together), no counts, no text objects.
+
+| Keys | |
+|---|---|
+| `h` `j` `k` `l`, `w` `b`, `0` `$`, `gg` `G` | move |
+| `i` `a` `I` `A` `o` `O` | insert mode; `Esc` returns to normal mode |
+| `x`, `dd`, `D`, `yy`, `p` `P` | delete, yank, paste; a yanked line is pasted as a line |
+| `u`, `<C-r>` | undo, redo |
+| `v`, `V` | select; then `y`, `d` or `x` |
+| `Esc` (normal mode) | back to the page, the notepad stays open; `gn` returns to it |
+| `q` | close the notepad |
+
+Cmd+C, Cmd+V, Cmd+A and Cmd+Z work as in any text field, and Ctrl+Tab still switches tabs.
+While the notepad has the keys, its mode (NORMAL, INSERT, VISUAL) is shown as a filled block
+above the text, next to the file's name, and the status line hides the page's mode block until
+the keys are back on the page. These keys are fixed; only
+`gn` can be rebound.
 
 ## Proton Pass
 
