@@ -277,7 +277,8 @@ h1 em { font-style: italic; }
 .coffee .cup { color: var(--accent); white-space: pre; }
 .coffee .dim { font-weight: 400; }
 
-.links { display: flex; flex-wrap: wrap; gap: .3rem .7rem; }
+.links { display: flex; flex-wrap: wrap; gap: .3rem .6rem; }
+.links a, .links span { white-space: nowrap; }
 
 footer {
   display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 2rem; margin-top: 3rem; padding: 1.1rem 0 3.5rem;
