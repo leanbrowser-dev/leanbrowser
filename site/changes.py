@@ -191,7 +191,8 @@ PAGE = """<!doctype html>
   <p class="dim">$ git log --graph <span class="legend"><i class="d-app"></i>app <i class="d-site"></i>website{legend}</span></p>
 {listing}
   <p class="dim note">{count} changes. The version is the one a build of that commit shows in the
-  Lean menu. Housekeeping commits are left out, which is why some numbers are missing.</p>
+  Lean menu. Housekeeping commits are left out, which is why some numbers are missing. A branch
+  counts its own commits, so a number can appear on two lanes.</p>
 </main>
 <footer>
   <span>Built in Austria by one person <a class="quiet-link" href="/imprint" rel="nofollow">Imprint</a></span>
@@ -209,7 +210,6 @@ def main():
         sys.exit("changes.py: no commits to show")
     check(rows)
     newest = rows[-1]["day"]
-    latest = rows[-1]
     (PUBLIC / "changes.html").write_text(PAGE.format(
         base=BASE, listing=listing(rows), count=len(rows), newest=newest, today=date.today().isoformat(),
         legend="".join(f' <i class="d-{b}"></i>{b} branch' for b in BRANCHES if any(r["lane"] == b for r in rows))))

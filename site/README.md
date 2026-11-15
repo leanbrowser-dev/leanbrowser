@@ -111,6 +111,9 @@ commit or a push alone does not update the page.
 - Listed are the types `feat`, `fix`, `perf`, `refactor` and the first commit. `docs`, `chore`,
   `build`, `test` and the like are left out.
 - A commit with the scope `site` goes on the website lane, everything else on the app lane.
+- A branch named in `BRANCHES` (now `linux`) gets a lane of its own for the commits it has on top
+  of `main`. The lane ends at the branch's newest commit and disappears once the branch is merged;
+  its commits are then on the app lane. Merge commits are never listed.
 - `[private]` anywhere in a subject keeps that commit off the page.
 - The script stops if a subject contains an email address, a link or an IP address.
 - The version is the commit's number plus the same offset as in `build.sh` (`OFFSET`).
