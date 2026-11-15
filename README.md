@@ -48,13 +48,14 @@ What each version has. A feature is finished when both have it; until then it ge
 | Palette (`o` `O` `t` `T` `ge`) and command line (`:`) | yes | yes |
 | Themes and fonts | yes | yes, plus `"theme": "omarchy"` |
 | Notepad (`gn`) with its Vim keys | yes | yes |
+| Downloads into group folders, downloads palette (`gf`) | yes | yes |
 | Session, Web Inspector | yes | yes |
 | Settings window, key overview, random theme (`gC`) | yes | not yet |
 | Panes (splits) | yes | not yet |
 | MCP server for Claude Code | yes | not yet |
 | Proton Pass, Passbolt | yes | not yet |
 | Jira status, environment marks | yes | not yet |
-| Downloads handling, paint mode, kittens | yes | not yet |
+| Paint mode, kittens | yes | not yet |
 
 ## Releases
 
@@ -83,6 +84,7 @@ the title of the settings window. Rebuild after a pull or a commit to see the ne
 - `~/.config/lean/config.json` -- projects, URL rules, keys. Written with defaults on first run.
   Reload with `gr` or the menu.
 - `~/.config/lean/session.json` -- open tabs and folded groups, restored on start.
+- `~/.config/lean/downloads.json` -- the list behind `gf` (mode 600).
 - `~/.config/lean/mcp-token` -- bearer token of the MCP server (mode 600).
 
 ## Settings
@@ -119,6 +121,9 @@ A config usually names internal hosts; think before putting it into a public rep
 - `noteFile` -- file of the notepad. Empty: `notes.md` in the config folder. A path (`~` allowed)
   puts the note elsewhere, for example into an Obsidian vault: `~/Vault/Lean.md`. Date codes as
   in `date` make one note a day: `~/Vault/Daily/%Y-%m-%d.md`. Missing folders are created.
+- `downloadsByGroup` -- a download from a tab in a project group goes to a folder named after the
+  group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
+  itself. `projects[].downloads` gives a group its own folder instead (`"~/Work/AUA/Downloads"`).
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
@@ -173,6 +178,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
+| `gf` | downloads (see below) |
 | `g,` | settings |
 | `?` | showKeys (the settings window on its Keys page: every shortcut, with a search field) |
 | `gl` `gL` | passFill, passTotp (Proton Pass login, one-time code) |
@@ -294,6 +300,19 @@ While the notepad has the keys, its mode (NORMAL, INSERT, VISUAL) is shown as a 
 above the text, next to the file's name, and the status line hides the page's mode block until
 the keys are back on the page. These keys are fixed; only
 `gn` can be rebound.
+
+## Downloads
+
+What a page cannot show is downloaded. The file goes to the folder of the tab's group (see
+`downloadsByGroup`) under a free name (`report 1.pdf` if `report.pdf` exists); on the Mac it is
+marked as downloaded from the internet, so macOS checks it before it first opens. The status
+line names the file when it is done.
+
+`gf` (or `:downloads`) lists past downloads, newest first, with group, age and site; typing
+filters. Return opens the file. Cmd+Return (Linux: Ctrl+Return) shows it in Finder or the file
+manager, Shift+Return opens the page it came from in a new tab, Option+Return (Linux:
+Alt+Return) copies its path. The list is `~/.config/lean/downloads.json` (mode 600, the last 300
+downloads); deleting it empties the list, not the folders. Nothing of this runs at start.
 
 ## Proton Pass
 

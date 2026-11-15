@@ -110,6 +110,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private let pass = PassStore()
     private var passChoices: [PassStore.Entry] = []
     private var passForCode = false
+    /// Rows of the downloads palette (gf), and whether the palette shows them.
+    private var downloadChoices: [DownloadEntry] = []
+    private var pickingDownloads = false
     private var passMatchCount = 0
     private var passPage = ""
     private var passLookup: DispatchWorkItem?
@@ -1256,6 +1259,18 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if note.hasFocus, e.keyCode != 48 || !e.modifierFlags.contains(.control) { return e }
         if findActive { return e }
         if palette.isOpen {
+            // Downloads palette: Cmd+Return shows the file in Finder, Shift+Return opens the page it
+            // came from, Option+Return copies its path.
+            if pickingDownloads, e.keyCode == 36 || e.keyCode == 76,
+               case .pick(let i)? = palette.selectedItem?.target, i < downloadChoices.count {
+                let f = e.modifierFlags
+                let use: DownloadUse? = f.contains(.command) ? .reveal : f.contains(.shift) ? .source : f.contains(.option) ? .copyPath : nil
+                if let use {
+                    palette.close()
+                    useDownload(downloadChoices[i], use)
+                    return nil
+                }
+            }
             if e.modifierFlags.contains(.control), let c = e.charactersIgnoringModifiers {
                 if c == "j" || c == "n" { palette.moveSelection(1); return nil }
                 if c == "k" || c == "p" { palette.moveSelection(-1); return nil }
@@ -1442,6 +1457,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .reloadConfig: loadConfig()
         case .toggleSidebar: toggleSidebar()
         case .notes: showNote()
+        case .downloads: downloadsPalette()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }
         case .foldAll:
             collapsed = Set(tabs.map { groupName($0) })
@@ -1751,6 +1767,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 self.passForCode = code
                 self.passMatchCount = matches.count
                 self.passPage = page
+                self.pickingDownloads = false
                 self.palette.show(source: self.passItems(), text: "",
                                   placeholder: code ? "One-time code from" : "Proton Pass login",
                                   inputFirst: false, input: false)
@@ -1992,6 +2009,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .url(let u): url = u
         case .input: url = resolve(text)
         case .pick(let i):
+            if pickingDownloads {
+                if i < downloadChoices.count { useDownload(downloadChoices[i], .open) }
+                return
+            }
             guard i < passChoices.count, let tab = current else { return }
             if passForCode { passCode(passChoices[i], in: tab) } else { passFill(passChoices[i], in: tab) }
             return
@@ -2001,6 +2022,48 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         } else if let c = current {
             navigate(c, to: url)
             focusPage()
+        }
+    }
+
+    // MARK: downloads palette
+
+    private enum DownloadUse { case open, reveal, source, copyPath }
+
+    /// gf: past downloads, newest first. Return opens the file, Cmd+Return shows it in Finder,
+    /// Shift+Return opens the page it came from, Option+Return copies the path.
+    private func downloadsPalette() {
+        downloadChoices = Downloads.load()
+        guard !downloadChoices.isEmpty else {
+            flash("no downloads yet")
+            return
+        }
+        pickingDownloads = true
+        palette.onFilter = nil
+        let now = Date()
+        let items = downloadChoices.enumerated().map { i, e in
+            let color = e.group.flatMap { g in config.projects.first { $0.name == g } }.flatMap { NSColor(hex: $0.color) }
+            return PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
+                               color: color, target: .pick(i))
+        }
+        palette.show(source: items, text: "", placeholder: "Downloads   ⏎ open  ⌘⏎ Finder  ⇧⏎ page  ⌥⏎ copy path",
+                     inputFirst: false, input: false)
+    }
+
+    private func useDownload(_ e: DownloadEntry, _ use: DownloadUse) {
+        let url = URL(fileURLWithPath: e.path)
+        let exists = FileManager.default.fileExists(atPath: e.path)
+        switch use {
+        case .open:
+            if exists { NSWorkspace.shared.open(url) } else { flash("file is gone: " + e.path) }
+        case .reveal:
+            if exists { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            else { NSWorkspace.shared.open(url.deletingLastPathComponent()) }
+        case .source:
+            if e.source.isEmpty { flash("page unknown") } else { select(newTab(url: e.source)) }
+        case .copyPath:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(e.path, forType: .string)
+            flash("copied " + e.path)
         }
     }
 
@@ -2471,19 +2534,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
                   completionHandler: @escaping (URL?) -> Void) {
-        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let base = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
-        let base = (suggestedFilename as NSString).deletingPathExtension
-        let ext = (suggestedFilename as NSString).pathExtension
-        var target = dir.appendingPathComponent(suggestedFilename)
-        var n = 1
-        while FileManager.default.fileExists(atPath: target.path) {
-            target = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
-            n += 1
-        }
+        // The tab it came from decides the folder: its sidebar group, unless that is "Other".
+        let tab = download.webView.flatMap { wv in tabs.first { $0.webView === wv } }
+        let group = tab.map { groupName($0) }.flatMap { $0 == "Other" ? nil : $0 }
+        let dir = Downloads.folder(base: base, group: group, config: config)
+        let target = Downloads.target(in: dir, suggested: suggestedFilename, fallback: base)
         message = "downloading " + target.lastPathComponent
         updateStatus()
-        downloadTargets[ObjectIdentifier(download)] = target
+        downloadTargets[ObjectIdentifier(download)] = PendingDownload(
+            target: target, source: tab?.url ?? download.originalRequest?.url?.absoluteString ?? "", group: group)
         completionHandler(target)
     }
 
@@ -2625,20 +2686,30 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// Where each running download is written, to mark the file when it is complete.
-    private var downloadTargets: [ObjectIdentifier: URL] = [:]
+    private struct PendingDownload {
+        var target: URL
+        var source: String
+        var group: String?
+    }
+
+    private var downloadTargets: [ObjectIdentifier: PendingDownload] = [:]
 
     func downloadDidFinish(_ download: WKDownload) {
         // Mark the file as downloaded from the internet, as Safari does, so macOS checks it
         // (Gatekeeper) before it is opened for the first time.
-        if let target = downloadTargets.removeValue(forKey: ObjectIdentifier(download)) {
-            let value = String(format: "0081;%08x;Lean;", Int(Date().timeIntervalSince1970))
-            _ = value.withCString { setxattr(target.path, "com.apple.quarantine", $0, strlen($0), 0, 0) }
+        guard let done = downloadTargets.removeValue(forKey: ObjectIdentifier(download)) else {
+            flash("download finished")
+            return
         }
-        message = "download finished"
-        updateStatus()
+        let value = String(format: "0081;%08x;Lean;", Int(Date().timeIntervalSince1970))
+        _ = value.withCString { setxattr(done.target.path, "com.apple.quarantine", $0, strlen($0), 0, 0) }
+        Downloads.record(DownloadEntry(path: done.target.path, source: done.source, group: done.group, date: Date()))
+        let shown = done.group.map { "\($0)/" } ?? ""
+        flash("downloaded \(shown)\(done.target.lastPathComponent)   gf lists downloads")
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadTargets.removeValue(forKey: ObjectIdentifier(download))
         message = "download failed: " + error.localizedDescription
         updateStatus()
     }

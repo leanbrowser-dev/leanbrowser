@@ -132,6 +132,12 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         onClose?()
     }
 
+    /// The highlighted row.
+    var selectedItem: PaletteItem? {
+        let row = table.selectedRow
+        return row >= 0 && row < items.count ? items[row] : nil
+    }
+
     func moveSelection(_ delta: Int) {
         guard !items.isEmpty else { return }
         let row = max(0, min(items.count - 1, table.selectedRow + delta))

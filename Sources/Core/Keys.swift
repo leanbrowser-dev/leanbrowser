@@ -8,7 +8,7 @@ enum Action: String, CaseIterable {
     case open, openNewTab, editUrl, tabSearch
     case hints, hintsNewTab
     case insertMode, copyUrl, reloadConfig
-    case toggleSidebar, toggleGroup, foldAll, unfoldAll, notes
+    case toggleSidebar, toggleGroup, foldAll, unfoldAll, notes, downloads
     case pasteOpen, pasteOpenNewTab
     case find, findNext, findPrev
     case settings, showKeys, togglePaint, randomTheme

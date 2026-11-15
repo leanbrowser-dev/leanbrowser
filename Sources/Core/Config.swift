@@ -54,6 +54,8 @@ struct Project: Codable {
     var name: String
     var color: String
     var rules: [Rule]
+    /// Optional folder for this group's downloads, such as "~/Work/AUA/Downloads".
+    var downloads: String?
 }
 
 struct Config: Codable {
@@ -63,6 +65,9 @@ struct Config: Codable {
     var noteWidth: Int = 380
     /// File of the notepad; empty for `notes.md` in the config folder. See `NotePanel.path`.
     var noteFile: String = ""
+    /// Downloads from a tab in a project group go to a folder named after the group inside the
+    /// Downloads folder (or to the group's own `downloads` folder); other tabs to Downloads itself.
+    var downloadsByGroup: Bool = true
     var homepage: String = "about:blank"
     var searchUrl: String = "https://duckduckgo.com/?q=%s"
     var jiraHost: String = ""
@@ -222,6 +227,7 @@ private struct PartialConfig: Codable {
     var sidebarWidth: Int?
     var noteWidth: Int?
     var noteFile: String?
+    var downloadsByGroup: Bool?
     var homepage: String?
     var searchUrl: String?
     var jiraHost: String?
@@ -260,6 +266,7 @@ private struct PartialConfig: Codable {
         if let v = sidebarWidth { c.sidebarWidth = v }
         if let v = noteWidth { c.noteWidth = v }
         if let v = noteFile { c.noteFile = v }
+        if let v = downloadsByGroup { c.downloadsByGroup = v }
         if let v = homepage { c.homepage = v }
         if let v = searchUrl { c.searchUrl = v }
         if let v = jiraHost { c.jiraHost = v }

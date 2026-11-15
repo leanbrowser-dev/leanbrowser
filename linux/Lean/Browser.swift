@@ -84,6 +84,7 @@ final class Browser {
         webkit_user_script_unref(pageScript)
         _ = webkit_user_content_manager_register_script_message_handler(P(ucm), "lean", leanWorld)
         on1(ucm, "script-message-received::lean") { [weak self] value in self?.message(OpaquePointer(value)) }
+        on1(session, "download-started") { [weak self] download in self?.downloadStarted(OpaquePointer(download)) }
 
         sidebar = O(gtk_list_box_new())!
         gtk_widget_add_css_class(P(sidebar), "sidebar")
@@ -278,7 +279,8 @@ final class Browser {
             }
         }
         on1(v, "notify::uri") { [weak self, weak tab] _ in
-            guard let self, let tab, let view = tab.view, let u = webkit_web_view_get_uri(P(view)) else { return }
+            // A page that turns into a download leaves the address empty for a moment; keep the old one.
+            guard let self, let tab, let view = tab.view, let u = webkit_web_view_get_uri(P(view)), u.pointee != 0 else { return }
             tab.url = String(cString: u)
             if tab === self.current { self.updateStatus() }
         }
@@ -291,6 +293,12 @@ final class Browser {
             return nil
         }
         onPolicy(v) { [weak self] decision, type in
+            // What the engine cannot show is downloaded, as on the Mac.
+            if type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE.rawValue {
+                guard webkit_response_policy_decision_is_mime_type_supported(P(decision)) == 0 else { return false }
+                webkit_policy_decision_download(P(decision))
+                return true
+            }
             guard let self, type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION.rawValue,
                   let action = webkit_navigation_policy_decision_get_navigation_action(P(decision)) else { return false }
             let ctrl = webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK.rawValue != 0
@@ -348,9 +356,12 @@ final class Browser {
 
     /// Group of a tab: where it was moved, else the first project with a matching rule, else "Other".
     private func group(of tab: Tab) -> String {
-        if let g = tab.group { return g }
+        tab.group ?? group(ofURL: tab.url)
+    }
+
+    private func group(ofURL url: String) -> String {
         for p in config.projects {
-            for r in p.rules where !r.pattern.isEmpty && tab.url.contains(r.pattern) { return p.name }
+            for r in p.rules where !r.pattern.isEmpty && url.contains(r.pattern) { return p.name }
         }
         return "Other"
     }
@@ -489,6 +500,18 @@ final class Browser {
         let ctrl = state & GDK_CONTROL_MASK.rawValue != 0
         if palette.isOpen {
             if keyval == 0xff1b { palette.close(); return true }
+            // Downloads palette: Ctrl+Return shows the file in its folder, Shift+Return opens the
+            // page it came from, Alt+Return copies its path.
+            if pickingDownloads, keyval == 0xff0d || keyval == 0xff8d, let i = palette.selectedItem?.tag,
+               i >= 0, i < downloadChoices.count {
+                let use: DownloadUse? = ctrl ? .reveal : state & GDK_SHIFT_MASK.rawValue != 0 ? .source
+                    : state & GDK_ALT_MASK.rawValue != 0 ? .copyPath : nil
+                if let use {
+                    palette.close()
+                    useDownload(downloadChoices[i], use)
+                    return true
+                }
+            }
             if ctrl, let c = Unicode.Scalar(gdk_keyval_to_unicode(gdk_keyval_to_lower(keyval))) {
                 if c == "j" || c == "n" { palette.moveSelection(1); return true }
                 if c == "k" || c == "p" { palette.moveSelection(-1); return true }
@@ -664,6 +687,7 @@ final class Browser {
         case .restartTab:
             if let view { webkit_web_view_terminate_web_process(P(view)); webkit_web_view_reload(P(view)) }
         case .notes: showNote()
+        case .downloads: downloadsPalette()
         case .saveSession:
             saveSession()
             flash("session saved")
@@ -686,6 +710,7 @@ final class Browser {
     // MARK: palette
 
     private func openPalette(text: String, newTab: Bool, placeholder: String) {
+        pickingDownloads = false
         palette.show(placeholder: placeholder, text: text, items: { [weak self] typed in
             guard let self else { return [] }
             var items: [PaletteItem] = []
@@ -717,6 +742,7 @@ final class Browser {
     }
 
     private func tabPalette() {
+        pickingDownloads = false
         palette.show(placeholder: "Search tabs", items: { [weak self] typed in
             guard let self else { return [] }
             let q = typed.lowercased()
@@ -729,6 +755,7 @@ final class Browser {
     }
 
     private func commandPalette() {
+        pickingDownloads = false
         palette.show(placeholder: ":", items: { [weak self] typed in
             guard let self else { return [] }
             let word = typed.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
@@ -753,6 +780,88 @@ final class Browser {
         switch config.command(name, typed: typed) {
         case .run(let action, let argument): run(action, argument: argument)
         case .failed(let message): flash(message)
+        }
+    }
+
+    // MARK: downloads
+
+    private var downloadChoices: [DownloadEntry] = []
+    private var pickingDownloads = false
+    private enum DownloadUse { case open, reveal, source, copyPath }
+
+    private static var downloadsDir: URL {
+        if let d = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD) { return URL(fileURLWithPath: String(cString: d)) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+    }
+
+    /// A download began: the tab it came from decides the folder, as on the Mac.
+    private func downloadStarted(_ download: OpaquePointer?) {
+        guard let download else { return }
+        var target: URL?
+        var group: String?
+        var source = ""
+        var failed = false
+        onDestination(download) { [weak self] suggested in
+            guard let self else { return false }
+            // The tab is known by now; a download that has none is placed by its own address.
+            let view = webkit_download_get_web_view(P(download)).map { OpaquePointer($0) }
+            let tab = view.flatMap { v in self.tabs.first { $0.view == v } }
+            let address = webkit_download_get_request(P(download)).flatMap { webkit_uri_request_get_uri($0) }
+                .map { String(cString: $0) } ?? ""
+            let page = tab.map { $0.url }.flatMap { $0.isEmpty ? nil : $0 }
+            source = page ?? address
+            let name = tab?.group ?? self.group(ofURL: source)
+            group = name == "Other" ? nil : name
+            let base = Browser.downloadsDir
+            let t = Downloads.target(in: Downloads.folder(base: base, group: group, config: self.config),
+                                     suggested: suggested, fallback: base)
+            target = t
+            webkit_download_set_allow_overwrite(P(download), 0)
+            webkit_download_set_destination(P(download), t.path)
+            self.flash("downloading " + t.lastPathComponent)
+            return true
+        }
+        on1(download, "failed") { [weak self] error in
+            failed = true
+            let text = error.map { String(cString: UnsafeMutablePointer<GError>(OpaquePointer($0)).pointee.message) } ?? ""
+            self?.flash("download failed: " + text)
+        }
+        on(download, "finished") { [weak self] in
+            guard let self, !failed, let t = target else { return }
+            Downloads.record(DownloadEntry(path: t.path, source: source, group: group, date: Date()))
+            self.flash("downloaded \(group.map { "\($0)/" } ?? "")\(t.lastPathComponent)   gf lists downloads")
+        }
+    }
+
+    /// gf: past downloads, newest first. Return opens the file, Ctrl+Return shows it in the file
+    /// manager, Shift+Return opens the page it came from, Alt+Return copies the path.
+    private func downloadsPalette() {
+        downloadChoices = Downloads.load()
+        guard !downloadChoices.isEmpty else { flash("no downloads yet"); return }
+        pickingDownloads = true
+        let now = Date()
+        let rows = downloadChoices.enumerated().map { i, e in
+            PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
+                        run: { [weak self] in self?.useDownload(e, .open) }, tag: i)
+        }
+        palette.show(placeholder: "Downloads   Return open  Ctrl+Return folder  Shift+Return page  Alt+Return copy path", items: { typed in
+            let words = typed.lowercased().split(separator: " ").map(String.init)
+            return rows.filter { r in words.allSatisfy { (r.title + " " + r.detail).lowercased().contains($0) } }
+        }, fallback: nil)
+    }
+
+    private func useDownload(_ e: DownloadEntry, _ use: DownloadUse) {
+        let exists = FileManager.default.fileExists(atPath: e.path)
+        switch use {
+        case .open:
+            if exists { launchFile(e.path, folder: false, parent: window) } else { flash("file is gone: " + e.path) }
+        case .reveal:
+            launchFile(exists ? e.path : (e.path as NSString).deletingLastPathComponent, folder: exists, parent: window)
+        case .source:
+            if e.source.isEmpty { flash("page unknown") } else { select(newTab(url: e.source)) }
+        case .copyPath:
+            gdk_clipboard_set_text(gtk_widget_get_clipboard(P(window)), e.path)
+            flash("copied " + e.path)
         }
     }
 
