@@ -45,9 +45,11 @@ Those actions say so in the status line.
 ## Releases
 
 A downloadable build is made on GitHub, not on a developer's Mac: Actions -> Release -> Run
-workflow, or `gh workflow run release.yml`. It builds one app for Apple silicon and Intel
-(`LEAN_UNIVERSAL=1 ./build.sh`, which needs Xcode), zips it and publishes a pre-release named after
-the version, with a checksum file. One commit gives one release; a second run on the same commit
+workflow, or `gh workflow run release.yml` (`--ref <branch>` for another branch). It builds one
+Mac app for Apple silicon and Intel (`LEAN_UNIVERSAL=1 ./build.sh`, which needs Xcode) and the
+Linux program for x86_64 and arm64 (`linux/build.sh` on Ubuntu 24.04, Swift from swift.org checked
+against its signature), and publishes them as one pre-release named after the version, with a
+`SHA256SUMS` file. The notes carry the install steps for macOS, Omarchy and Arch, and Debian/Ubuntu. One commit gives one release; a second run on the same commit
 fails because the tag exists. The release notes carry the install steps.
 
 The app is signed ad hoc, not with a Developer ID, and is not notarised. Downloaded with
