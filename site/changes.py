@@ -26,28 +26,64 @@ OFFSET = 37
 SHOWN = {"feat", "fix", "perf", "refactor", "init"}
 LATEST = 6
 # Where the two lanes run, in pixels from the left of the graph column (see .graph in style.css).
-X = {"app": 11, "site": 31}
+X = {"app": 11, "site": 31, "linux": 51}
+WIDTH = 64
+# Branches shown as a lane of their own while they are not merged into main.
+BRANCHES = ["linux"]
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
-def commits():
+def parse(subject, first):
+    """(type, scope, text) of a commit subject, or None for one that is not listed."""
+    m = re.match(r"^(\w+)(?:\(([^)]*)\))?!?:\s*(.+)$", subject)
+    kind, scope, text = (m.group(1).lower(), m.group(2) or "", m.group(3)) if m else ("", "", subject)
+    if first:
+        kind = "init"
+    if kind not in SHOWN or "[private]" in subject:
+        return None
+    return kind, scope, text
+
+
+def log(*revs):
     out = subprocess.run(
-        ["git", "-C", str(SITE), "log", "--reverse", "--date=short", "--format=%h%x09%ad%x09%s"],
+        ["git", "-C", str(SITE), "log", "--reverse", "--date=short", "--format=%h%x09%ct%x09%ad%x09%s", *revs],
         check=True, capture_output=True, text=True).stdout
+    return [line.split("\t", 3) for line in out.splitlines()]
+
+
+def branch(name):
+    """The branch as a ref this clone has: the local one, else the one on the remote, else None."""
+    for ref in (name, "origin/" + name):
+        if subprocess.run(["git", "-C", str(SITE), "rev-parse", "--verify", "--quiet", ref + "^{commit}"],
+                          capture_output=True).returncode == 0:
+            return ref
+    return None
+
+
+def commits():
+    """Listed commits, oldest first: the main branch (lanes app and site), and what a branch in
+    BRANCHES has on top of it (a lane of its own, until it is merged)."""
+    main = branch("main") or "HEAD"
     rows = []
-    for number, line in enumerate(out.splitlines(), start=1):
-        short, day, subject = line.split("\t", 2)
-        m = re.match(r"^(\w+)(?:\(([^)]*)\))?!?:\s*(.+)$", subject)
-        kind, scope, text = (m.group(1).lower(), m.group(2) or "", m.group(3)) if m else ("init", "", subject)
-        if number == 1:
-            kind = "init"
-        if kind not in SHOWN or "[private]" in subject:
+    for number, (short, stamp, day, subject) in enumerate(log(main), start=1):
+        p = parse(subject, number == 1)
+        if p:
+            rows.append({"hash": short, "at": int(stamp), "day": day, "kind": p[0], "text": p[2],
+                         "lane": "site" if p[1] == "site" else "app", "version": "v0.%03d" % (number + OFFSET)})
+    for name in BRANCHES:
+        ref = branch(name)
+        if not ref:
             continue
-        rows.append({
-            "hash": short, "day": day, "kind": kind, "text": text,
-            "lane": "site" if scope == "site" else "app",
-            "version": "v0.%03d" % (number + OFFSET),
-        })
+        for short, stamp, day, subject in log("--no-merges", f"{main}..{ref}"):
+            p = parse(subject, False)
+            if not p:
+                continue
+            # The version a build of that commit shows: every commit it contains, as in build.sh.
+            count = int(subprocess.run(["git", "-C", str(SITE), "rev-list", "--count", short],
+                                       check=True, capture_output=True, text=True).stdout)
+            rows.append({"hash": short, "at": int(stamp), "day": day, "kind": p[0], "text": p[2],
+                         "lane": name, "version": "v0.%03d" % (count + OFFSET)})
+    rows.sort(key=lambda r: r["at"])
     return rows
 
 
@@ -62,7 +98,6 @@ def check(rows):
 def graph(row, index, rows):
     """The lanes of one row. `rows` is oldest first. Lines are boxes that stretch with the row,
     so they meet the rows above and below whatever the height of the text."""
-    first_site = next((i for i, r in enumerate(rows) if r["lane"] == "site"), None)
     top, bottom = index == len(rows) - 1, index == 0
     parts = []
 
@@ -72,16 +107,25 @@ def graph(row, index, rows):
         if down:
             parts.append(f'<i class="ln {lane} d"></i>')
 
+    def side(lane, to_top):
+        """A lane that leaves the app lane at its first commit. The site lane then runs to the
+        top (it is part of main); a branch ends at its newest commit."""
+        where = [i for i, r in enumerate(rows) if r["lane"] == lane]
+        if not where or index < where[0] or (not to_top and index > where[-1]):
+            return
+        last = index == (len(rows) - 1 if to_top else where[-1])
+        if index == where[0]:
+            parts.append(f'<svg class="br {lane}" viewBox="0 0 {WIDTH} 17" width="{WIDTH}" height="17">'
+                         f'<path d="M{X[lane]} 0C{X[lane]} 10 {X["app"]} 7 {X["app"]} 17"/></svg>')
+            line(lane, not last, False)
+        else:
+            line(lane, not last, True)
+
     # The app lane runs through every row, from the first commit to the newest.
     line("app", not top, not bottom)
-    # The site lane leaves the app lane at the first site commit and runs up from there.
-    if first_site is not None:
-        if index == first_site:
-            parts.append('<svg class="br" viewBox="0 0 44 17" width="44" height="17">'
-                         f'<path d="M{X["site"]} 0C{X["site"]} 10 {X["app"]} 7 {X["app"]} 17"/></svg>')
-            line("site", not top, False)
-        elif index > first_site:
-            line("site", not top, True)
+    side("site", True)
+    for name in BRANCHES:
+        side(name, False)
     parts.append(f'<i class="dot {row["lane"]}"></i>')
     return f'<span class="g" aria-hidden="true">{"".join(parts)}</span>'
 
@@ -144,7 +188,7 @@ PAGE = """<!doctype html>
 </header>
 <main class="doc">
   <h1>Changes</h1>
-  <p class="dim">$ git log --graph <span class="legend"><i class="d-app"></i>app <i class="d-site"></i>website</span></p>
+  <p class="dim">$ git log --graph <span class="legend"><i class="d-app"></i>app <i class="d-site"></i>website{legend}</span></p>
 {listing}
   <p class="dim note">{count} changes. The version is the one a build of that commit shows in the
   Lean menu. Housekeeping commits are left out, which is why some numbers are missing.</p>
@@ -165,8 +209,10 @@ def main():
         sys.exit("changes.py: no commits to show")
     check(rows)
     newest = rows[-1]["day"]
+    latest = rows[-1]
     (PUBLIC / "changes.html").write_text(PAGE.format(
-        base=BASE, listing=listing(rows), count=len(rows), newest=newest, today=date.today().isoformat()))
+        base=BASE, listing=listing(rows), count=len(rows), newest=newest, today=date.today().isoformat(),
+        legend="".join(f' <i class="d-{b}"></i>{b} branch' for b in BRANCHES if any(r["lane"] == b for r in rows))))
     (PUBLIC / "changes-latest.html").write_text(listing(rows, LATEST) + "\n")
     print(f"changes.py: {len(rows)} changes, newest {rows[-1]['version']} from {newest}")
 

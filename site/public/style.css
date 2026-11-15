@@ -365,16 +365,19 @@ pre.code .copy { position: absolute; top: .6rem; right: .7rem; font-size: .6875r
 /* Changes: a git graph. The lanes are boxes that stretch with their row, so the lines of
    neighbouring rows always meet, also when a long entry wraps. */
 .graph { list-style: none; margin: 1rem 0 1.4rem; padding: 0; font-size: .8125rem; }
-.graph li { display: grid; grid-template-columns: 44px 3.6rem 2.6rem minmax(0, 1fr) auto auto; column-gap: .7rem; align-items: start; line-height: 34px; }
+.graph li { display: grid; grid-template-columns: 64px 3.6rem 4.6rem minmax(0, 1fr) auto auto; column-gap: .7rem; align-items: start; line-height: 34px; }
 .graph .g { position: relative; align-self: stretch; min-height: 34px; }
 .graph .ln { position: absolute; width: 2px; margin-left: -1px; }
 .graph .ln.u { top: 0; height: 17px; }
 .graph .ln.d { top: 17px; bottom: 0; }
 .graph .ln.app, .graph .dot.app, .legend .d-app { left: 11px; background: var(--accent); }
 .graph .ln.site, .graph .dot.site, .legend .d-site { left: 31px; background: var(--blue); }
+.graph .ln.linux, .graph .dot.linux, .legend .d-linux { left: 51px; background: var(--green); }
 .graph .dot { position: absolute; top: 17px; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
 .graph .br { position: absolute; left: 0; top: 17px; display: block; }
 .graph .br path { fill: none; stroke: var(--blue); stroke-width: 2; }
+.graph .br.linux path { stroke: var(--green); }
+.graph .k-refactor .kind { color: var(--dim); }
 .graph .ver { color: var(--dim); }
 .graph .kind { font-weight: 700; color: var(--dim); }
 .graph .k-feat .kind { color: var(--green); }
@@ -386,12 +389,12 @@ pre.code .copy { position: absolute; top: .6rem; right: .7rem; font-size: .6875r
 .graph time, .graph code { color: var(--dim); white-space: nowrap; }
 .graph li:hover .what { color: var(--accent); }
 .row .graph { margin: 0 0 .6rem; }
-.row .graph li { grid-template-columns: 44px 3.6rem 2.6rem minmax(0, 1fr); }
+.row .graph li { grid-template-columns: 64px 3.6rem 4.6rem minmax(0, 1fr); }
 .row .graph time, .row .graph code { display: none; }
 .legend { margin-left: 1.5rem; }
 .legend i { display: inline-block; position: static; width: .6rem; height: .6rem; border-radius: 50%; margin: 0 .4rem 0 1rem; }
 @media (max-width: 44rem) {
-  .graph li, .row .graph li { grid-template-columns: 44px 2.6rem minmax(0, 1fr); }
+  .graph li, .row .graph li { grid-template-columns: 64px 4.6rem minmax(0, 1fr); }
   .graph .ver, .graph time, .graph code { display: none; }
 }
 
