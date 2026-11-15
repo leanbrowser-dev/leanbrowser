@@ -1,37 +1,27 @@
 import AppKit
 
-/// The text of the notepad, with a small set of Vim keys. It is an imitation, not Vim: one
-/// register (the system clipboard), no counts, no text objects, no command line.
-///
-/// Normal mode:  h j k l  w b  0 $  gg G     move
-///               i a I A o O                  to insert mode
-///               x  dd  D  yy  p P            delete, yank, paste (clipboard)
-///               u  Ctrl+r                    undo, redo
-///               v  V                         select; then y, d or x
-///               Esc                          back to the page        q   close the notepad
-/// Insert mode:  Esc returns to normal mode; everything else is typed.
-final class NoteView: NSTextView {
-    enum Mode: String {
-        case normal = "NORMAL"
-        case insert = "INSERT"
-        case visual = "VISUAL"
-    }
+/// The text of the notepad. The Vim keys are shared with the other apps (NoteKeys in
+/// Sources/Core); this view only translates key events and does the edits they ask for.
+final class NoteView: NSTextView, NoteText {
+    typealias Mode = NoteMode
 
-    private(set) var mode: Mode = .normal {
-        didSet { if mode != oldValue { onMode?() } }
+    let keys = NoteKeys()
+    var mode: Mode { keys.mode }
+    /// Called when the mode or the focus changes, to redraw the label.
+    var onMode: (() -> Void)? {
+        get { keys.onMode }
+        set { keys.onMode = newValue }
     }
-    /// Called when the mode changes, to redraw the label.
-    var onMode: (() -> Void)?
     /// Called when the keys leave the notepad: `true` closes it, `false` only gives the page the keys.
-    var onLeave: ((Bool) -> Void)?
-    /// First key of a two-key command (g, d, y).
-    private var pending = ""
+    var onLeave: ((Bool) -> Void)? {
+        get { keys.onLeave }
+        set { keys.onLeave = newValue }
+    }
 
     /// Starts in normal mode with nothing selected; called when the notepad gets the keys.
     func reset() {
-        pending = ""
-        collapse()
-        mode = .normal
+        keys.field = self
+        keys.reset()
     }
 
     // The label shows whether the notepad has the keys.
@@ -50,151 +40,74 @@ final class NoteView: NSTextView {
     override func keyDown(with e: NSEvent) {
         // Cmd shortcuts (copy, paste, select all, undo) work as in any text field.
         if e.modifierFlags.contains(.command) { super.keyDown(with: e); return }
-        let escape = e.keyCode == 53
-        if mode == .insert {
-            if escape { mode = .normal } else { super.keyDown(with: e) }
-            return
-        }
-        if escape {
-            if mode == .visual { collapse(); mode = .normal }
-            else if !pending.isEmpty { pending = "" }
-            else { onLeave?(false) }
-            return
-        }
-        guard let key = e.characters, let first = key.unicodeScalars.first else { return }
-        // Arrow keys, Page Up and the like move as usual.
-        if first.value >= 0xF700 || e.keyCode == 36 || e.keyCode == 51 {
-            if mode == .normal, e.keyCode == 36 || e.keyCode == 51 { return }   // Return and Delete type nothing here
-            super.keyDown(with: e)
-            return
-        }
-        if e.modifierFlags.contains(.control) {
-            if e.charactersIgnoringModifiers == "r" { undoManager?.redo() }
-            return
-        }
-        command(pending + key)
-    }
-
-    private func command(_ c: String) {
-        pending = ""
-        let visual = mode == .visual
-        switch c {
-        case "g", "d", "y":
-            if visual, c != "g" { cutOrCopy(cut: c == "d") } else { pending = c }
-        case "h": go(#selector(moveLeft(_:)), #selector(moveLeftAndModifySelection(_:)))
-        case "l": go(#selector(moveRight(_:)), #selector(moveRightAndModifySelection(_:)))
-        case "j": go(#selector(moveDown(_:)), #selector(moveDownAndModifySelection(_:)))
-        case "k": go(#selector(moveUp(_:)), #selector(moveUpAndModifySelection(_:)))
-        case "w":
-            go(#selector(moveWordForward(_:)), #selector(moveWordForwardAndModifySelection(_:)))
-            if !visual { skipSpaces() }
-        case "b": go(#selector(moveWordBackward(_:)), #selector(moveWordBackwardAndModifySelection(_:)))
-        case "0": go(#selector(moveToBeginningOfParagraph(_:)), #selector(moveToBeginningOfParagraphAndModifySelection(_:)))
-        case "$": go(#selector(moveToEndOfParagraph(_:)), #selector(moveToEndOfParagraphAndModifySelection(_:)))
-        case "gg": go(#selector(moveToBeginningOfDocument(_:)), #selector(moveToBeginningOfDocumentAndModifySelection(_:)))
-        case "G": go(#selector(moveToEndOfDocument(_:)), #selector(moveToEndOfDocumentAndModifySelection(_:)))
-        case "v":
-            if visual { collapse(); mode = .normal } else { mode = .visual }
-        case "V":
-            selectParagraph(nil)
-            mode = .visual
-        case "x":
-            if visual { cutOrCopy(cut: true) } else if !atLineEnd { deleteForward(nil) }
-        case "D":
-            moveToEndOfParagraphAndModifySelection(nil)
-            if selectedRange().length > 0 { cut(nil) }
-        case "dd":
-            selectParagraph(nil)
-            if selectedRange().length > 0 { cut(nil) }
-        case "yy":
-            let at = selectedRange().location
-            selectParagraph(nil)
-            copy(nil)
-            setSelectedRange(NSRange(location: at, length: 0))
-        case "p", "P":
-            if visual { delete(nil); mode = .normal }
-            paste(before: c == "P")
-        case "u": undoManager?.undo()
-        case "i": insert()
-        case "a":
-            if !atLineEnd { moveRight(nil) }
-            insert()
-        case "I":
-            moveToBeginningOfParagraph(nil)
-            insert()
-        case "A":
-            moveToEndOfParagraph(nil)
-            insert()
-        case "o":
-            moveToEndOfParagraph(nil)
-            insertNewline(nil)
-            insert()
-        case "O":
-            moveToBeginningOfParagraph(nil)
-            insertNewline(nil)
-            moveUp(nil)
-            insert()
-        case "q": onLeave?(true)
-        default: break
-        }
-    }
-
-    private func insert() {
-        collapse()
-        mode = .insert
-    }
-
-    /// One motion: plain in normal mode, extending the selection in visual mode.
-    private func go(_ plain: Selector, _ extending: Selector) {
-        doCommand(by: mode == .visual ? extending : plain)
-    }
-
-    private func collapse() {
-        let r = selectedRange()
-        if r.length > 0 { setSelectedRange(NSRange(location: r.location, length: 0)) }
-    }
-
-    private var atLineEnd: Bool {
-        let s = string as NSString
-        let at = selectedRange().location
-        return at >= s.length || s.character(at: at) == 10
-    }
-
-    /// After a word motion: on to the start of the next word, as `w` does in Vim.
-    private func skipSpaces() {
-        let s = string as NSString
-        var at = selectedRange().location
-        while at < s.length, s.character(at: at) == 32 || s.character(at: at) == 9 { at += 1 }
-        setSelectedRange(NSRange(location: at, length: 0))
-    }
-
-    private func cutOrCopy(cut: Bool) {
-        let start = selectedRange().location
-        if selectedRange().length > 0 {
-            if cut { self.cut(nil) } else { copy(nil) }
-        }
-        setSelectedRange(NSRange(location: min(start, (string as NSString).length), length: 0))
-        mode = .normal
-    }
-
-    /// Pastes the clipboard as plain text. Text that ends with a line end is a whole line and
-    /// goes below the current line (above with `before`), as after `yy` in Vim.
-    private func paste(before: Bool) {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
-        if text.hasSuffix("\n") {
-            if before {
-                moveToBeginningOfParagraph(nil)
+        keys.field = self
+        let key: NoteKey
+        switch e.keyCode {
+        case 53: key = .escape
+        case 36, 76: key = .enter
+        case 51: key = .backspace
+        default:
+            if e.modifierFlags.contains(.control) {
+                key = .control(e.charactersIgnoringModifiers?.lowercased() ?? "")
+            } else if let c = e.characters, let first = c.unicodeScalars.first, first.value < 0xF700 {
+                key = .char(c)
             } else {
-                moveToEndOfParagraph(nil)
-                if selectedRange().location >= (string as NSString).length { insertNewline(nil) } else { moveRight(nil) }
+                key = .other    // arrows, Page Up and the like
             }
-            let at = selectedRange().location
-            insertText(text, replacementRange: selectedRange())
-            setSelectedRange(NSRange(location: at, length: 0))
-        } else {
-            if !before, !atLineEnd { moveRight(nil) }
-            insertText(text, replacementRange: selectedRange())
         }
+        if !keys.handle(key) { super.keyDown(with: e) }
+    }
+
+    // MARK: NoteText; NSTextView counts UTF-16, NoteKeys counts Unicode scalars.
+
+    private func utf16(_ scalars: Int, in s: String) -> Int {
+        let u = s.unicodeScalars
+        let i = u.index(u.startIndex, offsetBy: min(max(0, scalars), u.count))
+        return i.utf16Offset(in: s)
+    }
+
+    private func scalars(_ utf16: Int, in s: String) -> Int {
+        let i = String.Index(utf16Offset: min(utf16, s.utf16.count), in: s)
+        return s.unicodeScalars.distance(from: s.unicodeScalars.startIndex, to: i)
+    }
+
+    private func nsRange(_ r: Range<Int>, in s: String) -> NSRange {
+        let lo = utf16(r.lowerBound, in: s)
+        return NSRange(location: lo, length: utf16(r.upperBound, in: s) - lo)
+    }
+
+    var text: String { string }
+
+    var selection: Range<Int> {
+        let s = string, r = selectedRange()
+        let lo = scalars(r.location, in: s)
+        return lo..<max(lo, scalars(r.location + r.length, in: s))
+    }
+
+    func select(_ range: Range<Int>) {
+        let r = nsRange(range, in: string)
+        setSelectedRange(r)
+        scrollRangeToVisible(r)
+    }
+
+    func replace(_ range: Range<Int>, with s: String) {
+        let r = nsRange(range, in: string)
+        guard shouldChangeText(in: r, replacementString: s) else { return }
+        replaceCharacters(in: r, with: s)
+        didChangeText()
+        breakUndoCoalescing()
+    }
+
+    func undoEdit() { undoManager?.undo() }
+    func redoEdit() { undoManager?.redo() }
+
+    func copyText(_ s: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+    }
+
+    func readClipboard(_ done: @escaping (String?) -> Void) {
+        done(NSPasteboard.general.string(forType: .string))
     }
 }
 
@@ -202,31 +115,17 @@ final class NoteView: NSTextView {
 /// `notes.md` in the config folder, or the file named by `noteFile`, which can sit in an
 /// Obsidian vault. Nothing is built or read before it is first shown.
 final class NotePanel: NSView, NSTextViewDelegate {
-    static let standard = Config.dir.appendingPathComponent("notes.md")
-
-    /// `noteFile` from the config: empty for the standard file, else a path. "~" is the home
-    /// folder, and date codes as in `date` (%Y-%m-%d) are filled in, for one note a day.
-    var path = ""
-    /// The file the text on screen belongs to.
-    private var file = NotePanel.standard
+    /// `noteFile` from the config; see NoteFile.path.
+    var path: String {
+        get { note.path }
+        set { note.path = newValue }
+    }
+    private let note = NoteFile()
     /// Called when the mode or the focus changes, so the status line can follow.
     var onMode: (() -> Void)?
 
     /// The mode of the notepad while it has the keys, else nil.
     var mode: NoteView.Mode? { hasFocus ? text?.mode : nil }
-
-    private func target() -> URL {
-        var p = path.trimmingCharacters(in: .whitespaces)
-        if p.isEmpty { return NotePanel.standard }
-        if p.contains("%") {
-            var now = time(nil)
-            var parts = tm()
-            localtime_r(&now, &parts)
-            var out = [CChar](repeating: 0, count: 1024)
-            if strftime(&out, out.count, p, &parts) > 0 { p = String(cString: out) }
-        }
-        return URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
-    }
 
     private(set) var text: NoteView?
     private let label = NSTextField(labelWithString: "")
@@ -235,8 +134,6 @@ final class NotePanel: NSView, NSTextViewDelegate {
     private var font: NSFont?
     private var saveTimer: Timer?
     private var dirty = false
-    /// Modification date of the file as this panel last read or wrote it.
-    private var known: Date?
     /// `true` closes the notepad, `false` hands the keys back to the page.
     var onLeave: ((Bool) -> Void)?
 
@@ -248,11 +145,9 @@ final class NotePanel: NSView, NSTextViewDelegate {
         build()
         guard let text else { return }
         // Another file since last time: the setting changed, or a daily note and a new day.
-        let wanted = target()
-        if wanted != file {
+        if note.moved {
             flush()
-            file = wanted
-            known = nil
+            note.follow()
             text.string = ""
             text.undoManager?.removeAllActions()
         }
@@ -281,14 +176,7 @@ final class NotePanel: NSView, NSTextViewDelegate {
         saveTimer?.invalidate()
         saveTimer = nil
         guard dirty, let text else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // Not written atomically: a vault's sync or Obsidian itself may be watching this very file.
-        try? Data(text.string.utf8).write(to: file, options: file == NotePanel.standard ? .atomic : [])
-        // Lean's own file is private; a file in a vault keeps the vault's permissions.
-        if file == NotePanel.standard {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        }
-        known = modified()
+        note.write(text.string)
         dirty = false
     }
 
@@ -337,19 +225,12 @@ final class NotePanel: NSView, NSTextViewDelegate {
         if let theme, let font { apply(theme, font: font) }
     }
 
-    private func modified() -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
-    }
-
     /// Takes the file's text if it was changed elsewhere (in an editor, say) and nothing typed
     /// here is waiting to be saved.
     private func reloadIfChanged() {
-        guard let text, !dirty else { return }
-        let now = modified()
-        if now == known, known != nil || !text.string.isEmpty { return }
-        text.string = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        guard let text, !dirty, let new = note.changedText(current: text.string) else { return }
+        text.string = new
         text.undoManager?.removeAllActions()
-        known = now
     }
 
     /// Above the text: the mode as a filled block while the notepad has the keys, as the status
@@ -362,7 +243,7 @@ final class NotePanel: NSView, NSTextViewDelegate {
         let out = NSMutableAttributedString(string: " \(focused ? text.mode.rawValue : "NOTES") ", attributes: [
             .foregroundColor: theme.sidebar, .backgroundColor: fill,
             .font: NSFont.monospacedSystemFont(ofSize: size, weight: .bold)])
-        out.append(NSAttributedString(string: "   " + file.lastPathComponent, attributes: [
+        out.append(NSAttributedString(string: "   " + note.url.lastPathComponent, attributes: [
             .foregroundColor: theme.dim, .font: NSFont.monospacedSystemFont(ofSize: size, weight: .regular)]))
         label.attributedStringValue = out
         onMode?()

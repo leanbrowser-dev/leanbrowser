@@ -39,6 +39,8 @@ final class Browser {
     private var status: Widget!
     private var findEntry: Widget!
     private let palette = Palette()
+    /// The notepad at the right edge; hidden until gn.
+    private let note = NotePanel()
     private let css = gtk_css_provider_new()
     /// Tab of each sidebar row; nil for group headers.
     private var rowTabs: [Tab?] = []
@@ -113,9 +115,14 @@ final class Browser {
         on(findEntry, "activate") { [weak self] in self?.endFind(keep: true) }
 
         // As on the Mac: the sidebar runs the full height; find field and status line sit under the page.
+        let pageRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
+        gtk_box_append(P(O(pageRow)), P(stack))
+        gtk_box_append(P(O(pageRow)), P(note.root))
+        note.keys.onLeave = { [weak self] close in self?.leaveNote(close: close) }
+        note.onMode = { [weak self] in self?.updateStatus() }
         let pageColumn = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
         gtk_widget_set_hexpand(pageColumn, 1)
-        gtk_box_append(P(O(pageColumn)), P(stack))
+        gtk_box_append(P(O(pageColumn)), pageRow)
         gtk_box_append(P(O(pageColumn)), P(findEntry))
         gtk_box_append(P(O(pageColumn)), P(status))
         let column = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
@@ -152,6 +159,8 @@ final class Browser {
         theme = colors
         let bad = keys.setBindings(c.keys)
         gtk_widget_set_size_request(P(sidebarScroll), Int32(max(120, c.sidebarWidth)), -1)
+        gtk_widget_set_size_request(P(note.root), Int32(max(200, c.noteWidth)), -1)
+        note.file.path = c.noteFile
         applyTheme()
         for t in tabs { if let v = t.view { webkit_web_view_set_zoom_level(P(v), c.pageZoom) } }
         refresh()
@@ -214,9 +223,17 @@ final class Browser {
         .palette list { background: none; margin-top: 6px; }
         .palette row { background: none; color: \(t.foreground.hex); padding: 5px 10px; border-radius: 5px; font-size: \(size + 1)px; }
         .palette row:selected { background: \(t.selection.hex); }
+        .note { background: \(t.sidebar.hex); }
+        .note-label { padding: 7px 8px 4px 10px; font-family: monospace; font-size: \(max(9, size - 1.5))px; }
+        .note textview, .note textview text { background: \(t.sidebar.hex); color: \(t.foreground.hex);
+                                              caret-color: \(t.accent.hex); }
+        .note textview { font-family: \(family.isEmpty ? "monospace" : "\"\(family)\""); font-size: \(size + 0.5)px; }
+        .note textview text selection { background: \(t.selection.hex); color: \(t.foreground.hex); }
         """
         gtk_css_provider_load_from_string(css, style)
         palette.dim = t.dim.hex
+        note.theme = t
+        if note.isVisible { note.updateLabel() }
     }
 
     // MARK: tabs
@@ -414,9 +431,11 @@ final class Browser {
     private func updateStatus() {
         guard status != nil else { return }
         let fill = mode == .normal ? theme.insert : mode == .insert ? theme.accent : theme.hint
-        var text = " <span background=\"\(fill.hex)\" foreground=\"\(theme.background.hex)\"><b> \(mode.rawValue) </b></span>   "
+        // While the notepad has the keys it shows its own mode above its text; a second mode
+        // block down here would only disagree with it.
+        var text = note.mode != nil ? " " : " <span background=\"\(fill.hex)\" foreground=\"\(theme.background.hex)\"><b> \(mode.rawValue) </b></span>   "
         let live = tabs.filter { $0.view != nil }.count
-        text += "\(tabs.count) tabs, \(live) live   "
+        text += "\(tabs.count) \(tabs.count == 1 ? "tab" : "tabs"), \(live) live   "
         if let f = flashText {
             text += "<span foreground=\"\(theme.foreground.hex)\">\(escape(f))</span>"
         } else if let c = current {
@@ -439,6 +458,20 @@ final class Browser {
 
     private func focusPage() {
         if let v = current?.view { gtk_widget_grab_focus(P(v)) }
+        if note.isVisible { note.updateLabel() }
+    }
+
+    // MARK: notepad
+
+    /// Shows the notepad and gives it the keys. From there Esc returns to the page and q closes it.
+    private func showNote() {
+        note.focus()
+    }
+
+    private func leaveNote(close: Bool) {
+        if close { note.hide() }
+        setMode(.normal)
+        focusPage()
     }
 
     private func js(_ source: String, _ done: ((JSResult) -> Void)? = nil) {
@@ -468,6 +501,9 @@ final class Browser {
         }
         // Super and Alt belong to the window manager (Hyprland) and to the page.
         if state & (GDK_ALT_MASK.rawValue | GDK_SUPER_MASK.rawValue) != 0 { return false }
+        // The notepad has its own keys; only Ctrl+Tab stays Lean's.
+        let ctrlTab = ctrl && (keyval == 0xff09 || keyval == 0xfe20)
+        if note.hasFocus, !ctrlTab { return note.handleKey(keyval, state) }
         guard let key = Browser.keyName(keyval, state) else { return false }
 
         if key == "<C-Tab>" || key == "<C-S-Tab>" {
@@ -627,6 +663,7 @@ final class Browser {
             if let view, let inspector = webkit_web_view_get_inspector(P(view)) { webkit_web_inspector_show(inspector) }
         case .restartTab:
             if let view { webkit_web_view_terminate_web_process(P(view)); webkit_web_view_reload(P(view)) }
+        case .notes: showNote()
         case .saveSession:
             saveSession()
             flash("session saved")
@@ -635,7 +672,7 @@ final class Browser {
             g_application_quit(P(app))
         case .settings, .showKeys, .togglePaint, .randomTheme, .passFill, .passTotp, .passbolt,
              .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane,
-             .closeOtherPanes, .kittens, .notes:
+             .closeOtherPanes, .kittens:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
@@ -753,16 +790,7 @@ final class Browser {
 
     // MARK: clipboard
 
-    private func readClipboard(_ done: @escaping (String?) -> Void) {
-        final class Box { let f: (String?) -> Void; init(_ f: @escaping (String?) -> Void) { self.f = f } }
-        let data = Unmanaged.passRetained(Box(done)).toOpaque()
-        gdk_clipboard_read_text_async(gtk_widget_get_clipboard(P(window)), nil, { obj, res, d in
-            let box = Unmanaged<Box>.fromOpaque(d!)
-            let text = takeString(gdk_clipboard_read_text_finish(OpaquePointer(obj), res, nil))
-            box.takeUnretainedValue().f(text)
-            box.release()
-        }, data)
-    }
+    private func readClipboard(_ done: @escaping (String?) -> Void) { clipboardText(window, done) }
 
     // MARK: session
 
@@ -781,7 +809,9 @@ final class Browser {
 
     func present() { gtk_window_present(P(window)) }
 
+    /// Saves the tabs and the notepad's text.
     func saveSession() {
+        note.flush()
         let s = Session(tabs: tabs.map { SessionTab(url: $0.url, title: $0.title, jiraStatus: nil, jiraColor: nil, group: $0.group) },
                         current: tabs.firstIndex { $0 === current } ?? 0,
                         collapsed: collapsed.sorted(), closed: closed, layout: nil)

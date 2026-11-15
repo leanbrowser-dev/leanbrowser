@@ -13,7 +13,7 @@ The code is split by how far it travels:
 - `shared/`: used unchanged by every port. The scripts injected into pages (`shared/scripts/`)
   and the default keys and commands (`shared/defaults.json`).
 - `Sources/Core`: Swift that both the macOS and the Linux app compile. Config, key sequences,
-  `:` commands, typed addresses, the session format.
+  `:` commands, typed addresses, the session format, themes, the notepad's Vim keys and file.
 - `Sources/Lean`: the macOS app (AppKit, WKWebView). `linux/`: the Linux app (GTK 4, WebKitGTK).
 
 Behaviour goes into `shared/` or `Sources/Core`; the platform folders only talk to the system.
@@ -37,12 +37,24 @@ left to the window manager (Hyprland) and the page. On tiling window managers (H
 niri and the like) Lean has no title bar; elsewhere a slim one in the theme's colours. On Omarchy,
 `"theme": "omarchy"` takes the colours of the current Omarchy theme; `gr` picks up a theme change.
 
-In the Linux version so far: sidebar with project groups and folding, tabs and their suspension
-(`liveTabs`), every default key for scrolling, tabs, projects, link hints, insert mode, find,
-copy and paste, the palette (`o` `O` `t` `T` `ge`), the command line, Web Inspector, the session,
-themes and fonts. Not yet: settings window, notepad, panes, the MCP server,
-Proton Pass, Passbolt, Jira status, environment marks, downloads handling, paint mode, kittens.
-Those actions say so in the status line.
+What each version has. A feature is finished when both have it; until then it gets a row with
+"not yet" here, and its action says so in the status line.
+
+| Feature | macOS | Linux |
+| --- | --- | --- |
+| Sidebar with project groups and folding | yes | yes |
+| Tabs and their suspension (`liveTabs`) | yes | yes |
+| Default keys: scrolling, tabs, projects, link hints, insert mode, find, copy and paste | yes | yes |
+| Palette (`o` `O` `t` `T` `ge`) and command line (`:`) | yes | yes |
+| Themes and fonts | yes | yes, plus `"theme": "omarchy"` |
+| Notepad (`gn`) with its Vim keys | yes | yes |
+| Session, Web Inspector | yes | yes |
+| Settings window, key overview, random theme (`gC`) | yes | not yet |
+| Panes (splits) | yes | not yet |
+| MCP server for Claude Code | yes | not yet |
+| Proton Pass, Passbolt | yes | not yet |
+| Jira status, environment marks | yes | not yet |
+| Downloads handling, paint mode, kittens | yes | not yet |
 
 ## Releases
 

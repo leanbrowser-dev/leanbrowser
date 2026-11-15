@@ -127,6 +127,19 @@ func after(_ seconds: Double, _ f: @escaping () -> Void) -> () -> Void {
     }
 }
 
+// MARK: clipboard
+
+/// Reads the clipboard's text; GTK delivers it later, on the main loop.
+func clipboardText(_ widget: Widget, _ done: @escaping (String?) -> Void) {
+    let data = Unmanaged.passRetained(Box(done) as AnyObject).toOpaque()
+    gdk_clipboard_read_text_async(gtk_widget_get_clipboard(P(widget)), nil, { obj, res, d in
+        let box = Unmanaged<AnyObject>.fromOpaque(d!)
+        let text = takeString(gdk_clipboard_read_text_finish(OpaquePointer(obj), res, nil))
+        (box.takeUnretainedValue() as! Box<(String?) -> Void>).f(text)
+        box.release()
+    }, data)
+}
+
 // MARK: JavaScript
 
 /// What a script returned: a string, a number, a boolean, or nothing.
