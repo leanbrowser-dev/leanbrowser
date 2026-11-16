@@ -31,6 +31,13 @@ Needs the Swift toolchain (from swift.org, or `swiftly`) and the GTK 4 and WebKi
 libwebkitgtk-6.0-dev` on Debian and Ubuntu. The Swift runtime is linked into the program, so
 `linux/out/lean` runs on machines without Swift; they need only GTK 4 and WebKitGTK 6.
 
+On Ubuntu 24.04 and later, WebKit's sandbox needs an AppArmor profile, or Lean stops at start with
+`bwrap: setting up uid map: Permission denied`. `linux/apparmor-lean` is the profile Ubuntu ships
+for its own WebKit browser (it allows user namespaces and nothing else); `build.sh install` says
+when it is missing:
+
+    sudo cp linux/apparmor-lean /etc/apparmor.d/lean && sudo apparmor_parser -r /etc/apparmor.d/lean
+
 It reads the same `~/.config/lean/config.json` and writes the same `session.json` as the Mac.
 Site data is kept in `~/.local/share/lean`, the cache in `~/.cache/lean`. Super and Alt keys are
 left to the window manager (Hyprland) and the page. On tiling window managers (Hyprland, sway,

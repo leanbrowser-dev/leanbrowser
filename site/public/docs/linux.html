@@ -88,7 +88,11 @@ version: the core works, several features are not there yet.</p>
 
 <h2 id="needs">What it needs</h2>
 <p>GTK 4 and WebKitGTK 6 from your distribution. On Arch and Omarchy these are the packages
-<code>gtk4</code> and <code>webkitgtk-6.0</code>. Builds are for x86_64 and arm64.</p>
+<code>gtk4</code> and <code>webkitgtk-6.0</code>, on Ubuntu 24.04 and Debian <code>libgtk-4-1</code> and
+<code>libwebkitgtk-6.0-4</code>. Builds are for x86_64 and arm64.</p>
+<p>Ubuntu 24.04 and later also need a small AppArmor profile, which comes with the build. Without it,
+WebKit cannot start its sandbox and Lean closes right away. The profile is the one Ubuntu ships for
+its own WebKit browser: it allows the sandbox and nothing more.</p>
 
 <h2 id="files">Where it keeps things</h2>
 <div class="tbl"><table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody>

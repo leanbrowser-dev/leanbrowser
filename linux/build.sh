@@ -25,4 +25,9 @@ if [ "$1" = "install" ]; then
     cp linux/out/lean "$HOME/.local/bin/lean"
     sed "s|^Exec=.*|Exec=$HOME/.local/bin/lean %u|" linux/lean.desktop > "$HOME/.local/share/applications/dev.leanbrowser.Lean.desktop"
     echo "Installed ~/.local/bin/lean and the launcher entry"
+    # Ubuntu 24.04+: WebKit's sandbox needs user namespaces, which AppArmor allows per program.
+    if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] && [ ! -e /etc/apparmor.d/lean ]; then
+        echo "This system needs an AppArmor profile for Lean, or it stops at start:"
+        echo "  sudo cp linux/apparmor-lean /etc/apparmor.d/lean && sudo apparmor_parser -r /etc/apparmor.d/lean"
+    fi
 fi
