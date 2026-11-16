@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
         browser.start()
-        NSApp.activate(ignoringOtherApps: true)
+        if !background { NSApp.activate(ignoringOtherApps: true) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -111,7 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// LEAN_BACKGROUND=1: no Dock icon, no menu bar, never in front; the window is invisible and lets
+/// clicks through. For tests that drive a throwaway instance over MCP while the user works.
+let background = ProcessInfo.processInfo.environment["LEAN_BACKGROUND"] == "1"
+
 let delegate = AppDelegate()
 NSApplication.shared.delegate = delegate
-NSApplication.shared.setActivationPolicy(.regular)
+NSApplication.shared.setActivationPolicy(background ? .accessory : .regular)
 NSApplication.shared.run()

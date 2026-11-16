@@ -233,7 +233,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             self.run(e.buttonNumber == 3 ? .back : .forward)
             return nil
         }
-        window.makeKeyAndOrderFront(nil)
+        if background {
+            // On screen for WebKit (rendering, timers, screenshots), but invisible and not in front.
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+            window.orderFrontRegardless()
+            window.orderBack(nil)
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     private func buildWindow() {

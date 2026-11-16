@@ -591,7 +591,9 @@ def main():
         json.dump({"mcpPort": port, "projects": [], "jiraHost": ""}, f)
     with open(os.path.join(profile, "session.json"), "w") as f:
         json.dump({"tabs": [{"url": page_url, "title": "probe"}], "current": 0}, f)
-    env = dict(os.environ, LEAN_CONFIG_DIR=profile)
+    # In the background (no window in front, no Dock icon) and with its own web data, so it can
+    # run next to a Lean in use.
+    env = dict(os.environ, LEAN_CONFIG_DIR=profile, LEAN_BACKGROUND="1", LEAN_EPHEMERAL="1")
     app = subprocess.Popen([BINARY], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         token_file = os.path.join(profile, "mcp-token")

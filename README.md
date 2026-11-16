@@ -395,7 +395,8 @@ written to `bench/results/`.
     python3 scripts/security-test.py   # attacks a throwaway Lean; run after changing Mcp, Scripts or Extensions
     git config core.hooksPath scripts/hooks   # once per clone: scan every commit for secrets (gitleaks)
 
-`security-test.py` opens a Lean window with a fresh profile for a few seconds and checks that the
+`security-test.py` starts a throwaway Lean in the background (`LEAN_BACKGROUND=1`: no window in
+front, no Dock icon, its own web data), so it can run while you work in Lean, and checks that the
 MCP endpoint refuses requests without the token, from web pages and under a foreign host name,
 that it is not reachable from the network and opens http(s) only, that a page cannot see Lean's
 scripts, and that the guards in the code are still there. It exits with 1 if a check fails.
