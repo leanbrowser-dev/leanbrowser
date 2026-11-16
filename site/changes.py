@@ -15,7 +15,6 @@ import html
 import re
 import subprocess
 import sys
-from datetime import date
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent
@@ -219,7 +218,7 @@ PAGE = """<!doctype html>
 </main>
 <footer>
   <span>Built in Austria by one person <a class="quiet-link" href="/imprint" rel="nofollow">Imprint</a></span>
-  <span>updated {today}</span>
+  <span>updated {newest}</span>
 </footer>
 </div>
 </body>
@@ -234,7 +233,7 @@ def main():
     check(rows)
     newest = rows[-1]["day"]
     (PUBLIC / "changes.html").write_text(PAGE.format(
-        base=BASE, listing=listing(rows), count=len(rows), newest=newest, today=date.today().isoformat(),
+        base=BASE, listing=listing(rows), count=len(rows), newest=newest,
         legend="".join(f' <i class="d-{b}"></i>{b.capitalize()}' for b in LANES if any(r["lane"] == b for r in rows))))
     (PUBLIC / "changes-latest.html").write_text(listing(rows, LATEST) + "\n")
     print(f"changes.py: {len(rows)} changes, newest {rows[-1]['version']} from {newest}")
