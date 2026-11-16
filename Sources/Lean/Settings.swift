@@ -82,6 +82,10 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         ("Focus pane left, right, up, down", "Cmd+Opt+Arrows"),
         ("Close pane", "Cmd+Opt+W"),
         ("Leave insert mode, close overlay", "Esc"),
+        ("Repeat a key with a count", "5j  3J  2x  2H"),
+        ("Marks: this page, any page, before the last jump", "ma 'a   mA 'A   ''"),
+        ("Visual mode: extend the selection", "h l  w e b  j k  0 $  { }  gg G"),
+        ("Visual mode: swap ends, copy, leave", "o  y  Esc"),
         ("Palette: move, pick", "Ctrl+J/K  Ctrl+N/P  arrows  Enter"),
         ("Find field: keep match, close", "Enter  Esc"), ("Open link in new tab", "Cmd+click")
     ]

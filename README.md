@@ -237,6 +237,9 @@ line, `0` `$` to the ends of the line, `{` `}` by a paragraph, `gg` `G` to the e
 `o` swaps the end that moves. `y` copies the text and ends the mode, `Esc` or `v` ends it without
 copying. These keys are fixed. The status line shows VISUAL.
 
+The Keys page of the settings (`?`) lists the new actions with their keys, where they can be
+rebound, and has rows for counts, marks and the visual-mode keys.
+
 `g]` and `g[` use the page's `rel="next"`/`rel="prev"` link, or else a link named "next", "more",
 "previous", "weiter", "›" and the like. Vimium has them on `]]` and `[[`; here `]` and `[` switch
 projects at once, which a longer sequence on the same key would delay.
