@@ -269,7 +269,8 @@ pane, is saved with the session and restored on start.
 
 `●` live tab, `○` suspended tab, `↻` loading, `✕` page not responding (restart it with `gX`). A suspended tab's title is dimmed; a Jira issue tab
 keeps the filled dot in its status colour when suspended. Jira issue tabs show the status name in the
-status colour. A thin bar on top of the page shows load progress.
+status colour. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
+Jira counts it as in progress.
 
 ## Claude Code (MCP)
 

@@ -1189,13 +1189,19 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         return nil
     }
 
+    /// Colour of an issue whose status name says it is in review.
+    private static let reviewColor = NSColor(hex: "#E2B203") ?? .systemYellow
+
     /// Sign and colour of an issue in the sidebar and the tab search: a diamond in the status colour
-    /// while it is open or in progress, a tick when done, a struck circle in grey when cancelled.
+    /// while it is open or in progress (yellow while in review), a tick when done, a struck circle
+    /// in grey when cancelled.
     private func jiraLook(_ status: (name: String, color: NSColor)) -> (sign: String, color: NSColor) {
         let name = status.name.lowercased()
         let dropped = ["cancel", "abgebrochen", "storn", "reject", "abgelehnt", "won't", "wont", "declin", "verworfen"]
         if dropped.contains(where: { name.contains($0) }) { return ("⊘", theme.dim) }
         if status.color.hex.lowercased() == "#22a06b" { return ("✓", status.color) }
+        // Jira files "In Review" under in progress (blue); it is waiting on someone else, so it stands out.
+        if name.contains("review") { return ("◆", Browser.reviewColor) }
         return ("◆", status.color)
     }
 
