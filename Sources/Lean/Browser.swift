@@ -718,7 +718,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let o = order.firstIndex(where: { $0 === tab }) {
             // The neighbour below, else above; tabs on screen in other panes are skipped.
             let candidates = Array(order[(o + 1)...]) + order[..<o].reversed()
-            next = candidates.first { t in !panes.contains { $0.tab === t } }
+            next = candidates.first { t in tabs.contains { $0 === t } && !panes.contains { $0.tab === t } }
         }
         tab.observers = []
         if let wv = tab.webView { take(wv) }
@@ -1396,7 +1396,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         } else if action.takesKey {
             mark(action, keys.argument)
         } else {
-            for _ in 0..<(action.repeats ? count : 1) { run(action) }
+            run(action)
+            guard action.repeats, count > 1 else { return }
+            for _ in 1..<count {
+                // The sidebar's lists are rebuilt later, in one go; the next step needs them now,
+                // or a second `x` would pick a neighbour that the first one closed.
+                rebuildRows()
+                run(action)
+            }
         }
     }
 
