@@ -64,6 +64,21 @@ engine of its own, so security fixes for it arrive with macOS and Safari updates
   <li>Downloads are marked as coming from the internet, so macOS checks them when you open them.</li>
 </ul>
 
+<h2 id="ads">Ads and trackers</h2>
+<p>Lean blocks ads and trackers with the EasyList and EasyPrivacy lists; it is on unless you turn
+<code>adblock</code> off. WebKit applies the rules itself, before a request is sent, so a blocked
+tracker never hears from you and Lean does no work per page.</p>
+<ul>
+  <li>The lists are downloaded from easylist.to on the first start and then once a week. On the very first start blocking begins
+  about ten seconds in, once the lists are compiled.</li>
+  <li><kbd>ga</kbd> (or <code>:ads</code>) turns blocking off for the current site when it breaks
+  something, and on again. The sites are kept in <code>adblockAllow</code>.</li>
+  <li>Not blocked: YouTube's own video ads, and the few rules WebKit cannot express (about 1,300
+  of 136,000 lines).</li>
+  <li>Not on Linux yet.</li>
+</ul>
+<p>The lists are © The EasyList authors. Lean downloads them; it does not ship them.</p>
+
 <h2 id="server">The server for Claude Code</h2>
 <ul>
   <li>Listens on <code>127.0.0.1</code> only.</li>
