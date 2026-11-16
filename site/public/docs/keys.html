@@ -60,16 +60,22 @@
 <tr><td><kbd>d</kbd> <kbd>u</kbd> / <kbd>&lt;C-d&gt;</kbd> <kbd>&lt;C-u&gt;</kbd></td><td>scrollHalfDown, scrollHalfUp</td></tr>
 <tr><td><kbd>gg</kbd> <kbd>G</kbd></td><td>scrollTop, scrollBottom</td></tr>
 <tr><td><kbd>H</kbd> <kbd>L</kbd></td><td>back, forward</td></tr>
+<tr><td><kbd>gu</kbd> <kbd>gU</kbd></td><td>urlUp, urlRoot: one level up in the address; the site's start page</td></tr>
+<tr><td><kbd>g]</kbd> <kbd>g[</kbd></td><td>nextPage, prevPage: the page's own "next" and "previous" link</td></tr>
 <tr><td><kbd>r</kbd></td><td>reload</td></tr>
 <tr><td><kbd>J</kbd> <kbd>K</kbd> / <kbd>gt</kbd> <kbd>gT</kbd> / <kbd>&lt;C-Tab&gt;</kbd> <kbd>&lt;C-S-Tab&gt;</kbd></td><td>nextTab, prevTab. Ctrl+Tab also works in insert mode</td></tr>
+<tr><td><kbd>^</kbd> <kbd>&lt;C-6&gt;</kbd></td><td>lastTab: the tab used before this one; again to return</td></tr>
 <tr><td><kbd>]</kbd> <kbd>[</kbd></td><td>nextProject, prevProject</td></tr>
 <tr><td><kbd>x</kbd> <kbd>X</kbd></td><td>closeTab, restoreTab</td></tr>
 <tr><td><kbd>&lt;&lt;</kbd> <kbd>&gt;&gt;</kbd></td><td>moveTabUp, moveTabDown inside the tab's group</td></tr>
 <tr><td><kbd>o</kbd></td><td>open in the current tab</td></tr>
 <tr><td><kbd>O</kbd> <kbd>t</kbd></td><td>openNewTab</td></tr>
 <tr><td><kbd>T</kbd> <kbd>&lt;Space&gt;</kbd></td><td>tabSearch</td></tr>
-<tr><td><kbd>f</kbd> <kbd>F</kbd></td><td>hints, hintsNewTab</td></tr>
+<tr><td><kbd>f</kbd> <kbd>F</kbd> <kbd>yf</kbd></td><td>hints, hintsNewTab, hintsCopy (copies the link's address)</td></tr>
 <tr><td><kbd>i</kbd></td><td>insertMode</td></tr>
+<tr><td><kbd>gi</kbd></td><td>focusInput: the first text field on screen</td></tr>
+<tr><td><kbd>v</kbd></td><td>visualMode: select text by keyboard, see below</td></tr>
+<tr><td><kbd>m</kbd> <kbd>'</kbd></td><td>setMark, jumpMark, each followed by a letter, see below</td></tr>
 <tr><td><kbd>/</kbd></td><td>find in the page; Enter keeps the match, Esc closes</td></tr>
 <tr><td><kbd>n</kbd> <kbd>N</kbd></td><td>findNext, findPrev</td></tr>
 <tr><td><kbd>yy</kbd></td><td>copyUrl</td></tr>
@@ -130,6 +136,28 @@
 <p>Click a group header to fold it. Click the status line to edit the address. Drag a tab inside
 its group to reorder it, or onto another group to move it there for good. Drag the sidebar's right
 edge to change its width.</p>
+
+<h2 id="counts">Counts</h2>
+<p>Digits before a key repeat it: <kbd>5j</kbd> scrolls five steps, <kbd>3J</kbd> goes three tabs on,
+<kbd>2x</kbd> closes two tabs, <kbd>2H</kbd> goes back two pages, <kbd>2gu</kbd> two levels up.
+Scrolling, history, tab and project steps, moving and closing tabs and <kbd>n</kbd>/<kbd>N</kbd> take
+a count; other keys ignore it. In normal mode digits therefore do not reach the page: press
+<kbd>i</kbd> first on a page with number keys of its own.</p>
+
+<h2 id="marks">Marks</h2>
+<p><kbd>ma</kbd> remembers how far the page is scrolled and <kbd>'a</kbd> returns there. Marks
+<kbd>a</kbd> to <kbd>z</kbd> belong to the page and last until Lean quits. Marks <kbd>A</kbd> to
+<kbd>Z</kbd> also remember the page and are kept: <kbd>'A</kbd> selects the tab that shows it, or
+opens it in a new tab. <kbd>''</kbd> returns to where the page was before the last jump
+(<kbd>gg</kbd>, <kbd>G</kbd> or a mark).</p>
+
+<h2 id="visual">Visual mode</h2>
+<p><kbd>v</kbd> selects the first word on screen, or continues from what is selected already, such
+as the match <kbd>/</kbd> found. Extend the selection with <kbd>h</kbd> <kbd>l</kbd> (character),
+<kbd>w</kbd> <kbd>e</kbd> <kbd>b</kbd> (word), <kbd>j</kbd> <kbd>k</kbd> (line), <kbd>0</kbd>
+<kbd>$</kbd> (ends of the line), <kbd>{</kbd> <kbd>}</kbd> (paragraph) and <kbd>gg</kbd> <kbd>G</kbd>
+(ends of the page); <kbd>o</kbd> swaps the end that moves. <kbd>y</kbd> copies the text,
+<kbd>Esc</kbd> leaves without copying.</p>
 
 <h2 id="new">New keys</h2>
 <p>When an update brings a new key, command or menu entry, Lean points it out for the next 5

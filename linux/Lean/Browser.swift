@@ -10,6 +10,9 @@ final class Tab {
     var view: Widget?
     /// When the tab was last on screen; the oldest live tabs are suspended first.
     var shown = Date.distantPast
+    var loading = false
+    /// The page's process does not answer; gX restarts it.
+    var unresponsive = false
 
     init(url: String, title: String) {
         self.url = url
@@ -25,6 +28,11 @@ final class Browser {
     private var config = Config.defaults()
     private var tabs: [Tab] = []
     private var current: Tab?
+    /// The tab that was current before this one, for `^`.
+    private weak var lastTab: Tab?
+    private let marks = Marks()
+    /// The count of the key being run (`5j`, `2H`), for actions that take it into one call.
+    private var times = 1
     private var closed: [SessionTab] = []
     private var collapsed: Set<String> = []
     private var mode: Mode = .normal
@@ -41,9 +49,22 @@ final class Browser {
     private let palette = Palette()
     /// The notepad at the right edge; hidden until gn.
     private let note = NotePanel()
+    private lazy var settings = Settings(parent: { [weak self] in self?.window },
+                                         onChange: { [weak self] in self?.loadConfig() })
     private let css = gtk_css_provider_new()
+    /// Selection and loading bar colour; changes with the tab when `accentFromProject` is on.
+    private let accentCss = gtk_css_provider_new()
+    private var accentKey = ""
+    private var paned: Widget!
+    private var progress: Widget!
+    private var cancelWidthSave: (() -> Void)?
+    private var cancelIdle: (() -> Void)?
     /// Tab of each sidebar row; nil for group headers.
     private var rowTabs: [Tab?] = []
+    /// Group of each sidebar row.
+    private var rowGroups: [String] = []
+    private weak var draggedTab: Tab?
+    private let dragContent = lean_drag_content()
     private var refreshing = false
     private var flashText: String?
     private var cancelFlash: (() -> Void)?
@@ -72,6 +93,8 @@ final class Browser {
         gtk_window_set_default_size(P(w), 1280, 800)
         gtk_style_context_add_provider_for_display(gdk_display_get_default(), OpaquePointer(css),
                                                    guint(GTK_STYLE_PROVIDER_PRIORITY_APPLICATION))
+        gtk_style_context_add_provider_for_display(gdk_display_get_default(), OpaquePointer(accentCss),
+                                                   guint(GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) + 1)
 
         // Lean's scripts run in their own world; the page cannot see them or the message channel.
         let focusScript = webkit_user_script_new_for_world(Scripts.focus, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
@@ -92,22 +115,42 @@ final class Browser {
         onRow(sidebar) { [weak self] row in
             guard let self, let row else { return }
             let i = Int(gtk_list_box_row_get_index(P(row)))
-            if i < self.rowTabs.count, let tab = self.rowTabs[i] { self.select(tab) }
+            guard i >= 0, i < self.rowTabs.count else { return }
+            if let tab = self.rowTabs[i] { self.select(tab) } else { self.toggleGroup(self.rowGroups[i]) }
         }
+        // Tabs are dragged inside the sidebar: onto a tab to go before it, onto a header into that group.
+        let drop = lean_drop_target_new()
+        onDrop(O(drop)) { [weak self] _, y in self?.dropped(at: y) ?? false }
+        gtk_widget_add_controller(P(sidebar), P(O(drop)))
         sidebarScroll = O(gtk_scrolled_window_new())!
         gtk_scrolled_window_set_child(P(sidebarScroll), P(sidebar))
         gtk_scrolled_window_set_policy(P(sidebarScroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC)
         gtk_widget_add_css_class(P(sidebarScroll), "sidebar")
+        gtk_widget_set_size_request(P(sidebarScroll), 120, -1)
 
         stack = O(gtk_stack_new())!
         gtk_widget_add_css_class(P(stack), "page")
         gtk_widget_set_hexpand(P(stack), 1)
         gtk_widget_set_vexpand(P(stack), 1)
+        // A thin bar over the top of the page shows the load progress, as on the Mac.
+        progress = O(gtk_progress_bar_new())!
+        gtk_widget_add_css_class(P(progress), "load")
+        gtk_widget_set_valign(P(progress), GTK_ALIGN_START)
+        gtk_widget_set_can_target(P(progress), 0)
+        gtk_widget_set_visible(P(progress), 0)
+        let pageOverlay = gtk_overlay_new()
+        gtk_widget_set_hexpand(pageOverlay, 1)
+        gtk_overlay_set_child(OpaquePointer(pageOverlay), P(stack))
+        gtk_overlay_add_overlay(OpaquePointer(pageOverlay), P(progress))
 
         status = O(gtk_label_new(nil))!
         gtk_label_set_xalign(OpaquePointer(status), 0)
         gtk_label_set_ellipsize(OpaquePointer(status), PANGO_ELLIPSIZE_END)
         gtk_widget_add_css_class(P(status), "status")
+        // Clicking the status line opens the address for editing.
+        let statusClick = gtk_gesture_click_new()
+        onClick(O(statusClick)) { [weak self] in self?.run(.editUrl) }
+        gtk_widget_add_controller(P(status), P(O(statusClick)))
 
         findEntry = O(gtk_search_entry_new())!
         gtk_widget_add_css_class(P(findEntry), "find")
@@ -117,7 +160,7 @@ final class Browser {
 
         // As on the Mac: the sidebar runs the full height; find field and status line sit under the page.
         let pageRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
-        gtk_box_append(P(O(pageRow)), P(stack))
+        gtk_box_append(P(O(pageRow)), pageOverlay)
         gtk_box_append(P(O(pageRow)), P(note.root))
         note.keys.onLeave = { [weak self] close in self?.leaveNote(close: close) }
         note.onMode = { [weak self] in self?.updateStatus() }
@@ -126,9 +169,15 @@ final class Browser {
         gtk_box_append(P(O(pageColumn)), pageRow)
         gtk_box_append(P(O(pageColumn)), P(findEntry))
         gtk_box_append(P(O(pageColumn)), P(status))
-        let column = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
-        gtk_box_append(P(O(column)), P(sidebarScroll))
-        gtk_box_append(P(O(column)), pageColumn)
+        // The sidebar's right edge can be dragged; the width goes into the config, as on the Mac.
+        let column = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL)
+        paned = O(column)!
+        gtk_paned_set_start_child(P(paned), P(sidebarScroll))
+        gtk_paned_set_end_child(P(paned), pageColumn)
+        gtk_paned_set_resize_start_child(P(paned), 0)
+        gtk_paned_set_shrink_start_child(P(paned), 0)
+        gtk_paned_set_shrink_end_child(P(paned), 0)
+        on1(paned, "notify::position") { [weak self] _ in self?.sidebarDragged() }
         // Tiling window managers (Hyprland on Omarchy, sway, niri) place and close windows by key;
         // GTK's own title bar would only take space there. Elsewhere it stays, slim and themed.
         if Browser.tilingWindowManager { gtk_window_set_decorated(P(w), 0) }
@@ -149,12 +198,14 @@ final class Browser {
         restoreSession()
         if tabs.isEmpty { select(newTab(url: config.homepage)) }
         gtk_window_present(P(w))
-        // After the window is up, as on the Mac. Linux has no menu bar and no key overview yet,
-        // so new keys and commands are only named in the status line.
+        // After the window is up, as on the Mac. Linux has no menu bar, so new keys and commands
+        // are named in the status line and marked on the Keys page of the settings.
         _ = after(0.3) { [weak self] in
             guard let self else { return }
             let items = Novelty.items(keys: self.config.keys, commands: self.config.commands)
-            if let line = Novelty.summary(Novelty.launch(items), items: items) { self.flash(line) }
+            let marked = Novelty.launch(items)
+            self.settings.newActions = Set(marked.filter { $0.hasPrefix("key:") }.compactMap { items[$0] })
+            if let line = Novelty.summary(marked, items: items) { self.flash(line + "  (? lists all keys)") }
         }
     }
 
@@ -166,12 +217,14 @@ final class Browser {
         let (colors, themeError) = ThemeFile.load(c.theme, systemIsDark: Browser.systemIsDark)
         theme = colors
         let bad = keys.setBindings(c.keys)
-        gtk_widget_set_size_request(P(sidebarScroll), Int32(max(120, c.sidebarWidth)), -1)
+        places = [:]
+        gtk_paned_set_position(P(paned), Int32(max(120, c.sidebarWidth)))
         gtk_widget_set_size_request(P(note.root), Int32(max(200, c.noteWidth)), -1)
         note.file.path = c.noteFile
         applyTheme()
         for t in tabs { if let v = t.view { webkit_web_view_set_zoom_level(P(v), c.pageZoom) } }
         refresh()
+        scheduleIdle()
         if let error { flash(error) } else if let themeError { flash(themeError) } else if !bad.isEmpty { flash("unknown actions in keys: " + bad.joined(separator: ", ")) }
     }
 
@@ -202,24 +255,41 @@ final class Browser {
         let size = config.fontSize
         let family = config.fontFamily.lowercased() == "ghostty" ? (ThemeFile.ghostty("font-family") ?? "") : config.fontFamily
         let font = family.isEmpty ? "" : "font-family: \"\(family)\";"
+        // `opacity` below 1: sidebar and status line let the desktop through (the compositor blurs
+        // it, if it is set to); the page stays solid. Needs a compositor, or the window would be black.
+        let display = gdk_display_get_default()
+        let alpha = min(1, max(0.3, config.opacity))
+        let clear = alpha < 1 && gdk_display_is_composited(display) != 0 && gdk_display_is_rgba(display) != 0
+        func chrome(_ c: RGB) -> String {
+            clear ? "rgba(\(Int((c.r * 255).rounded())),\(Int((c.g * 255).rounded())),\(Int((c.b * 255).rounded())),\(alpha))" : c.hex
+        }
         let style = """
-        window, .page { background: \(t.background.hex); color: \(t.foreground.hex); }
+        window { background: \(clear ? "transparent" : t.background.hex); color: \(t.foreground.hex); }
+        window.settings { background: \(t.background.hex); }
+        .settings .small { font-size: 11px; }
+        .settings .mono { font-family: monospace; }
+        .settings list.keys row { padding: 1px 8px; }
+        .page { background: \(t.background.hex); color: \(t.foreground.hex); }
+        paned > separator { min-width: 1px; background: \(chrome(t.sidebar)); background-image: none; }
+        progressbar.load, progressbar.load trough { min-height: 3px; background: none; border: none; box-shadow: none;
+                                                    padding: 0; margin: 0; }
+        progressbar.load progress { min-height: 3px; border: none; border-radius: 0; margin: 0; }
         * { outline: none; -gtk-icon-shadow: none; }
         headerbar { background: \(t.sidebar.hex); color: \(t.dim.hex); min-height: 26px; padding: 0 6px;
                     border: none; box-shadow: none; }
         headerbar .title { font-size: \(size)px; font-weight: bold; }
         headerbar button { min-height: 16px; min-width: 16px; padding: 2px; color: \(t.dim.hex); background: none; }
-        scrolledwindow.sidebar, list.sidebar { background: \(t.sidebar.hex); }
+        scrolledwindow.sidebar { background: \(chrome(t.sidebar)); }
+        list.sidebar { background: none; }
         list.sidebar { padding: 6px 0; \(font) font-size: \(size)px; }
         list.sidebar row { background: none; color: \(t.foreground.hex); padding: 3px 8px; margin: 0 6px;
                            border-radius: 5px; min-height: 0; }
         list.sidebar row:hover { background: \(t.sidebar.blend(t.selection, 0.5).hex); }
-        list.sidebar row:selected { background: \(t.selection.hex); }
         list.sidebar row.group { padding: 10px 8px 3px 8px; font-size: \(max(9, size - 1.5))px; font-weight: bold; }
         list.sidebar row.group:hover { background: none; }
         scrollbar { background: none; border: none; }
         scrollbar slider { background: \(t.dim.hex); opacity: 0.5; min-width: 4px; min-height: 4px; border-radius: 2px; }
-        .status { background: \(t.background.blend(t.sidebar, 0.6).hex); color: \(t.dim.hex); padding: 3px 0;
+        .status { background: \(chrome(t.background.blend(t.sidebar, 0.6))); color: \(t.dim.hex); padding: 3px 0;
                   font-family: monospace; font-size: \(max(9, size - 1.5))px; }
         searchentry.find { background: \(t.sidebar.hex); color: \(t.foreground.hex); border: none; border-radius: 0;
                            box-shadow: none; padding: 4px 8px; font-size: \(size)px; }
@@ -239,9 +309,39 @@ final class Browser {
         .note textview text selection { background: \(t.selection.hex); color: \(t.foreground.hex); }
         """
         gtk_css_provider_load_from_string(css, style)
+        accentKey = ""
+        updateAccent()
         palette.dim = t.dim.hex
+        settings.accent = t.accent.hex
         note.theme = t
         if note.isVisible { note.updateLabel() }
+    }
+
+    /// Selection and loading bar: the theme's colours, or with `accentFromProject` the current group's.
+    private func updateAccent() {
+        var selection = theme.selection
+        var bar = theme.accent
+        if config.accentFromProject, let c = current, group(of: c) != "Other", let color = RGB(hex: color(ofGroup: group(of: c))) {
+            selection = theme.sidebar.blend(color, 0.4)
+            bar = color
+        }
+        let key = selection.hex + bar.hex
+        if key == accentKey { return }
+        accentKey = key
+        gtk_css_provider_load_from_string(accentCss, """
+        list.sidebar row:selected { background: \(selection.hex); }
+        progressbar.load progress { background: \(bar.hex); }
+        """)
+    }
+
+    /// The dragged sidebar edge: remembered at once, written to the config when the drag rests.
+    private func sidebarDragged() {
+        guard gtk_widget_get_visible(P(sidebarScroll)) != 0 else { return }
+        let width = Int(gtk_paned_get_position(P(paned)))
+        guard width >= 120, width != config.sidebarWidth else { return }
+        config.sidebarWidth = width
+        cancelWidthSave?()
+        cancelWidthSave = after(0.6) { Config.set("sidebarWidth", width) }
     }
 
     // MARK: tabs
@@ -259,11 +359,14 @@ final class Browser {
     }
 
     private func select(_ tab: Tab) {
+        if current !== tab { lastTab = current }
         current = tab
         tab.shown = Date()
         let view = liveView(tab)
         gtk_stack_set_visible_child(P(stack), P(view))
         suspendOld()
+        updateAccent()
+        updateProgress()
         if mode != .normal { setMode(.normal) }
         refresh()
         focusPage()
@@ -290,6 +393,22 @@ final class Browser {
             guard let self, let tab, let view = tab.view, let u = webkit_web_view_get_uri(P(view)), u.pointee != 0 else { return }
             tab.url = String(cString: u)
             if tab === self.current { self.updateStatus() }
+        }
+        on1(v, "notify::is-loading") { [weak self, weak tab] _ in
+            guard let self, let tab, let view = tab.view else { return }
+            tab.loading = webkit_web_view_is_loading(P(view)) != 0
+            self.refresh()
+            if tab === self.current { self.updateProgress() }
+        }
+        on1(v, "notify::estimated-load-progress") { [weak self, weak tab] _ in
+            // Only moves the bar; no sidebar rebuild per progress step.
+            if let self, let tab, tab === self.current { self.updateProgress() }
+        }
+        on1(v, "notify::is-web-process-responsive") { [weak self, weak tab] _ in
+            guard let self, let tab, let view = tab.view else { return }
+            tab.unresponsive = webkit_web_view_get_is_web_process_responsive(P(view)) == 0
+            self.refresh()
+            if tab.unresponsive, tab === self.current { self.flash("page not responding: gX restarts it") }
         }
         // Pages open tabs only after a click; Ctrl+click and middle click open a new tab.
         onCreate(v) { [weak self] action in
@@ -334,7 +453,42 @@ final class Browser {
     private func suspend(_ tab: Tab) {
         guard let v = tab.view else { return }
         tab.view = nil
+        tab.loading = false
+        tab.unresponsive = false
         gtk_stack_remove(P(stack), P(v))
+    }
+
+    /// `autoSuspendMinutes`: once a minute, tabs not shown for that long give up their web view.
+    private func scheduleIdle() {
+        cancelIdle?()
+        cancelIdle = nil
+        guard config.autoSuspendMinutes > 0 else { return }
+        cancelIdle = after(60) { [weak self] in
+            guard let self else { return }
+            self.cancelIdle = nil
+            self.suspendIdle()
+            self.scheduleIdle()
+        }
+    }
+
+    private func suspendIdle() {
+        let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
+        var changed = false
+        for t in tabs where t !== current && t.view != nil && !t.loading && t.shown < limit {
+            suspend(t)
+            changed = true
+        }
+        if changed { refresh() }
+    }
+
+    /// The loading bar of the tab on screen.
+    private func updateProgress() {
+        guard let v = current?.view, webkit_web_view_is_loading(P(v)) != 0 else {
+            gtk_widget_set_visible(P(progress), 0)
+            return
+        }
+        gtk_progress_bar_set_fraction(P(progress), max(0.06, webkit_web_view_get_estimated_load_progress(P(v))))
+        gtk_widget_set_visible(P(progress), 1)
     }
 
     private func close(_ tab: Tab) {
@@ -366,20 +520,90 @@ final class Browser {
         tab.group ?? group(ofURL: tab.url)
     }
 
-    private func group(ofURL url: String) -> String {
-        for p in config.projects {
-            for r in p.rules where !r.pattern.isEmpty && url.contains(r.pattern) { return p.name }
-        }
-        return "Other"
+    /// Where an address belongs: its group, the label of its rule, and its kind for `clusterTabs`.
+    private struct Place {
+        var group: String
+        var label: String?
+        var kind: String
     }
 
-    private func label(of tab: Tab) -> String {
-        for p in config.projects {
-            for r in p.rules where !r.pattern.isEmpty && tab.url.contains(r.pattern) {
-                if let l = r.label, !l.isEmpty { return l + "  " + tab.title }
+    /// Places by address, so a sidebar rebuild does not parse every address again. Cleared on config load.
+    private var places: [String: Place] = [:]
+
+    private func place(_ url: String) -> Place {
+        if let p = places[url] { return p }
+        var group = "Other"
+        var label: String?
+        search: for p in config.projects {
+            for r in p.rules where !r.pattern.isEmpty && url.contains(r.pattern) {
+                group = p.name
+                label = r.label.flatMap { $0.isEmpty ? nil : $0 }
+                break search
             }
         }
+        // A Jira issue belongs to the project in its key: WEB-214 goes to WEB, not to Jira.
+        let key = Grouping.issueKey(url, jiraHost: config.jiraHost)
+        if config.groupIssuesByProject, let key, let dash = key.lastIndex(of: "-") {
+            let name = String(key[..<dash])
+            group = config.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.name ?? name
+        }
+        let p = Place(group: group, label: label, kind: key != nil ? "jira" : (label ?? URLComponents(string: url)?.host ?? ""))
+        if places.count > 2000 { places.removeAll() }
+        places[url] = p
+        return p
+    }
+
+    private func group(ofURL url: String) -> String { place(url).group }
+
+    private func label(of tab: Tab) -> String {
+        if let l = place(tab.url).label { return l + "  " + tab.title }
         return tab.title.isEmpty ? tab.url : tab.title
+    }
+
+    /// A project's colour; a group no project names (one made from a Jira key) gets one by its name.
+    private func color(ofGroup g: String) -> String {
+        config.projects.first { $0.name == g }?.color ?? (g == "Other" ? theme.dim.hex : Grouping.autoColor(g))
+    }
+
+    /// The tabs of a group as the sidebar lists them: with `clusterTabs`, one kind together.
+    private func members(_ g: String) -> [Tab] {
+        let list = tabs.filter { group(of: $0) == g }
+        return config.clusterTabs ? Grouping.clustered(list) { place($0.url).kind } : list
+    }
+
+    private func toggleGroup(_ g: String) {
+        if collapsed.remove(g) == nil { collapsed.insert(g) }
+        refresh()
+        focusPage()
+    }
+
+    /// A dragged tab was dropped at height `y` of the sidebar. Dropped into another group it stays
+    /// there whatever its address; dropped back into its own group it follows the address again.
+    private func dropped(at y: Double) -> Bool {
+        guard let tab = draggedTab, !rowTabs.isEmpty, let from = tabs.firstIndex(where: { $0 === tab }) else { return false }
+        draggedTab = nil
+        // Below the last row: the end of the last group.
+        var i = rowTabs.count - 1
+        var before: Tab?
+        if let row = gtk_list_box_get_row_at_y(P(sidebar), Int32(y)) {
+            i = min(Int(gtk_list_box_row_get_index(row)), rowTabs.count - 1)
+            before = rowTabs[i]
+        }
+        if before === tab { return false }
+        let g = rowGroups[i]
+        let last = members(g).last
+        tab.group = g == place(tab.url).group ? nil : g
+        tabs.remove(at: from)
+        if let before, let at = tabs.firstIndex(where: { $0 === before }) {
+            tabs.insert(tab, at: at)
+        } else if let last, last !== tab, let at = tabs.firstIndex(where: { $0 === last }) {
+            tabs.insert(tab, at: at + 1)
+        } else {
+            tabs.insert(tab, at: min(from, tabs.count))
+        }
+        refresh()
+        saveSession()
+        return true
     }
 
     /// Group names in sidebar order: projects as in the config, then "Other", then the rest.
@@ -392,7 +616,7 @@ final class Browser {
 
     /// Tabs in the order the sidebar shows them; next and previous tab follow it.
     private func visibleOrder() -> [Tab] {
-        groupOrder().flatMap { g in tabs.filter { group(of: $0) == g } }
+        groupOrder().flatMap { members($0) }
     }
 
     private func refresh() {
@@ -400,11 +624,12 @@ final class Browser {
         refreshing = true
         gtk_list_box_remove_all(P(sidebar))
         rowTabs = []
+        rowGroups = []
         var selected: Int?
         for g in groupOrder() {
-            let members = tabs.filter { group(of: $0) == g }
+            let members = members(g)
             let folded = collapsed.contains(g)
-            let color = config.projects.first { $0.name == g }?.color ?? theme.dim.hex
+            let color = color(ofGroup: g)
             let header = gtk_label_new(nil)
             let name = escape((folded ? "▸ " : "▾ ") + g.uppercased() + (folded ? "  \(members.count)" : ""))
             gtk_label_set_markup(OpaquePointer(header), "<span foreground=\"\(color)\" letter_spacing=\"800\">\(name)</span>")
@@ -412,9 +637,10 @@ final class Browser {
             gtk_list_box_append(P(sidebar), header)
             let headerRow = gtk_list_box_get_row_at_index(P(sidebar), Int32(rowTabs.count))
             gtk_list_box_row_set_selectable(headerRow, 0)
-            gtk_list_box_row_set_activatable(headerRow, 0)
+            // Not selectable, but a click folds the group.
             gtk_widget_add_css_class(P(O(headerRow)), "group")
             rowTabs.append(nil)
+            rowGroups.append(g)
             if folded { continue }
             for t in members {
                 // As on the Mac: a filled dot for a live tab, a ring for a suspended one, in the group's colour.
@@ -422,14 +648,22 @@ final class Browser {
                 let dot = live ? color : (RGB(hex: color).map { $0.blend(theme.sidebar, 0.35).hex } ?? color)
                 let ink = live ? theme.foreground.hex : theme.dim.hex
                 let l = gtk_label_new(nil)
-                gtk_label_set_markup(OpaquePointer(l), "<span foreground=\"\(dot)\" size=\"80%\">\(live ? "●" : "○")</span>  "
+                // ↻ while it loads, ✕ when its process does not answer.
+                let sign = t.unresponsive ? "✕" : t.loading ? "↻" : live ? "●" : "○"
+                gtk_label_set_markup(OpaquePointer(l), "<span foreground=\"\(dot)\" size=\"80%\">\(sign)</span>  "
                                      + "<span foreground=\"\(ink)\">\(escape(label(of: t)))</span>")
                 gtk_label_set_xalign(OpaquePointer(l), 0)
                 gtk_label_set_ellipsize(OpaquePointer(l), PANGO_ELLIPSIZE_END)
                 gtk_widget_set_tooltip_text(l, t.url)
+                let source = gtk_drag_source_new()
+                gtk_drag_source_set_actions(source, GDK_ACTION_MOVE)
+                gtk_drag_source_set_content(source, dragContent)
+                on1(O(source), "drag-begin") { [weak self, weak t] _ in self?.draggedTab = t }
+                gtk_widget_add_controller(l, P(O(source)))
                 gtk_list_box_append(P(sidebar), l)
                 if t === current { selected = rowTabs.count }
                 rowTabs.append(t)
+                rowGroups.append(g)
             }
         }
         if let selected { gtk_list_box_select_row(P(sidebar), gtk_list_box_get_row_at_index(P(sidebar), Int32(selected))) }
@@ -453,6 +687,7 @@ final class Browser {
         // block down here would only disagree with it.
         var text = note.mode != nil ? " " : " <span background=\"\(fill.hex)\" foreground=\"\(theme.background.hex)\"><b> \(mode.rawValue) </b></span>   "
         let live = tabs.filter { $0.view != nil }.count
+        if current?.loading ?? false { text += "loading   " }
         text += "\(tabs.count) \(tabs.count == 1 ? "tab" : "tabs"), \(live) live   "
         if let f = flashText {
             text += "<span foreground=\"\(theme.foreground.hex)\">\(escape(f))</span>"
@@ -499,7 +734,7 @@ final class Browser {
     /// Messages from the page scripts; only the focus report so far.
     private func message(_ value: OpaquePointer?) {
         guard jsProperty(value, "type").string == "focus", case .bool(let editable) = jsProperty(value, "editable"),
-              mode != .hint, !insertForced, !palette.isOpen, !findOpen else { return }
+              mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findOpen else { return }
         setMode(editable ? .insert : .normal)
     }
 
@@ -535,11 +770,13 @@ final class Browser {
         let ctrlTab = ctrl && (keyval == 0xff09 || keyval == 0xfe20)
         if note.hasFocus, !ctrlTab { return note.handleKey(keyval, state) }
         guard let key = Browser.keyName(keyval, state) else { return false }
+        let shortcut = mode == .hint || mode == .visual ? nil : Browser.shortcut(keyval, state)
 
         if key == "<C-Tab>" || key == "<C-S-Tab>" {
             keys.reset()
             guard case .action(let a) = keys.feed(key) else { return false }
             if mode == .hint { js("window.__lean && window.__lean.hintCancel()"); setMode(.normal) }
+            if mode == .visual { js("window.__lean && window.__lean.visualCancel()"); setMode(.normal) }
             run(a)
             return true
         }
@@ -552,6 +789,7 @@ final class Browser {
                 setMode(.normal)
                 return true
             }
+            if let shortcut { run(shortcut); return true }
             return false
         case .hint:
             if key.count == 1, config.hintChars.contains(key.lowercased()) {
@@ -563,6 +801,16 @@ final class Browser {
                 setMode(.normal)
             }
             return true
+        case .visual:
+            if key == "<Esc>" || key == "v" {
+                js("window.__lean && window.__lean.visualCancel()")
+                setMode(.normal)
+            } else if key.count == 1 {
+                js("window.__lean ? window.__lean.visualKey(\(Scripts.literal(key))) : 'exit'") { [weak self] value in
+                    self?.visualResult(value.string ?? "exit")
+                }
+            }
+            return true
         case .normal:
             if key == "<Esc>" {
                 keys.reset()
@@ -570,12 +818,38 @@ final class Browser {
             }
             switch keys.feed(key) {
             case .action(let a):
-                run(a)
+                runKey(a)
                 updateStatus()  // clears the first key of a sequence from the status line
                 return true
             case .wait: updateStatus(); return true
-            case .none: return false
+            case .none:
+                // A key bound in `keys` wins over the fixed shortcut.
+                if let shortcut { run(shortcut); return true }
+                return false
             }
+        }
+    }
+
+    /// The Mac's menu shortcuts with Ctrl in place of Cmd; Linux has no menu bar. Ctrl+W is left
+    /// out: it starts the pane keys, and in a text field a Vim hand types it to delete a word.
+    static func shortcut(_ keyval: UInt32, _ state: UInt32) -> Action? {
+        guard state & GDK_CONTROL_MASK.rawValue != 0,
+              let c = Unicode.Scalar(gdk_keyval_to_unicode(gdk_keyval_to_lower(keyval))) else { return nil }
+        let shift = state & GDK_SHIFT_MASK.rawValue != 0
+        switch (Character(c), shift) {
+        case ("t", false): return .openNewTab
+        case ("t", true): return .restoreTab
+        case ("l", false): return .editUrl
+        case ("k", false): return .tabSearch
+        case ("r", false): return .reload
+        case ("r", true): return .restartTab
+        case ("f", false): return .find
+        case ("g", false): return .findNext
+        case ("g", true): return .findPrev
+        case ("s", true): return .toggleSidebar
+        case ("i", true): return .devTools
+        case (",", false): return .settings
+        default: return nil
         }
     }
 
@@ -598,12 +872,90 @@ final class Browser {
     private func hintResult(_ result: String) {
         if result == "pending" { return }
         if result.hasPrefix("open:") { newTab(url: String(result.dropFirst(5))) }
+        if result.hasPrefix("copy:") { copy(String(result.dropFirst(5)), flash: "copied link") }
         setMode(.normal)
         js("window.__leanReport && window.__leanReport()")
     }
 
+    private func visualResult(_ result: String) {
+        guard mode == .visual, result != "pending" else { return }
+        if result.hasPrefix("yank:") {
+            let text = String(result.dropFirst(5))
+            if !text.isEmpty { copy(text, flash: "copied \(text.count) characters") }
+        }
+        setMode(.normal)
+    }
+
+    private func copy(_ text: String, flash note: String) {
+        gdk_clipboard_set_text(gtk_widget_get_clipboard(P(window)), text)
+        flash(note)
+    }
+
     private func scroll(_ kind: String) {
-        js("window.__lean && window.__lean.scroll('\(kind)', \(config.scrollStep), \(config.smoothScroll))")
+        js("window.__lean && window.__lean.scroll('\(kind)', \(config.scrollStep), \(config.smoothScroll), \(times))")
+    }
+
+    /// Several steps through the tab's history at once (`2H`); as far as it goes when there are fewer.
+    private func history(_ steps: Int) {
+        guard let view = current?.view, let list = webkit_web_view_get_back_forward_list(P(view)) else { return }
+        var n = steps
+        while n != 0 {
+            if let item = webkit_back_forward_list_get_nth_item(list, Int32(n)) {
+                webkit_web_view_go_to_back_forward_list_item(P(view), item)
+                return
+            }
+            n += n < 0 ? 1 : -1
+        }
+    }
+
+    /// Runs an action that came from the keys, with the count and the key typed around it.
+    private func runKey(_ action: Action) {
+        let count = keys.count
+        if action.counted {
+            times = count
+            run(action)
+            times = 1
+        } else if action.takesKey {
+            mark(action, keys.argument)
+        } else {
+            for _ in 0..<(action.repeats ? count : 1) { run(action) }
+        }
+    }
+
+    /// `ma` remembers the scroll position, `'a` returns to it; uppercase marks also remember the
+    /// page. `''` goes back to where the page was before the last jump.
+    private func mark(_ action: Action, _ key: String) {
+        guard let c = current else { return }
+        if action == .jumpMark, key == "'" || key == "`" {
+            js("window.__lean ? window.__lean.jumpBack(\(config.smoothScroll)) : false") { [weak self] value in
+                if case .bool(true) = value { return }
+                self?.flash("no earlier position")
+            }
+            return
+        }
+        guard Marks.valid(key) else { flash("marks are letters: a-z for this page, A-Z for any page"); return }
+        if action == .setMark {
+            let url = c.url
+            js("window.__lean ? window.__lean.scrollY() : 0") { [weak self] value in
+                var y = 0.0
+                if case .number(let n) = value { y = n }
+                self?.marks.set(key, url: url, y: y)
+                self?.flash("mark \(key) set")
+            }
+            return
+        }
+        guard let place = marks.place(key, url: c.url) else { flash("mark \(key) is not set"); return }
+        let scroll = "window.__lean && window.__lean.scrollToY(\(place.y), \(config.smoothScroll))"
+        let page = Address.page(place.url)
+        if Address.page(c.url) == page {
+            js(scroll)
+        } else if let open = tabs.first(where: { Address.page($0.url) == page }) {
+            select(open)
+            js(scroll)
+        } else {
+            // A new tab starts at the top; the position applies once the page is open.
+            select(newTab(url: place.url))
+        }
     }
 
     // MARK: actions
@@ -627,8 +979,8 @@ final class Browser {
         case .scrollHalfUp: scroll("halfUp")
         case .scrollTop: scroll("top")
         case .scrollBottom: scroll("bottom")
-        case .back: if let view { webkit_web_view_go_back(P(view)) }
-        case .forward: if let view { webkit_web_view_go_forward(P(view)) }
+        case .back: if times > 1 { history(-times) } else if let view { webkit_web_view_go_back(P(view)) }
+        case .forward: if times > 1 { history(times) } else if let view { webkit_web_view_go_forward(P(view)) }
         case .reload: if let view { webkit_web_view_reload(P(view)) }
         case .nextTab, .prevTab:
             let order = visibleOrder()
@@ -639,6 +991,31 @@ final class Browser {
             guard let c = current, let i = groups.firstIndex(of: group(of: c)), groups.count > 1 else { break }
             let g = groups[(i + (action == .nextProject ? 1 : groups.count - 1)) % groups.count]
             if let t = tabs.first(where: { group(of: $0) == g }) { select(t) }
+        case .lastTab:
+            if let t = lastTab, tabs.contains(where: { $0 === t }) { select(t) } else { flash("no earlier tab") }
+        case .urlUp, .urlRoot:
+            guard let c = current else { break }
+            if let url = action == .urlUp ? Address.up(c.url, levels: times) : Address.root(c.url) {
+                navigate(c, to: url)
+            } else {
+                flash("already at the top of the site")
+            }
+        case .nextPage, .prevPage:
+            let next = action == .nextPage
+            js("window.__lean ? window.__lean.follow(\(next)) : false") { [weak self] value in
+                if case .bool(true) = value { return }
+                self?.flash(next ? "no link to a next page" : "no link to a previous page")
+            }
+        case .focusInput:
+            js("window.__lean ? window.__lean.focusInput() : false") { [weak self] value in
+                if case .bool(true) = value { return }
+                self?.flash("no text field on this page")
+            }
+        case .visualMode:
+            js("window.__lean ? window.__lean.visual() : false") { [weak self] value in
+                if case .bool(true) = value { self?.setMode(.visual) } else { self?.flash("no text on screen to select") }
+            }
+        case .setMark, .jumpMark: flash(action == .setMark ? "m needs a letter: ma" : "' needs a letter: 'a")
         case .closeTab: if let c = current { close(c) }
         case .restoreTab:
             guard let c = closed.popLast() else { flash("no closed tab"); break }
@@ -647,21 +1024,23 @@ final class Browser {
             select(tab)
         case .moveTabUp, .moveTabDown:
             guard let c = current else { break }
-            let g = group(of: c)
-            let members = tabs.indices.filter { group(of: tabs[$0]) == g }
-            guard let at = members.firstIndex(where: { tabs[$0] === c }) else { break }
+            // With its neighbour as the sidebar lists them.
+            let list = members(group(of: c))
+            guard let at = list.firstIndex(where: { $0 === c }) else { break }
             let other = at + (action == .moveTabUp ? -1 : 1)
-            guard other >= 0, other < members.count else { break }
-            tabs.swapAt(members[at], members[other])
+            guard other >= 0, other < list.count, let a = tabs.firstIndex(where: { $0 === c }),
+                  let b = tabs.firstIndex(where: { $0 === list[other] }) else { break }
+            tabs.swapAt(a, b)
             refresh()
         case .open: openPalette(text: "", newTab: false, placeholder: "Open in this tab")
         case .openNewTab: openPalette(text: "", newTab: true, placeholder: "Open in new tab")
         case .editUrl: openPalette(text: current?.url ?? "", newTab: false, placeholder: "Edit URL")
         case .tabSearch: tabPalette()
         case .command: commandPalette()
-        case .hints, .hintsNewTab:
+        case .hints, .hintsNewTab, .hintsCopy:
             let chars = config.hintChars.filter { $0.isLetter || $0.isNumber }
-            js("window.__lean ? window.__lean.hints('\(chars)', \(action == .hintsNewTab)) : 0") { [weak self] value in
+            let kind = action == .hintsNewTab ? "tab" : action == .hintsCopy ? "copy" : ""
+            js("window.__lean ? window.__lean.hints('\(chars)', '\(kind)') : 0") { [weak self] value in
                 if let n = value.int, n > 0 { self?.setMode(.hint) }
             }
         case .insertMode:
@@ -685,7 +1064,7 @@ final class Browser {
         case .toggleSidebar:
             gtk_widget_set_visible(P(sidebarScroll), gtk_widget_get_visible(P(sidebarScroll)) == 0 ? 1 : 0)
         case .toggleGroup:
-            if let c = current { let g = group(of: c); if collapsed.remove(g) == nil { collapsed.insert(g) }; refresh() }
+            if let c = current { toggleGroup(group(of: c)) }
         case .foldAll:
             collapsed = Set(groupOrder())
             refresh()
@@ -705,7 +1084,17 @@ final class Browser {
         case .quit:
             saveSession()
             g_application_quit(P(app))
-        case .settings, .showKeys, .togglePaint, .randomTheme, .extensionPopup, .passbolt,
+        case .settings: settings.show()
+        case .showKeys: settings.show(page: "Keys")
+        case .randomTheme:
+            if let name = ThemeFile.names().randomElement() {
+                Config.set("theme", name)
+                loadConfig()
+                flash("theme: " + name)
+            } else {
+                flash("no themes found: put Ghostty theme files into ~/.config/lean/themes")
+            }
+        case .togglePaint, .extensionPopup, .passbolt,
              .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane,
              .closeOtherPanes, .kittens:
             flash("\(action.rawValue) is not in the Linux version yet")

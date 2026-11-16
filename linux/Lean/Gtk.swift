@@ -115,12 +115,26 @@ func onKey(_ obj: OpaquePointer?, _ f: @escaping (UInt32, UInt32) -> Bool) {
     connect(obj, "key-pressed", f, unsafeBitCast(thunk, to: GCallback.self))
 }
 
-/// row-activated of a GtkListBox: the row.
-func onRow(_ obj: OpaquePointer?, _ f: @escaping (OpaquePointer?) -> Void) {
+/// row-activated (or row-selected) of a GtkListBox: the row.
+func onRow(_ obj: OpaquePointer?, _ signal: String = "row-activated", _ f: @escaping (OpaquePointer?) -> Void) {
     let thunk: @convention(c) (gpointer?, OpaquePointer?, gpointer?) -> Void = { _, row, d in
         (unbox(d) as (OpaquePointer?) -> Void)(row)
     }
-    connect(obj, "row-activated", f, unsafeBitCast(thunk, to: GCallback.self))
+    connect(obj, signal, f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
+/// released of a GtkGestureClick: a click on the widget ended.
+func onClick(_ obj: OpaquePointer?, _ f: @escaping () -> Void) {
+    let thunk: @convention(c) (gpointer?, Int32, Double, Double, gpointer?) -> Void = { _, _, _, _, d in (unbox(d) as () -> Void)() }
+    connect(obj, "released", f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
+/// drop of a GtkDropTarget: (x, y) inside the widget -> taken.
+func onDrop(_ obj: OpaquePointer?, _ f: @escaping (Double, Double) -> Bool) {
+    let thunk: @convention(c) (gpointer?, gpointer?, Double, Double, gpointer?) -> gboolean = { _, _, x, y, d in
+        (unbox(d) as (Double, Double) -> Bool)(x, y) ? 1 : 0
+    }
+    connect(obj, "drop", f, unsafeBitCast(thunk, to: GCallback.self))
 }
 
 // MARK: main loop

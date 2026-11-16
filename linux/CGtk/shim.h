@@ -18,3 +18,13 @@ static inline GtkWidget *lean_web_view_new_related(WebKitWebView *opener) {
 static inline void lean_prefer_dark(gboolean dark) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", dark, NULL);
 }
+
+// G_TYPE_STRING is a macro and gdk_content_provider_new_typed is variadic: what a dragged
+// sidebar tab carries (the tab itself is remembered in Swift), and the target that takes it.
+static inline GdkContentProvider *lean_drag_content(void) {
+    return gdk_content_provider_new_typed(G_TYPE_STRING, "lean-tab");
+}
+
+static inline GtkDropTarget *lean_drop_target_new(void) {
+    return gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_MOVE);
+}

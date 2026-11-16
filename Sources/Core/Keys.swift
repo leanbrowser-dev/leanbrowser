@@ -4,10 +4,11 @@ import Foundation
 enum Action: String, CaseIterable {
     case scrollDown, scrollUp, scrollHalfDown, scrollHalfUp, scrollTop, scrollBottom
     case back, forward, reload
-    case nextTab, prevTab, nextProject, prevProject, closeTab, restoreTab, moveTabUp, moveTabDown
-    case open, openNewTab, editUrl, tabSearch
-    case hints, hintsNewTab
-    case insertMode, copyUrl, reloadConfig
+    case nextTab, prevTab, lastTab, nextProject, prevProject, closeTab, restoreTab, moveTabUp, moveTabDown
+    case open, openNewTab, editUrl, tabSearch, urlUp, urlRoot, nextPage, prevPage
+    case hints, hintsNewTab, hintsCopy
+    case insertMode, visualMode, focusInput, copyUrl, reloadConfig
+    case setMark, jumpMark
     case toggleSidebar, toggleGroup, foldAll, unfoldAll, notes, downloads, save
     case pasteOpen, pasteOpenNewTab
     case find, findNext, findPrev
@@ -23,18 +24,51 @@ enum Action: String, CaseIterable {
 
     /// The action a name in config.json stands for, old names included.
     static func named(_ name: String) -> Action? { Action(rawValue: name) ?? renamed[name] }
+
+    /// Actions that take the key typed after them as their argument (`ma`, `'a`).
+    var takesKey: Bool { self == .setMark || self == .jumpMark }
+
+    /// Actions that take a count (`5j`, `2H`) into their one call: a page scrolls or loads once,
+    /// and running them several times in a row would act on the state before the first took effect.
+    var counted: Bool {
+        switch self {
+        case .scrollDown, .scrollUp, .scrollHalfDown, .scrollHalfUp, .back, .forward, .urlUp: return true
+        default: return false
+        }
+    }
+
+    /// Actions a count runs several times (`3J`, `2x`).
+    var repeats: Bool {
+        switch self {
+        case .nextTab, .prevTab, .nextProject, .prevProject, .closeTab, .restoreTab,
+             .moveTabUp, .moveTabDown, .findNext, .findPrev: return true
+        default: return false
+        }
+    }
 }
 
 enum Mode: String {
     case normal = "NORMAL"
     case insert = "INSERT"
     case hint = "HINT"
+    case visual = "VISUAL"
 }
 
 /// Turns key events into Vim-style key names and resolves multi-key sequences.
 final class KeyMapper {
     private var bindings: [String: Action] = [:]
-    private(set) var pending = ""
+    /// The keys of an unfinished sequence.
+    private var seq = ""
+    /// The digits of a count typed before a sequence (`12` of `12j`).
+    private var digits = ""
+    /// The action that waits for its key (`m` of `ma`).
+    private var awaiting: Action?
+    /// What the status line shows while a sequence is unfinished.
+    var pending: String { digits + seq }
+    /// The count typed before the last action, 1 without one.
+    private(set) var count = 1
+    /// The key typed after the last action, for those with `takesKey`; empty otherwise.
+    private(set) var argument = ""
     /// Cancels the timer that drops an unfinished sequence.
     private var cancelTimer: (() -> Void)?
     var onPendingChange: (() -> Void)?
@@ -65,30 +99,59 @@ final class KeyMapper {
 
     func reset() {
         cancelTimer?()
+        awaiting = nil
         if !pending.isEmpty {
-            pending = ""
+            seq = ""
+            digits = ""
             onPendingChange?()
         }
     }
 
+    /// Keeps `text` on the status line and drops it when no key follows.
+    private func wait(seq text: String) -> Result {
+        seq = text
+        onPendingChange?()
+        cancelTimer = startTimer(1.2) { [weak self] in self?.reset() }
+        return .wait
+    }
+
+    private func finish(_ a: Action, argument key: String = "") -> Result {
+        count = min(Int(digits) ?? 1, 99)
+        argument = key
+        reset()
+        return .action(a)
+    }
+
     func feed(_ key: String) -> Result {
         cancelTimer?()
-        let seq = pending + key
-        if let a = bindings[seq] {
-            reset()
-            return .action(a)
+        if let a = awaiting {
+            // Only a plain character names a mark; anything else drops the action.
+            guard key.count == 1 else { reset(); return .wait }
+            return finish(a, argument: key)
         }
-        if bindings.keys.contains(where: { $0.hasPrefix(seq) && $0.count > seq.count }) {
-            pending = seq
-            onPendingChange?()
-            cancelTimer = startTimer(1.2) { [weak self] in self?.reset() }
-            return .wait
+        let next = seq + key
+        if let a = bindings[next] {
+            if a.takesKey {
+                awaiting = a
+                return wait(seq: next)
+            }
+            return finish(a)
         }
-        if !pending.isEmpty {
+        if bindings.keys.contains(where: { $0.hasPrefix(next) && $0.count > next.count }) {
+            return wait(seq: next)
+        }
+        if !seq.isEmpty {
             // Sequence broken: drop it and try the key on its own.
             reset()
             return feed(key)
         }
+        // A count: digits before a key, unless the digit is bound itself. A leading 0 is none.
+        if key.count == 1, let d = key.unicodeScalars.first, d.value >= 48, d.value <= 57,
+           !(digits.isEmpty && key == "0"), digits.count < 2 {
+            digits += key
+            return wait(seq: "")
+        }
+        if !digits.isEmpty { reset() }
         return .none
     }
 }

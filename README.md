@@ -57,13 +57,26 @@ What each version has. A feature is finished when both have it; until then it ge
 | Notepad (`gn`) with its Vim keys | yes | yes |
 | Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes |
-| Settings window, key overview, random theme (`gC`) | yes | not yet |
+| Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
+| Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, Passbolt, MCP, paint mode) |
 | Panes (splits) | yes | not yet |
 | MCP server for Claude Code | yes | not yet |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
 | Passbolt hand-off | yes | not yet |
+| Tab clusters (`clusterTabs`), issue groups (`groupIssuesByProject`), timed suspension (`autoSuspendMinutes`) | yes | yes |
+| Load progress bar, `↻` and `✕` in the sidebar | yes | yes |
+| `accentFromProject`, `opacity` | yes | yes; `opacity` needs a compositor (Hyprland), which also does the blur |
+| Mouse: dragging tabs and the sidebar edge, folding a group or editing the URL by click | yes | yes |
+| Menu shortcuts | Cmd | Ctrl, see below; no menu bar |
 | Jira status, environment marks | yes | not yet |
 | Paint mode, kittens | yes | not yet |
+| Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
+
+Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
+Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+, for the settings, and Ctrl+Shift+I for
+the developer tools.
+They also work in insert mode; a sequence bound in `keys` wins. Ctrl+W is not one of them: it
+starts the pane keys, and in a text field a Vim hand types it to delete a word.
 
 ## Releases
 
@@ -93,6 +106,7 @@ the title of the settings window. Rebuild after a pull or a commit to see the ne
   Reload with `gr` or the menu.
 - `~/.config/lean/session.json` -- open tabs and folded groups, restored on start.
 - `~/.config/lean/downloads.json` -- the list behind `gf` (mode 600).
+- `~/.config/lean/marks.json` -- the marks `A`-`Z` (mode 600); read when a mark is first used.
 - `~/.config/lean/mcp-token` -- bearer token of the MCP server (mode 600).
 
 ## Settings
@@ -101,6 +115,8 @@ Cmd+, (or `g,`) opens the settings window (`x` or `Esc` closes it; on the Keys p
 search field; in a text field `x` is typed and the first `Esc` only ends the edit); every change is written to `config.json` and applies at
 once. Its Keys page lists every shortcut and lets you rebind the normal-mode keys. Projects and URL
 rules are edited in the file itself (Cmd+Opt+, opens it).
+On Linux it is Ctrl+, or `g,`; the Style page there also offers the current Omarchy theme, and themes
+are the Ghostty theme files found in the folders listed under `theme`.
 
 ## Syncing the config between Macs
 
@@ -164,8 +180,11 @@ A config usually names internal hosts; think before putting it into a public rep
 | `d` `u` / `<C-d>` `<C-u>` | scrollHalfDown, scrollHalfUp |
 | `gg` `G` | scrollTop, scrollBottom |
 | `H` `L` | back, forward |
+| `gu` `gU` | urlUp, urlRoot (one level up in the address; the site's start page) |
+| `g]` `g[` | nextPage, prevPage (the page's own "next" and "previous" link) |
 | `r` | reload |
 | `J` `K` / `gt` `gT` / `<C-Tab>` `<C-S-Tab>` | nextTab, prevTab (visible tabs only); Ctrl+Tab also works in insert mode |
+| `^` `<C-6>` | lastTab (the tab used before this one; again to return) |
 | `]` `[` | nextProject, prevProject |
 | `x` `X` | closeTab, restoreTab |
 | `<<` `>>` | moveTabUp, moveTabDown (inside the tab's group; dragging in the sidebar does the same) |
@@ -175,8 +194,11 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `o` | open (current tab) |
 | `O` `t` | openNewTab |
 | `T` `<Space>` | tabSearch |
-| `f` `F` | hints, hintsNewTab |
+| `f` `F` `yf` | hints, hintsNewTab, hintsCopy (copies the link's address) |
 | `i` | insertMode |
+| `gi` | focusInput (the first text field on screen) |
+| `v` | visualMode (select text by keyboard, see below) |
+| `m` `'` | setMark, jumpMark, each followed by a letter (see below) |
 | `/` | find (in page; `Enter` keeps the match, `Esc` closes) |
 | `n` `N` | findNext, findPrev |
 | `yy` | copyUrl |
@@ -197,10 +219,32 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gC` | randomTheme |
 | `:` | command (command line, see below) |
 
+**Counts.** Digits before a key repeat it: `5j` scrolls five steps, `3J` goes three tabs on, `2x`
+closes two tabs, `2H` goes back two pages, `2gu` two levels up. Scrolling, history, tab and project
+steps, moving and closing tabs and `n`/`N` take a count (up to 99); other keys ignore it. In normal
+mode digits therefore no longer reach the page; press `i` first on a page with number keys of its
+own. A digit you bind yourself in `keys` stays a key.
+
+**Marks.** `ma` remembers how far the page is scrolled, `'a` returns there (the backtick works like
+`'`). Marks `a`-`z` belong to the page and last until Lean quits. Marks `A`-`Z` also remember the
+page: `'A` selects the tab that shows it, or opens it in a new tab (at the top; the position applies
+when the page is already open). They are kept in `marks.json`. `''` returns to where the page was
+before the last jump (`gg`, `G` or a mark).
+
+**Visual mode.** `v` selects the first word on screen, or continues from what is selected already,
+such as the match `/` found. `h` `l` extend by a character, `w` `e` `b` by a word, `j` `k` by a
+line, `0` `$` to the ends of the line, `{` `}` by a paragraph, `gg` `G` to the ends of the page;
+`o` swaps the end that moves. `y` copies the text and ends the mode, `Esc` or `v` ends it without
+copying. These keys are fixed. The status line shows VISUAL.
+
+`g]` and `g[` use the page's `rel="next"`/`rel="prev"` link, or else a link named "next", "more",
+"previous", "weiter", "›" and the like. Vimium has them on `]]` and `[[`; here `]` and `[` switch
+projects at once, which a longer sequence on the same key would delay.
+
 Focusing a text field switches to insert mode; `Esc` returns to normal mode. `i` switches to it
 by hand and stays there, for pages with keyboard shortcuts of their own; in insert mode only `Esc`,
 Ctrl+Tab and the menu shortcuts are Lean's. The status line shows the mode as a filled block in
-theme colours: green (palette 2) for NORMAL, blue (4) for INSERT, yellow (3) for HINT.
+theme colours: green (palette 2) for NORMAL, blue (4) for INSERT, yellow (3) for HINT and VISUAL.
 A page that cannot be loaded is replaced by a short error page. The tab keeps the address that
 failed, so it can be edited (`ge`, or right arrow in the palette), and `r` loads it again.
 In the palette: `<C-j>`/`<C-k>` or `<C-n>`/`<C-p>` move, `Enter` picks, `Esc` closes. Right arrow
@@ -214,7 +258,7 @@ Cmd+Shift+T (reopen closed tab; the last 25 are kept, also across restarts).
 them: one line in the status bar names them, the Keys page of the settings shows "NEW" next to the
 action, and the menu entry carries a "new" badge (macOS 14 and later). Lean remembers what it has
 shown in `~/.config/lean/seen.json`; the first launch only records, and keys or commands you set
-yourself are never marked. Linux shows the status line only.
+yourself are never marked. Linux has no menu, so it shows the status line and the Keys page.
 
 ## Command line
 
@@ -238,6 +282,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:note` `:notes` | notes |
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
+| `:up` `:root` `:next` `:prev` | urlUp, urlRoot, nextPage, prevPage |
 | `:devtools` `:console` `:restart` | devTools, devConsole, restartTab |
 | `:ext [name]` `:pass` `:passbolt` | extensionPopup (of the extension whose name contains `name`), passbolt |
 | `:kittens` | kittens (for 5 seconds) |

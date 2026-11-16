@@ -116,6 +116,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var extensionHost: ExtensionEvents?
     private func extensions(_ f: (ExtensionEvents) -> Void) { if let h = extensionHost { f(h) } }
     private var current: Tab?
+    /// The tab that was current before this one, for `^`.
+    private weak var lastTab: Tab?
+    private let marks = Marks()
+    /// The count of the key being run (`5j`, `2H`), for actions that take it into one call.
+    private var times = 1
     private var rows: [Row] = []
     private var groups: [[Tab]] = []
     /// Recently closed tabs, oldest first. `state` is the back/forward history, kept in memory only.
@@ -636,7 +641,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let shown = panes.first(where: { $0.tab === tab }) { focused = shown }
         let previous = current
         current = tab
-        if previous !== tab { extensions { $0.activated(tab, previous: previous) } }
+        if previous !== tab {
+            lastTab = previous
+            extensions { $0.activated(tab, previous: previous) }
+        }
         tab.lastUsed = Date()
         show(tab, in: focused)
         markFocusedPane()
@@ -939,9 +947,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// Placements by URL, so the sidebar rebuild does not parse every URL again. Cleared on config load.
     private var placements: [String: Placement] = [:]
 
-    /// Colours for groups that exist only because a Jira issue of that project is open.
-    private static let autoColors = ["#d8a657", "#a9b665", "#7daea3", "#d3869b", "#89b482", "#e78a4e", "#ea6962"]
-
     private func placement(_ url: String) -> Placement {
         if let p = placements[url] { return p }
         var p = computePlacement(url)
@@ -963,9 +968,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             if let i = config.projects.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
                 return project(i)
             }
-            let sum = name.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-            let hex = Browser.autoColors[sum % Browser.autoColors.count]
-            return Placement(name: name, color: NSColor(hex: hex) ?? Browser.otherColor, order: config.projects.count)
+            return Placement(name: name, color: NSColor(hex: Grouping.autoColor(name)) ?? Browser.otherColor, order: config.projects.count)
         }
         if let m = match(url) { return project(m.project) }
         return Placement(name: "Other", color: Browser.otherColor, order: Int.max)
@@ -985,9 +988,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             p.order = Int.max
         } else {
             // A group that exists only through Jira issues, such as an unconfigured project key.
-            let sum = name.unicodeScalars.reduce(0) { $0 + Int($1.value) }
             p.name = name
-            p.color = NSColor(hex: Browser.autoColors[sum % Browser.autoColors.count]) ?? Browser.otherColor
+            p.color = NSColor(hex: Grouping.autoColor(name)) ?? Browser.otherColor
             p.order = config.projects.count
         }
         return p
@@ -1025,17 +1027,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         found.sort { ($0.order, $0.name) < ($1.order, $1.name) }
         if config.clusterTabs {
-            // Inside a group, tabs of one kind (Jira issues, one system) stay together. Kinds are
-            // ordered by their first tab, so the order the user made is kept as far as possible.
+            // Inside a group, tabs of one kind (Jira issues, one system) stay together.
             for (name, list) in lists where list.count > 2 {
-                var order: [String] = []
-                var byKind: [String: [Tab]] = [:]
-                for t in list {
-                    let kind = placement(t.url).kind
-                    if byKind[kind] == nil { order.append(kind) }
-                    byKind[kind, default: []].append(t)
-                }
-                if order.count > 1 { lists[name] = order.flatMap { byKind[$0] ?? [] } }
+                lists[name] = Grouping.clustered(list) { placement($0.url).kind }
             }
         }
         rows = []
@@ -1181,21 +1175,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     // MARK: Jira status
 
-    private static let issuePattern = try? NSRegularExpression(pattern: "/browse/([A-Z][A-Z0-9_]+-[0-9]+)")
-
-    private func issueKey(_ url: String) -> String? {
-        guard !config.jiraHost.isEmpty, let comps = URLComponents(string: url), comps.host == config.jiraHost else {
-            return nil
-        }
-        if let sel = comps.queryItems?.first(where: { $0.name == "selectedIssue" })?.value, !sel.isEmpty {
-            return sel.uppercased()
-        }
-        let range = NSRange(url.startIndex..., in: url)
-        if let m = Browser.issuePattern?.firstMatch(in: url, range: range), let r = Range(m.range(at: 1), in: url) {
-            return String(url[r])
-        }
-        return nil
-    }
+    private func issueKey(_ url: String) -> String? { Grouping.issueKey(url, jiraHost: config.jiraHost) }
 
     /// Colour of an issue whose status name says it is in review.
     private static let reviewColor = NSColor(hex: "#E2B203") ?? .systemYellow
@@ -1320,6 +1300,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             keys.reset()
             guard case .action(let a) = keys.feed(key) else { return e }
             if mode == .hint { js("window.__lean && window.__lean.hintCancel()"); setMode(.normal) }
+            if mode == .visual { js("window.__lean && window.__lean.visualCancel()"); setMode(.normal) }
             run(a)
             return nil
         }
@@ -1343,13 +1324,23 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 setMode(.normal)
             }
             return nil
+        case .visual:
+            if key == "<Esc>" || key == "v" {
+                js("window.__lean && window.__lean.visualCancel()")
+                setMode(.normal)
+            } else if key.count == 1 {
+                js("window.__lean ? window.__lean.visualKey(\(Scripts.literal(key))) : 'exit'") { [weak self] value in
+                    self?.visualResult(value as? String ?? "exit")
+                }
+            }
+            return nil
         case .normal:
             if key == "<Esc>" {
                 keys.reset()
                 return e
             }
             switch keys.feed(key) {
-            case .action(let a): run(a); return nil
+            case .action(let a): runKey(a); return nil
             case .wait: return nil
             case .none: return e
             }
@@ -1361,12 +1352,85 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if result.hasPrefix("open:") {
             newTab(url: String(result.dropFirst(5)))
         }
+        if result.hasPrefix("copy:") { copy(String(result.dropFirst(5)), flash: "copied link") }
         setMode(.normal)
         js("window.__leanReport && window.__leanReport()")
     }
 
+    private func visualResult(_ result: String) {
+        guard mode == .visual, result != "pending" else { return }
+        if result.hasPrefix("yank:") {
+            let text = String(result.dropFirst(5))
+            if !text.isEmpty { copy(text, flash: "copied \(text.count) characters") }
+        }
+        setMode(.normal)
+    }
+
+    private func copy(_ text: String, flash note: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        flash(note)
+    }
+
     private func scroll(_ kind: String) {
-        js("window.__lean && window.__lean.scroll('\(kind)', \(config.scrollStep), \(config.smoothScroll))")
+        js("window.__lean && window.__lean.scroll('\(kind)', \(config.scrollStep), \(config.smoothScroll), \(times))")
+    }
+
+    /// Several steps through the tab's history at once (`2H`); as far as it goes when there are fewer.
+    private func history(_ steps: Int) {
+        guard let wv = current?.webView else { return }
+        var n = steps
+        while n != 0 {
+            if let item = wv.backForwardList.item(at: n) { wv.go(to: item); return }
+            n += n < 0 ? 1 : -1
+        }
+    }
+
+    /// Runs an action that came from the keys, with the count and the key typed around it.
+    private func runKey(_ action: Action) {
+        let count = keys.count
+        if action.counted {
+            times = count
+            run(action)
+            times = 1
+        } else if action.takesKey {
+            mark(action, keys.argument)
+        } else {
+            for _ in 0..<(action.repeats ? count : 1) { run(action) }
+        }
+    }
+
+    /// `ma` remembers the scroll position, `'a` returns to it; uppercase marks also remember the
+    /// page. `''` goes back to where the page was before the last jump.
+    private func mark(_ action: Action, _ key: String) {
+        guard let c = current else { return }
+        if action == .jumpMark, key == "'" || key == "`" {
+            js("window.__lean ? window.__lean.jumpBack(\(config.smoothScroll)) : false") { [weak self] value in
+                if value as? Bool != true { self?.flash("no earlier position") }
+            }
+            return
+        }
+        guard Marks.valid(key) else { flash("marks are letters: a-z for this page, A-Z for any page"); return }
+        if action == .setMark {
+            let url = c.url
+            js("window.__lean ? window.__lean.scrollY() : 0") { [weak self] value in
+                self?.marks.set(key, url: url, y: (value as? NSNumber)?.doubleValue ?? 0)
+                self?.flash("mark \(key) set")
+            }
+            return
+        }
+        guard let place = marks.place(key, url: c.url) else { flash("mark \(key) is not set"); return }
+        let scroll = "window.__lean && window.__lean.scrollToY(\(place.y), \(config.smoothScroll))"
+        let page = Address.page(place.url)
+        if Address.page(c.url) == page {
+            js(scroll)
+        } else if let open = tabs.first(where: { Address.page($0.url) == page }) {
+            select(open)
+            js(scroll)
+        } else {
+            // A new tab starts at the top; the position applies once the page is open.
+            select(newTab(url: place.url))
+        }
     }
 
     /// - Parameter argument: text for `open` and `openNewTab`, from a `:` command; other actions ignore it.
@@ -1428,13 +1492,36 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 loadConfig()
                 flash("theme: " + name)
             }
-        case .back: current?.webView?.goBack()
-        case .forward: current?.webView?.goForward()
+        case .back: if times > 1 { history(-times) } else { current?.webView?.goBack() }
+        case .forward: if times > 1 { history(times) } else { current?.webView?.goForward() }
         case .reload:
             // Reloading the error page would show it again; load the address that failed.
             if let c = current, let failed = c.failedURL { navigate(c, to: failed) } else { current?.webView?.reload() }
         case .nextTab: step(1)
         case .prevTab: step(-1)
+        case .lastTab:
+            if let t = lastTab, tabs.contains(where: { $0 === t }) { select(t) } else { flash("no earlier tab") }
+        case .urlUp, .urlRoot:
+            guard let c = current else { break }
+            if let url = action == .urlUp ? Address.up(c.url, levels: times) : Address.root(c.url) {
+                navigate(c, to: url)
+            } else {
+                flash("already at the top of the site")
+            }
+        case .nextPage, .prevPage:
+            let next = action == .nextPage
+            js("window.__lean ? window.__lean.follow(\(next)) : false") { [weak self] value in
+                if value as? Bool != true { self?.flash(next ? "no link to a next page" : "no link to a previous page") }
+            }
+        case .focusInput:
+            js("window.__lean ? window.__lean.focusInput() : false") { [weak self] value in
+                if value as? Bool != true { self?.flash("no text field on this page") }
+            }
+        case .visualMode:
+            js("window.__lean ? window.__lean.visual() : false") { [weak self] value in
+                if value as? Bool == true { self?.setMode(.visual) } else { self?.flash("no text on screen to select") }
+            }
+        case .setMark, .jumpMark: flash(action == .setMark ? "m needs a letter: ma" : "' needs a letter: 'a")
         case .moveTabUp: moveCurrent(-1)
         case .moveTabDown: moveCurrent(1)
         case .nextProject: stepProject(1)
@@ -1453,9 +1540,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .openNewTab: showPalette(text: "", newTab: true, inputFirst: true, placeholder: "Open in new tab")
         case .editUrl: showPalette(text: current?.url ?? "", newTab: false, inputFirst: true, placeholder: "Edit URL")
         case .tabSearch: showPalette(text: "", newTab: true, inputFirst: false, placeholder: "Search tabs")
-        case .hints, .hintsNewTab:
+        case .hints, .hintsNewTab, .hintsCopy:
             let chars = config.hintChars.filter { $0.isLetter || $0.isNumber }
-            js("window.__lean ? window.__lean.hints('\(chars)', \(action == .hintsNewTab)) : 0") { [weak self] value in
+            let kind = action == .hintsNewTab ? "tab" : action == .hintsCopy ? "copy" : ""
+            js("window.__lean ? window.__lean.hints('\(chars)', '\(kind)') : 0") { [weak self] value in
                 if let n = value as? Int, n > 0 { self?.setMode(.hint) }
             }
         case .insertMode:
@@ -2126,7 +2214,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     func userContentController(_ ucc: WKUserContentController, didReceive msg: WKScriptMessage) {
         guard let body = msg.body as? [String: Any], body["type"] as? String == "focus",
               let editable = body["editable"] as? Bool,
-              msg.webView === current?.webView, mode != .hint, !insertForced, !palette.isOpen, !findActive else { return }
+              msg.webView === current?.webView, mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findActive else { return }
         setMode(editable ? .insert : .normal)
     }
 

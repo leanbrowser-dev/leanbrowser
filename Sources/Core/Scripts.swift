@@ -1,3 +1,5 @@
+import Foundation
+
 /// JavaScript injected into pages. The scripts themselves are in shared/scripts and are the same
 /// for every port; scripts/gen-shared.py compiles them into `Shared` when build.sh runs.
 enum Scripts {
@@ -9,4 +11,11 @@ enum Scripts {
 
     /// Body for callAsyncJavaScript; needs the argument `key`. Returns "name|categoryKey" or "".
     static let jiraStatus = Shared.jiraStatus
+
+    /// `text` as a JavaScript string literal, for putting a typed key into a script call.
+    static func literal(_ text: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [text]),
+              let list = String(data: data, encoding: .utf8) else { return "''" }
+        return String(list.dropFirst().dropLast())
+    }
 }
