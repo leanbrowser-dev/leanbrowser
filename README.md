@@ -559,4 +559,5 @@ happen before the code is made public.
 ## Not implemented
 
 Passkeys, Chrome extensions (including Passbolt), history, bookmarks, blocking YouTube's own video ads,
-private windows, self-signed certificate override.
+private windows, a second window, a toolbar or address bar, sync and accounts, automatic updates,
+printing and saving as PDF, reader mode, translation, built-in AI, self-signed certificate override.
