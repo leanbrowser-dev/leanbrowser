@@ -17,7 +17,7 @@ enum SettingsData {
         "focusInput": "Focus the first text field", "visualMode": "Visual mode: select text by keyboard",
         "setMark": "Set a mark (then a letter)", "jumpMark": "Jump to a mark (then a letter)",
         "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config",
-        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "downloads": "Downloads", "save": "Save what the tab shows",
+        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "adblockSite": "Ads on this site, on or off", "downloads": "Downloads", "save": "Save what the tab shows",
         "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
         "unfoldAll": "Unfold all groups", "pasteOpen": "Open clipboard", "pasteOpenNewTab": "Open clipboard in new tab",
         "find": "Find in page", "findNext": "Find next", "findPrev": "Find previous", "settings": "Settings", "showKeys": "Show keys",

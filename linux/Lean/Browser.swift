@@ -1096,7 +1096,7 @@ final class Browser {
             }
         case .togglePaint, .extensionPopup, .passbolt,
              .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane,
-             .closeOtherPanes, .kittens:
+             .closeOtherPanes, .kittens, .adblockSite:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }

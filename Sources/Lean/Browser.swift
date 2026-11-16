@@ -169,6 +169,33 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         return c
     }()
 
+    private lazy var adBlock: AdBlock = {
+        let a = AdBlock(webConfig.userContentController)
+        a.report = { [weak self] text in self?.flash(text) }
+        return a
+    }()
+
+    /// Ads on the current site on or off: the site goes into `adblockAllow` or out of it. The
+    /// lists are compiled again with it (a few seconds), then the tab reloads.
+    private func toggleAdblockSite() {
+        guard config.adblock else { flash("Ad blocking is off; turn it on in the settings"); return }
+        guard let tab = current, let host = URL(string: tab.url)?.host.flatMap(Blocklist.domain) else {
+            flash("Ad blocking: no site in this tab")
+            return
+        }
+        var list = config.adblockAllow.compactMap(Blocklist.domain)
+        let wasAllowed = list.contains(host)
+        if wasAllowed { list.removeAll { $0 == host } } else { list.append(host) }
+        list = Array(Set(list)).sorted()
+        config.adblockAllow = list
+        Config.set("adblockAllow", list)
+        flash(wasAllowed ? "Blocking ads on \(host) again …" : "Allowing ads on \(host) …")
+        adBlock.apply(enabled: true, allow: list) { [weak self, weak tab] in
+            tab?.webView?.reload()
+            self?.flash(wasAllowed ? "Ads blocked on \(host)" : "Ads allowed on \(host); ga blocks them again")
+        }
+    }
+
     /// (Re)installs the injected scripts; the paint script depends on config and theme.
     private func installScripts() {
         let ucc = webConfig.userContentController
@@ -387,6 +414,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         badges.removeAll()
         if !sidebarScroll.isHidden { sidebarWidth.constant = CGFloat(max(120, c.sidebarWidth)) }
         let bad = keys.setBindings(c.keys)
+        adBlock.apply(enabled: c.adblock, allow: c.adblockAllow)
         let (loaded, themeError) = Theme.load(c.theme)
         theme = loaded
         applyTheme()
@@ -1581,6 +1609,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .reloadConfig: loadConfig()
         case .toggleSidebar: toggleSidebar()
         case .notes: showNote()
+        case .adblockSite: toggleAdblockSite()
         case .downloads: downloadsPalette()
         case .save: saveCurrent()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }

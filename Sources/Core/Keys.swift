@@ -12,7 +12,7 @@ enum Action: String, CaseIterable {
     case toggleSidebar, toggleGroup, foldAll, unfoldAll, notes, downloads, save
     case pasteOpen, pasteOpenNewTab
     case find, findNext, findPrev
-    case settings, showKeys, togglePaint, randomTheme
+    case settings, showKeys, togglePaint, randomTheme, adblockSite
     case extensionPopup, passbolt
     case splitRight, splitDown, paneLeft, paneRight, paneUp, paneDown, paneNext, closePane, closeOtherPanes
     case devTools, devConsole, restartTab

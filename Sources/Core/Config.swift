@@ -96,6 +96,10 @@ struct Config: Codable {
     var groupIssuesByProject: Bool = true
     /// Inside a sidebar group, list tabs of one kind together: Jira issues, tabs of one system.
     var clusterTabs: Bool = true
+    /// Block ads and trackers with EasyList and EasyPrivacy (WebKit's content blocker).
+    var adblock: Bool = true
+    /// Sites on which nothing is blocked; `adblockSite` (ga) adds and removes the current one.
+    var adblockAllow: [String] = []
     /// Safari web extensions to load (macOS 15.4 and later): paths to an app that contains one,
     /// such as "/Applications/Proton Pass for Safari.app", or to the .appex itself. Read at start.
     var extensions: [String] = []
@@ -239,6 +243,8 @@ private struct PartialConfig: Codable {
     var groupIssuesByProject: Bool?
     var clusterTabs: Bool?
     var jiraStatusWhenSuspended: Bool?
+    var adblock: Bool?
+    var adblockAllow: [String]?
     var extensions: [String]?
     var passboltUrl: String?
     var passboltApp: String?
@@ -274,6 +280,8 @@ private struct PartialConfig: Codable {
         if let v = groupIssuesByProject { c.groupIssuesByProject = v }
         if let v = clusterTabs { c.clusterTabs = v }
         if let v = jiraStatusWhenSuspended { c.jiraStatusWhenSuspended = v }
+        if let v = adblock { c.adblock = v }
+        if let v = adblockAllow { c.adblockAllow = v }
         if let v = extensions { c.extensions = v }
         if let v = passboltUrl { c.passboltUrl = v }
         if let v = passboltApp { c.passboltApp = v }
