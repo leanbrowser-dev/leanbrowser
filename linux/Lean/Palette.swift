@@ -5,6 +5,8 @@ struct PaletteItem {
     let title: String
     let detail: String
     let run: () -> Void
+    /// Index into a list the caller keeps (the downloads palette), else -1.
+    var tag: Int = -1
 }
 
 /// The open/search overlay: a text field and the matching lines below it. The caller supplies
@@ -60,6 +62,13 @@ final class Palette {
         isOpen = false
         gtk_widget_set_visible(P(root), 0)
         onClose?()
+    }
+
+    /// The highlighted line.
+    var selectedItem: PaletteItem? {
+        guard let row = gtk_list_box_get_selected_row(P(list)) else { return nil }
+        let i = Int(gtk_list_box_row_get_index(row))
+        return i >= 0 && i < items.count ? items[i] : nil
     }
 
     /// Ctrl+J / Ctrl+K: the next or previous line.

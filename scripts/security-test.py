@@ -14,13 +14,12 @@ What is tested:
              jumps to local files, a huge title) gets nowhere
   files      the token file is created with mode 600; folder and session are owner-only
   source     tripwires in the code: scripts stay in the isolated world, the token is not logged,
-             the Proton Pass address check and the Touch ID gate are still in place
-  pass       (only with --with-pass) pass-cli outside Lean finds no session
+             extensions load only when listed and signed, their native messages are dropped,
+             and the MCP server does not read their pages
 
 A Lean window opens for a few seconds with a fresh profile; your own Lean is not touched.
-Touch ID and the Keychain prompt cannot be tested by a script.
 
-Usage:  python3 scripts/security-test.py [--with-pass]
+Usage:  python3 scripts/security-test.py
 Exit code 0 if every check passed, 1 otherwise. Only the Python standard library is used.
 """
 import argparse
@@ -296,27 +295,16 @@ def test_source():
         record("is_user_gesture" in linux_browser and "javascript_can_open_windows_automatically(settings, 0)" in linux_browser,
                "source: Linux pop-ups need a click", "")
     browser = sources.get("Browser.swift", "")
-    pass_source = sources.get("Pass.swift", "")
-    with open(os.path.join(ROOT, "shared", "scripts", "fill-helpers.js")) as f:
-        scripts_source = f.read()
-    record(browser.count("passConfirm(entry, urls:") >= 2 and "PassStore.matches(urls: urls, pageURL: pageURL)" in browser,
-           "source: Proton fill and code compare the address", "")
-    record(browser.count("passKeychainNotice(entry:") >= 3 and "if PassStore.idleSeconds() != nil, keyWillAsk" in pass_source,
-           "source: the macOS password window is announced, and never raised by a sign-out", "")
-    record("suffix(2)" not in pass_source.split("static func covers(")[-1].split("static func matches(")[0],
-           "source: site match is the exact host or a subdomain", "")
-    record('location.hostname' in scripts_source and 'return "moved"' in scripts_source
-           and browser.count("passExpect(pageURL)") >= 2,
-           "source: fill scripts check the page they run in", "")
-    run_start = pass_source.find("private func run(")
-    record(run_start >= 0 and "signedByProton(binary)" in pass_source[run_start:run_start + 900],
-           "source: pass-cli signature is checked before each start", "")
-    record("touchIdCheck(" in sources.get("Settings.swift", "") and "LAContext()" in sources.get("Settings.swift", ""),
-           "source: turning the Touch ID check off asks for Touch ID", "")
-    start = browser.find("func passStart(")
-    record(start >= 0 and "passAuthorize" in browser[start:start + 500], "source: Proton fill asks for Touch ID first", "")
-    record('"PROTON_PASS_KEY_PROVIDER"] = "env"' in sources.get("Pass.swift", ""),
-           "source: Proton session uses Lean's own key", "")
+    ext = sources.get("Extensions.swift", "")
+    send = ext.split("sendMessage message: Any")[-1].split("func ")[0]
+    record("replyHandler(nil, nil)" in send and "message" not in send.split("{", 1)[-1],
+           "source: extension messages to their app are dropped unread", "")
+    record("SecStaticCodeCheckValidity" in ext and "team(of: appex)" in ext,
+           "source: extensions load only with an intact signature", "")
+    record("!config.extensions.isEmpty" in browser,
+           "source: no extension host without the extensions setting", "")
+    record(browser.count("guard !isExtensionPage(tab.url) else") >= 2,
+           "source: MCP does not read or capture extension pages", "")
     record("requiredLocalEndpoint" in sources.get("Mcp.swift", "") and ".loopback" in sources.get("Mcp.swift", ""),
            "source: endpoint binds to this Mac only", "")
     mcp_source = sources.get("Mcp.swift", "")
@@ -324,22 +312,6 @@ def test_source():
            "source: token is compared in constant time", "")
     record("com.apple.quarantine" in browser, "source: downloads are marked for Gatekeeper", "")
     record("javaScriptCanOpenWindowsAutomatically = false" in browser, "source: pop-ups need a click", "")
-
-
-def test_pass():
-    binary = shutil.which("pass-cli") or os.path.expanduser("~/homebrew/bin/pass-cli")
-    if not os.path.exists(binary):
-        record(None, "pass: pass-cli outside Lean has no session", "pass-cli not installed")
-        return
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PROTON_PASS_")}
-    # Only the exit status is used; the output could name the account and is thrown away.
-    code = subprocess.run([binary, "info"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
-    record(code != 0, "pass: pass-cli outside Lean has no session",
-           "signed out" if code != 0 else "a session exists in the default place; run pass-cli logout")
-    folder = os.path.expanduser("~/.config/lean/pass-session")
-    if os.path.isdir(folder):
-        mode = stat.S_IMODE(os.stat(folder).st_mode)
-        record(mode == 0o700, "pass: Lean's session folder mode", oct(mode)[2:])
 
 
 # ---------- advanced checks ----------
@@ -603,7 +575,6 @@ def test_files_advanced(profile):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--with-pass", action="store_true", help="also run pass-cli to check it has no session outside Lean")
     args = ap.parse_args()
     if not os.path.exists(BINARY):
         print("Lean.app is missing; run ./build.sh first", file=sys.stderr)
@@ -617,7 +588,7 @@ def main():
     port = free_port()
     profile = tempfile.mkdtemp(prefix="leansec-")
     with open(os.path.join(profile, "config.json"), "w") as f:
-        json.dump({"mcpPort": port, "projects": [], "jiraHost": "", "protonPass": False}, f)
+        json.dump({"mcpPort": port, "projects": [], "jiraHost": ""}, f)
     with open(os.path.join(profile, "session.json"), "w") as f:
         json.dump({"tabs": [{"url": page_url, "title": "probe"}], "current": 0}, f)
     env = dict(os.environ, LEAN_CONFIG_DIR=profile)
@@ -654,11 +625,6 @@ def main():
             app.kill()
         server.shutdown()
         shutil.rmtree(profile, ignore_errors=True)
-
-    if args.with_pass:
-        test_pass()
-    else:
-        record(None, "pass: pass-cli outside Lean has no session", "run with --with-pass")
 
     failed = results.count(False)
     print("\n%d passed, %d failed, %d skipped" % (results.count(True), failed, results.count(None)))

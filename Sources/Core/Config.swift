@@ -54,6 +54,8 @@ struct Project: Codable {
     var name: String
     var color: String
     var rules: [Rule]
+    /// Optional folder for this group's downloads, such as "~/Work/AUA/Downloads".
+    var downloads: String?
 }
 
 struct Config: Codable {
@@ -63,6 +65,9 @@ struct Config: Codable {
     var noteWidth: Int = 380
     /// File of the notepad; empty for `notes.md` in the config folder. See `NotePanel.path`.
     var noteFile: String = ""
+    /// Downloads from a tab in a project group go to a folder named after the group inside the
+    /// Downloads folder (or to the group's own `downloads` folder); other tabs to Downloads itself.
+    var downloadsByGroup: Bool = true
     var homepage: String = "about:blank"
     var searchUrl: String = "https://duckduckgo.com/?q=%s"
     var jiraHost: String = ""
@@ -95,16 +100,9 @@ struct Config: Codable {
     var adblock: Bool = true
     /// Sites on which nothing is blocked; `adblockSite` (ga) adds and removes the current one.
     var adblockAllow: [String] = []
-    /// Fill logins from Proton Pass through its `pass-cli`.
-    var protonPass: Bool = false
-    /// Minutes without a fill after which the Proton Pass session is signed out; 0 never.
-    var passLogoutMinutes: Int = 60
-    /// Sign the Proton Pass session out when Lean quits.
-    var passLogoutOnQuit: Bool = true
-    /// Ask for Touch ID (or the login password) before the vault is used.
-    var passTouchId: Bool = true
-    /// Minutes one confirmation holds.
-    var passAuthMinutes: Int = 5
+    /// Safari web extensions to load (macOS 15.4 and later): paths to an app that contains one,
+    /// such as "/Applications/Proton Pass for Safari.app", or to the .appex itself. Read at start.
+    var extensions: [String] = []
     /// Address of the Passbolt web app. The `passbolt` action opens it in another browser, where the
     /// Passbolt extension lives; Lean itself never reads the vault. Empty turns the action off.
     var passboltUrl: String = ""
@@ -226,6 +224,7 @@ private struct PartialConfig: Codable {
     var sidebarWidth: Int?
     var noteWidth: Int?
     var noteFile: String?
+    var downloadsByGroup: Bool?
     var homepage: String?
     var searchUrl: String?
     var jiraHost: String?
@@ -244,13 +243,9 @@ private struct PartialConfig: Codable {
     var groupIssuesByProject: Bool?
     var clusterTabs: Bool?
     var jiraStatusWhenSuspended: Bool?
-    var protonPass: Bool?
     var adblock: Bool?
     var adblockAllow: [String]?
-    var passLogoutMinutes: Int?
-    var passLogoutOnQuit: Bool?
-    var passTouchId: Bool?
-    var passAuthMinutes: Int?
+    var extensions: [String]?
     var passboltUrl: String?
     var passboltApp: String?
     var passboltProfile: String?
@@ -266,6 +261,7 @@ private struct PartialConfig: Codable {
         if let v = sidebarWidth { c.sidebarWidth = v }
         if let v = noteWidth { c.noteWidth = v }
         if let v = noteFile { c.noteFile = v }
+        if let v = downloadsByGroup { c.downloadsByGroup = v }
         if let v = homepage { c.homepage = v }
         if let v = searchUrl { c.searchUrl = v }
         if let v = jiraHost { c.jiraHost = v }
@@ -284,13 +280,9 @@ private struct PartialConfig: Codable {
         if let v = groupIssuesByProject { c.groupIssuesByProject = v }
         if let v = clusterTabs { c.clusterTabs = v }
         if let v = jiraStatusWhenSuspended { c.jiraStatusWhenSuspended = v }
-        if let v = protonPass { c.protonPass = v }
         if let v = adblock { c.adblock = v }
         if let v = adblockAllow { c.adblockAllow = v }
-        if let v = passLogoutMinutes { c.passLogoutMinutes = v }
-        if let v = passLogoutOnQuit { c.passLogoutOnQuit = v }
-        if let v = passTouchId { c.passTouchId = v }
-        if let v = passAuthMinutes { c.passAuthMinutes = v }
+        if let v = extensions { c.extensions = v }
         if let v = passboltUrl { c.passboltUrl = v }
         if let v = passboltApp { c.passboltApp = v }
         if let v = passboltProfile { c.passboltProfile = v }
@@ -335,7 +327,7 @@ extension Config {
     /// A value of `commands`: an action name, optionally followed by an argument.
     static func commandAction(_ spec: String) -> (action: Action, argument: String)? {
         let parts = spec.split(separator: " ", maxSplits: 1).map(String.init)
-        guard let first = parts.first, let action = Action(rawValue: first) else { return nil }
+        guard let first = parts.first, let action = Action.named(first) else { return nil }
         return (action, parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "")
     }
 

@@ -17,9 +17,6 @@ OUT = os.path.join(ROOT, "Sources", "Core", "Shared.generated.swift")
 SCRIPTS = [
     ("focus", "focus.js"),
     ("page", "page.js"),
-    ("fillHelpers", "fill-helpers.js"),
-    ("fillLogin", "fill-login.js"),
-    ("fillCode", "fill-code.js"),
     ("jiraStatus", "jira-status.js"),
 ]
 

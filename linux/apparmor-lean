@@ -1,0 +1,18 @@
+# AppArmor profile for Lean, needed on Ubuntu 24.04 and later.
+#
+# Ubuntu blocks unprivileged user namespaces unless a profile allows them, and WebKitGTK needs
+# them for its sandbox (bubblewrap). Without this, Lean stops at start with
+# "bwrap: setting up uid map: Permission denied". This is the profile Ubuntu ships for Epiphany
+# (GNOME Web): it restricts nothing else and only allows "userns". WebKit's sandbox stays on.
+#
+#   sudo cp linux/apparmor-lean /etc/apparmor.d/lean
+#   sudo apparmor_parser -r /etc/apparmor.d/lean
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile lean /{usr/,usr/local/,home/*/.local/}bin/lean flags=(unconfined) {
+  userns,
+
+  include if exists <local/lean>
+}

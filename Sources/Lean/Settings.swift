@@ -1,5 +1,5 @@
 import AppKit
-import LocalAuthentication
+import UniformTypeIdentifiers
 
 /// Settings window (Cmd+,). Every control writes one key of config.json and reloads the config,
 /// so changes apply at once and the file stays the single source of truth.
@@ -32,6 +32,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     private var selecting = false
     private let keyTable = NSTableView()
     private var keyRows: [KeyRow] = []
+    /// Actions with a default key that is new (Novelty); their row carries a "NEW" mark.
+    var newActions: Set<String> = []
     private var allKeyRows: [KeyRow] = []
     private let keySearch = NSSearchField()
 
@@ -49,11 +51,11 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "restoreTab": "Reopen closed tab", "moveTabUp": "Move tab up in its group", "moveTabDown": "Move tab down in its group", "open": "Open in this tab", "openNewTab": "Open in new tab",
         "editUrl": "Edit URL", "tabSearch": "Search tabs", "hints": "Link hints", "hintsNewTab": "Link hints, new tab",
         "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config",
-        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "adblockSite": "Ads on this site, on or off", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
+        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "adblockSite": "Ads on this site, on or off", "downloads": "Downloads", "save": "Save what the tab shows", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
         "unfoldAll": "Unfold all groups", "pasteOpen": "Open clipboard", "pasteOpenNewTab": "Open clipboard in new tab",
         "find": "Find in page", "findNext": "Find next", "findPrev": "Find previous", "settings": "Settings", "showKeys": "Show keys",
         "togglePaint": "Paint pages in theme colours", "randomTheme": "Random theme",
-        "passFill": "Fill login from Proton Pass", "passTotp": "Fill one-time code from Proton Pass",
+        "extensionPopup": "Open the extension's popup (Proton Pass)",
         "passbolt": "Look up the site in Passbolt (other browser)",
         "splitRight": "Split: new pane to the right", "splitDown": "Split: new pane below",
         "paneLeft": "Focus pane to the left", "paneRight": "Focus pane to the right", "paneUp": "Focus pane above",
@@ -67,7 +69,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         ("New tab", "Cmd+T"), ("Edit URL", "Cmd+L"), ("Search tabs", "Cmd+K"), ("Close tab", "Cmd+W"),
         ("Reload", "Cmd+R"), ("Find, next, previous", "Cmd+F  Cmd+G  Cmd+Shift+G"),
         ("Show or hide sidebar", "Cmd+Shift+S"), ("Settings, config file", "Cmd+,  Cmd+Opt+,"),
-        ("Fill login, one-time code", "Cmd+Shift+L  Cmd+Shift+O"),
+        ("Extension popup", "Cmd+Shift+L"),
         ("Developer tools, console, restart tab", "Cmd+Opt+I  Cmd+Opt+C  Cmd+Shift+R"),
         ("Reopen closed tab", "Cmd+Shift+T"),
         ("Look up in Passbolt", "Cmd+Shift+P"),
@@ -150,25 +152,6 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         return on(b) { commit($0.state == .on) }
     }
 
-    /// The Touch ID switch. Turning it off needs the same confirmation it guards; turning it on does not.
-    private func touchIdCheck(_ value: Bool) -> NSButton {
-        var box: NSButton?
-        let b = check("Ask for Touch ID before filling", value) { [weak self] on in
-            if on { self?.set("passTouchId", true); return }
-            let context = LAContext()
-            var error: NSError?
-            guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { box?.state = .on; return }
-            context.evaluatePolicy(.deviceOwnerAuthentication,
-                                   localizedReason: "turn off the Touch ID check for Proton Pass") { ok, _ in
-                DispatchQueue.main.async {
-                    if ok { self?.set("passTouchId", false) } else { box?.state = .on }
-                }
-            }
-        }
-        box = b
-        return b
-    }
-
     private func popup(_ titles: [String], selected: Int, _ commit: @escaping (Int) -> Void) -> NSPopUpButton {
         let p = NSPopUpButton()
         p.addItems(withTitles: titles)
@@ -200,30 +183,24 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         return on(b) { _ in action() }
     }
 
-    /// Asks for a Proton personal access token and stores it in the Keychain. The token is never
-    /// written to the config or shown again.
-    private func askToken() {
+    /// Picks an app with a Safari web extension (or the .appex) and adds it to `extensions`.
+    private func addExtension(_ current: [String]) {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application, .applicationExtension]
+        panel.treatsFilePackagesAsDirectories = false
+        panel.message = "Choose an app that comes with a Safari extension"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
         let alert = NSAlert()
-        alert.messageText = "Proton Pass access token"
-        alert.informativeText = "Paste the token from pass-cli pat create (pst_…::…). It is stored in the macOS Keychain, readable by Lean only. Leave empty to remove a stored token."
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let token = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !token.isEmpty, !(token.hasPrefix("pst_") && token.contains("::")) {
-            let bad = NSAlert()
-            bad.messageText = "That does not look like a Proton access token"
-            bad.informativeText = "A token starts with pst_ and contains ::. Nothing was saved."
-            bad.runModal()
-            return
+        if #available(macOS 15.4, *), ExtensionHost.appex(at: url.path) != nil {
+            if !current.contains(url.path) { set("extensions", current + [url.path]) }
+            alert.messageText = "Added \(url.deletingPathExtension().lastPathComponent)"
+            alert.informativeText = "It is loaded at the next start of Lean, with access to every website, as in Safari with \"Allow on every website\". Quit and reopen Lean now."
+        } else {
+            alert.messageText = "No Safari extension found"
+            alert.informativeText = "\(url.lastPathComponent) contains no Safari web extension, or this Mac is older than macOS 15.4."
         }
-        let ok = PassStore.setToken(token.isEmpty ? nil : token)
-        let done = NSAlert()
-        done.messageText = ok ? (token.isEmpty ? "Token removed" : "Token saved") : "The token could not be saved to the Keychain"
-        done.runModal()
+        alert.runModal()
     }
 
     private func note(_ s: String) -> NSTextField {
@@ -316,23 +293,11 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
             ("", check("Smooth scrolling", c.smoothScroll) { [weak self] v in self?.set("smoothScroll", v) }),
             ("Ad blocking", check("Block ads and trackers", c.adblock) { [weak self] v in self?.set("adblock", v) }),
             ("", note("EasyList and EasyPrivacy, downloaded once a week from easylist.to and applied by WebKit itself. ga turns it off and on for the current site\(c.adblockAllow.isEmpty ? "" : " (off now on " + c.adblockAllow.joined(separator: ", ") + ")"). YouTube's own ads are not blocked.")),
-            ("Proton Pass", check("Fill logins with gl or Cmd+Shift+L", c.protonPass) { [weak self] v in
-                self?.set("protonPass", v)
-            }),
-            ("", note(PassStore.binary == nil
-                ? "pass-cli was not found. Install Proton's Pass CLI (brew install protonpass/tap/pass-cli)."
-                : "Lean keeps its own Proton session, encrypted with a key in the Keychain; the first gl opens Proton's login in your browser. gL or Cmd+Shift+O fills the one-time code.")),
-            ("", button(PassStore.hasToken() ? "Replace access token…" : "Set access token…") { [weak self] in self?.askToken() }),
-            ("", note(PassStore.hasToken()
-                ? "An access token is stored in the Keychain: Lean signs in by itself, without the web login. Leave the field empty to remove it."
-                : "Optional: with a Proton personal access token (pass-cli pat create) Lean signs in by itself, without the web login and second factor.")),
-            ("", touchIdCheck(c.passTouchId)),
-            ("Sign out after", text(String(c.passLogoutMinutes), width: 60) { [weak self] v in
-                if let m = Int(v), m >= 0 { self?.set("passLogoutMinutes", m) }
-            }),
-            ("", check("minutes without a fill (0 = never); also sign out when Lean quits", c.passLogoutOnQuit) { [weak self] v in
-                self?.set("passLogoutOnQuit", v)
-            }),
+            ("Extensions", note(c.extensions.isEmpty
+                ? "None. Safari web extensions run in Lean (macOS 15.4 and later), such as Proton Pass from the app \"Proton Pass for Safari\". gl or Cmd+Shift+L opens the popup."
+                : c.extensions.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                  + ". gl or Cmd+Shift+L opens the popup. Remove one in config.json; changes apply at the next start.")),
+            ("", button("Add Safari extension…") { [weak self] in self?.addExtension(c.extensions) }),
             ("Passbolt address", text(c.passboltUrl) { [weak self] v in self?.set("passboltUrl", v) }),
             ("", note("gb or Cmd+Shift+P copies the site name and opens Passbolt in \(c.passboltApp). Lean never reads the vault; a password you copy there is wiped from the clipboard \(c.clipboardClearSeconds) s after you return.")),
             ("Hint characters", text(c.hintChars, width: 160) { [weak self] v in
@@ -491,6 +456,13 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         if column?.identifier.rawValue == "a" {
             field = NSTextField(labelWithString: r.title)
             if r.action == nil { field.textColor = .secondaryLabelColor }
+            if let a = r.action, newActions.contains(a) {
+                let text = NSMutableAttributedString(string: r.title + "  ")
+                text.append(NSAttributedString(string: "NEW", attributes: [
+                    .font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.controlAccentColor,
+                    .baselineOffset: 1]))
+                field.attributedStringValue = text
+            }
         } else if r.action == nil {
             field = NSTextField(labelWithString: r.keys)
             field.textColor = .secondaryLabelColor

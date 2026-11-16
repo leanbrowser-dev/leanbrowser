@@ -13,7 +13,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         browser.saveSession()
-        browser.passQuit()
         browser.note.flush()
     }
 
@@ -55,8 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         file.addItem(item("Toggle Sidebar", #selector(Browser.menuToggleSidebar), "S", target: browser))
         file.addItem(.separator())
         // Cmd shortcuts, because a login page usually starts in insert mode.
-        file.addItem(item("Fill Login from Proton Pass", #selector(Browser.menuPassFill), "L", target: browser))
-        file.addItem(item("Fill One-Time Code", #selector(Browser.menuPassTotp), "O", target: browser))
+        file.addItem(item("Extension Popup", #selector(Browser.menuExtensionPopup), "L", target: browser))
         file.addItem(item("Look Up in Passbolt", #selector(Browser.menuPassbolt), "P", target: browser))
 
         let develop = NSMenu(title: "Develop")

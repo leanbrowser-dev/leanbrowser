@@ -76,8 +76,9 @@ engine of its own, so security fixes for it arrive with macOS and Safari updates
 <p>More on the <a href="/docs/claude-code">Claude Code</a> page.</p>
 
 <h2 id="passwords">Passwords</h2>
-<p>Touch ID before the vault is used, a sign-in that belongs to Lean alone, a check of the saved
-address before every fill, and nothing written to disk. Details on the
+<p>Proton Pass runs as Proton's own Safari extension, with Proton's lock. Lean loads an extension
+only if its signature is intact, holds no session and no password, and drops the extension's
+messages to its Mac app unread. Details on the
 <a href="/docs/passwords#proton-guard">Passwords</a> page.</p>
 
 <h2 id="files">Files</h2>
@@ -89,7 +90,7 @@ inside it.</p>
 the token, look-alike host names such as <code>127.0.0.1.evil.example</code>, a stolen token sent
 from a web page, oversized and deeply nested requests, connection floods, and a hostile page that
 breaks the JavaScript built-ins and fakes Lean's functions. It runs after every change to the
-server, the page scripts or the password code.</p>
+server, the page scripts or the extension code.</p>
 
 <h2 id="report">Reporting a problem</h2>
 <p>Write to <a href="mailto:hello@leanbrowser.dev">hello@leanbrowser.dev</a>. Say which version

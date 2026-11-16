@@ -119,11 +119,7 @@ runs with the default settings until the file is fixed; the file itself is left 
 <th>Default</th>
 <th>Does</th>
 </tr></thead><tbody>
-<tr><td><code>protonPass</code></td><td>off</td><td>turns on filling logins from Proton Pass</td></tr>
-<tr><td><code>passTouchId</code></td><td>on</td><td>asks for Touch ID before the vault is used</td></tr>
-<tr><td><code>passAuthMinutes</code></td><td><code>5</code></td><td>how long one Touch ID confirmation holds</td></tr>
-<tr><td><code>passLogoutMinutes</code></td><td><code>60</code></td><td>signs out after this time without a fill; 0 never</td></tr>
-<tr><td><code>passLogoutOnQuit</code></td><td>on</td><td>signs out when Lean quits</td></tr>
+<tr><td><code>extensions</code></td><td>none</td><td>Safari extensions to load, such as <code>["/Applications/Proton Pass for Safari.app"]</code>; read at start</td></tr>
 <tr><td><code>passboltUrl</code>, <code>passboltApp</code>, <code>passboltProfile</code></td><td></td><td>where the Passbolt hand-off goes</td></tr>
 <tr><td><code>clipboardClearSeconds</code></td><td><code>30</code></td><td>wipes a copied password from the clipboard after you return</td></tr>
 </tbody></table></div>
@@ -131,7 +127,7 @@ runs with the default settings until the file is fixed; the file itself is left 
 <h2 id="sync">The same config on every Mac</h2>
 <p>Put <code>config.json</code> into your dotfiles and link it into <code>~/.config/lean/</code>.
 With GNU Stow, use <code>stow --no-folding</code>, so the folder stays a real folder and only the
-config is a link. The session, the token and the Proton Pass sign-in then stay on each Mac, where
+config is a link. The session and the token then stay on each Mac, where
 they belong.</p>
 <p>The config names your hosts and projects. Keep it out of public repositories if those are not
 public knowledge.</p>

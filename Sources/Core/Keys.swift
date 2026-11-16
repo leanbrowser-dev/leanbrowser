@@ -8,15 +8,21 @@ enum Action: String, CaseIterable {
     case open, openNewTab, editUrl, tabSearch
     case hints, hintsNewTab
     case insertMode, copyUrl, reloadConfig
-    case toggleSidebar, toggleGroup, foldAll, unfoldAll, notes
+    case toggleSidebar, toggleGroup, foldAll, unfoldAll, notes, downloads, save
     case pasteOpen, pasteOpenNewTab
     case find, findNext, findPrev
     case settings, showKeys, togglePaint, randomTheme, adblockSite
-    case passFill, passTotp, passbolt
+    case extensionPopup, passbolt
     case splitRight, splitDown, paneLeft, paneRight, paneUp, paneDown, paneNext, closePane, closeOtherPanes
     case devTools, devConsole, restartTab
     case command, quit, saveSession
     case kittens
+
+    /// Names that config files may still use for an action that was renamed.
+    static let renamed: [String: Action] = ["passFill": .extensionPopup]
+
+    /// The action a name in config.json stands for, old names included.
+    static func named(_ name: String) -> Action? { Action(rawValue: name) ?? renamed[name] }
 }
 
 enum Mode: String {
@@ -51,7 +57,7 @@ final class KeyMapper {
         var bad: [String] = []
         for (seq, name) in keys {
             if name == "none" { continue }
-            if let a = Action(rawValue: name) { bindings[seq] = a } else { bad.append("\(seq)=\(name)") }
+            if let a = Action.named(name) { bindings[seq] = a } else { bad.append("\(seq)=\(name)") }
         }
         return bad.sorted()
     }

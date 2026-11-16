@@ -31,6 +31,13 @@ Needs the Swift toolchain (from swift.org, or `swiftly`) and the GTK 4 and WebKi
 libwebkitgtk-6.0-dev` on Debian and Ubuntu. The Swift runtime is linked into the program, so
 `linux/out/lean` runs on machines without Swift; they need only GTK 4 and WebKitGTK 6.
 
+On Ubuntu 24.04 and later, WebKit's sandbox needs an AppArmor profile, or Lean stops at start with
+`bwrap: setting up uid map: Permission denied`. `linux/apparmor-lean` is the profile Ubuntu ships
+for its own WebKit browser (it allows user namespaces and nothing else); `build.sh install` says
+when it is missing:
+
+    sudo cp linux/apparmor-lean /etc/apparmor.d/lean && sudo apparmor_parser -r /etc/apparmor.d/lean
+
 It reads the same `~/.config/lean/config.json` and writes the same `session.json` as the Mac.
 Site data is kept in `~/.local/share/lean`, the cache in `~/.cache/lean`. Super and Alt keys are
 left to the window manager (Hyprland) and the page. On tiling window managers (Hyprland, sway,
@@ -49,13 +56,15 @@ What each version has. A feature is finished when both have it; until then it ge
 | Themes and fonts | yes | yes, plus `"theme": "omarchy"` |
 | Notepad (`gn`) with its Vim keys | yes | yes |
 | Ad blocking (`ga`) | yes | not yet |
+| Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes |
 | Settings window, key overview, random theme (`gC`) | yes | not yet |
 | Panes (splits) | yes | not yet |
 | MCP server for Claude Code | yes | not yet |
-| Proton Pass, Passbolt | yes | not yet |
+| Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
+| Passbolt hand-off | yes | not yet |
 | Jira status, environment marks | yes | not yet |
-| Downloads handling, paint mode, kittens | yes | not yet |
+| Paint mode, kittens | yes | not yet |
 
 ## Releases
 
@@ -84,6 +93,7 @@ the title of the settings window. Rebuild after a pull or a commit to see the ne
 - `~/.config/lean/config.json` -- projects, URL rules, keys. Written with defaults on first run.
   Reload with `gr` or the menu.
 - `~/.config/lean/session.json` -- open tabs and folded groups, restored on start.
+- `~/.config/lean/downloads.json` -- the list behind `gf` (mode 600).
 - `~/.config/lean/mcp-token` -- bearer token of the MCP server (mode 600).
 
 ## Settings
@@ -97,7 +107,7 @@ rules are edited in the file itself (Cmd+Opt+, opens it).
 
 Keep `config.json` in your dotfiles and link it into `~/.config/lean/`. Link the file, not the
 folder (with GNU Stow: `stow --no-folding`), so `~/.config/lean/` stays a real folder and the
-session, the MCP token and the Proton Pass session stay local. Lean writes through the link.
+session and the MCP token stay local. Lean writes through the link.
 A config usually names internal hosts; think before putting it into a public repository.
 
 ## Config
@@ -123,6 +133,9 @@ A config usually names internal hosts; think before putting it into a public rep
 - `adblock` -- block ads and trackers (on). See "Ad blocking" below.
 - `adblockAllow` -- sites on which nothing is blocked, such as `["example.com"]` (subdomains
   included). `ga` adds and removes the current site.
+- `downloadsByGroup` -- a download from a tab in a project group goes to a folder named after the
+  group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
+  itself. `projects[].downloads` gives a group its own folder instead (`"~/Work/AUA/Downloads"`).
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
@@ -141,7 +154,7 @@ A config usually names internal hosts; think before putting it into a public rep
 - `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
 - `accentFromProject` -- selection and loading bar take the current project's colour.
-- `protonPass` -- turns on filling logins from Proton Pass (see below).
+- `extensions` -- Safari web extensions to load, as paths to the app that contains one (see below).
 - `keys` -- key sequence to action. Notation: `j`, `gg`, `G`, `<C-d>`, `<Space>`, `<C-Tab>`, `<C-S-Tab>`.
   Entries are merged over the defaults; map a sequence to `"none"` to unbind it.
 - `commands` -- command typed after `:` to action, see "Command line". Merged over the defaults;
@@ -178,9 +191,11 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
+| `gf` | downloads (see below) |
+| `gS` | save what the tab shows: an image, a PDF, the page itself |
 | `g,` | settings |
 | `?` | showKeys (the settings window on its Keys page: every shortcut, with a search field) |
-| `gl` `gL` | passFill, passTotp (Proton Pass login, one-time code) |
+| `gl` | extensionPopup (the extension's popup, such as Proton Pass) |
 | `gd` `gD` | devTools, devConsole (Web Inspector: elements, console, network, sources) |
 | `gX` | restartTab (new web process; for a page that hangs) |
 | `gp` | togglePaint (pages in theme colours) |
@@ -199,6 +214,12 @@ Clicking a group header folds it. Clicking the status line opens the URL for edi
 Menu shortcuts: Cmd+T, Cmd+L, Cmd+K, Cmd+W, Cmd+R, Cmd+F, Cmd+G, Cmd+Shift+G (find, next, previous), Cmd+Shift+S (sidebar), Cmd+, (settings), Cmd+Opt+, (config file),
 Cmd+Opt+I (developer tools), Cmd+Opt+C (console), Cmd+Shift+R (restart tab),
 Cmd+Shift+T (reopen closed tab; the last 25 are kept, also across restarts).
+
+**New keys, commands and menu entries** are marked for the first 5 launches after an update brings
+them: one line in the status bar names them, the Keys page of the settings shows "NEW" next to the
+action, and the menu entry carries a "new" badge (macOS 14 and later). Lean remembers what it has
+shown in `~/.config/lean/seen.json`; the first launch only records, and keys or commands you set
+yourself are never marked. Linux shows the status line only.
 
 ## Command line
 
@@ -224,7 +245,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
 | `:devtools` `:console` `:restart` | devTools, devConsole, restartTab |
-| `:pass` `:totp` `:passbolt` | passFill, passTotp, passbolt |
+| `:ext [name]` `:pass` `:passbolt` | extensionPopup (of the extension whose name contains `name`), passbolt |
 | `:kittens` | kittens (for 5 seconds) |
 
 Every action also works under its own name (`:foldAll`). Own commands go into `commands` in
@@ -261,7 +282,8 @@ pane, is saved with the session and restored on start.
 
 `●` live tab, `○` suspended tab, `↻` loading, `✕` page not responding (restart it with `gX`). A suspended tab's title is dimmed; a Jira issue tab
 keeps the filled dot in its status colour when suspended. Jira issue tabs show the status name in the
-status colour. A thin bar on top of the page shows load progress.
+status colour. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
+Jira counts it as in progress.
 
 ## Claude Code (MCP)
 
@@ -325,67 +347,54 @@ above the text, next to the file's name, and the status line hides the page's mo
 the keys are back on the page. These keys are fixed; only
 `gn` can be rebound.
 
-## Proton Pass
+## Downloads
 
-With `protonPass` on, `gl` (or Cmd+Shift+L, which also works in insert mode) fills the login form
-of the current page from Proton Pass, and `gL` (Cmd+Shift+O) fills the one-time code of the login
-filled last in that tab (forgotten once the tab is on another host). Needs Proton's `pass-cli`
-(`brew install protonpass/tap/pass-cli`).
+What a page cannot show is downloaded. The file goes to the folder of the tab's group (see
+`downloadsByGroup`) under a free name (`report 1.pdf` if `report.pdf` exists); on the Mac it is
+marked as downloaded from the internet, so macOS checks it before it first opens. The status
+line names the file when it is done.
 
-How the vault is guarded:
+Pictures and PDFs open in the tab instead, as in every browser. `gS` (or `:save`) downloads what
+the tab shows, with the tab's cookies, into the same folder and list.
 
-- **Lean's own session.** The CLI session lives in `~/.config/lean/pass-session` and is encrypted
-  with a key kept in the macOS Keychain and bound to Lean. Running `pass-cli` in a terminal finds
-  no session, and other programs asking the Keychain for the key get a macOS prompt. A new
-  build of Lean counts as another program: macOS asks for your Mac login password before it
-  hands the key (and the access token, if you stored one) over. Lean says so in a window of its
-  own first, naming the Keychain entry. Choose Always Allow in the macOS window, or it comes
-  back at every use. Signing out on the timer or at quit never brings the macOS window up; if
-  the key is out of reach then, Lean deletes the local session instead.
-- **Sign-in.** If there is no session, `gl` says so and, when you agree, opens Proton's login page
-  in the default browser; press `gl` again once it is confirmed. Only one sign-in waits at a
-  time, for at most five minutes, and quitting Lean stops it. If it fails, a window shows what
-  `pass-cli` reported (its error output, never its normal output); a failed vault read shows the
-  reason in the status line.
-- **Touch ID.** `passTouchId` (default on) asks for Touch ID or the login password before the vault
-  is used; one confirmation holds for `passAuthMinutes` (5). Turning it off in the settings asks
-  for Touch ID too. Editing `config.json` by hand does not: whoever can write that file already
-  acts as you.
-- **The CLI itself.** Before every start Lean checks that `pass-cli` is signed by Proton (Apple
-  team `2SB5Z68H26`); anything else in its place is not started and gets no key.
-- **Sign-out.** After `passLogoutMinutes` (60, `0` never) without a fill, and when Lean quits
-  (`passLogoutOnQuit`). A session left behind by a crash is signed out at the next start once stale.
-- While the CLI runs the key is in that process's environment, where other programs of the same
-  user can read it: well under a second per vault call, but up to five minutes during a sign-in
-  that waits for the browser. Lean is also not built with the hardened runtime. Against software
-  running as you, the vault is therefore not protected; see `docs/open-source.md`.
+`gf` (or `:downloads`) lists past downloads, newest first, with group, age and site; typing
+filters; with no downloads yet it says so. Return opens the file. Cmd+Return (Linux: Ctrl+Return) shows it in Finder or the file
+manager, Shift+Return opens the page it came from in a new tab, Option+Return (Linux:
+Alt+Return) copies its path. The list is `~/.config/lean/downloads.json` (mode 600, the last 300
+downloads); deleting it empties the list, not the folders. Nothing of this runs at start.
 
-Signing in without the web login: store a Proton personal access token in Settings → General →
-"Set access token…". Lean then signs in by itself after Touch ID. A token is read-only if granted
-as `viewer`, limited to the vaults you grant, expires, and can be deleted at any time. Create it
-once in a terminal, signed in the normal way:
+## Extensions and Proton Pass
 
-    pass-cli login
-    pass-cli pat create --name lean --expiration 3m          # shows the token once
-    pass-cli pat access grant --personal-access-token-name lean --vault-name "<vault>" --role viewer
-    pass-cli logout
+Lean runs Safari web extensions through WebKit's own extension support (macOS 15.4 and later).
+They are the Safari builds that come inside Mac apps from the App Store; Chrome extensions do not
+load. List them in `extensions`, or use Settings → General → "Add Safari extension…":
 
-Token sessions end after two hours on Proton's side; Lean signs in again when needed.
-`pass-cli pat renew` issues a new token when it expires, `pass-cli pat delete` revokes it.
+    "extensions": ["/Applications/Proton Pass for Safari.app"]
 
-- The CLI lists titles only, so Lean finds the login by title: one match fills at once, otherwise
-  you pick from the palette (type to filter all logins). The best 12 title matches are looked up
-  first, so they show their user name and whether they are saved for this site; the same happens
-  for the top rows once you type a filter.
-- Before filling a password or a one-time code, the item's saved URLs are compared with the page:
-  the host must be the saved one or a subdomain of it (`www.` is ignored). A login saved for
-  `accounts.example.com` therefore asks on `example.com`, and one for `a.github.io` asks on
-  `b.github.io`. A mismatch or an unencrypted page asks first.
-- The fill script checks the host and scheme of the document it runs in and fills nothing if the
-  page is no longer the one that was approved.
-- Lean keeps titles in memory for 15 minutes and stores nothing. Passwords are not reachable
-  through the MCP server.
-- Not covered: forms inside iframes, saving new logins, passkeys.
+The list is read at start. `gl` or Cmd+Shift+L (also in insert mode) opens the popup of the first
+extension, `:ext name` that of another. The extension's own pages (its settings, its sign-in
+hand-off) open as tabs. Without `extensions`, nothing of this runs.
+
+**Proton Pass.** Install "Proton Pass for Safari" from the App Store; the desktop app from
+proton.me has no Safari extension. Safari does not need to be running or to have the extension
+turned on. Press `gl`, sign in from the popup; after that Proton's icon appears in login fields
+and fills them, the popup shows the vault, and one-time codes, new logins and logins in iframes
+work as in Safari. Proton's own lock settings (PIN, auto-lock) apply.
+
+How it is set up, and what it means:
+
+- An extension runs Proton's or its vendor's code, updated through the App Store, with access to
+  every website, in every tab. Adding it to the list is the consent, as turning it on for all
+  websites is in Safari. Only add extensions you would trust in Safari.
+- Lean loads a bundle only if its code signature is intact, and gives it Safari's identity
+  (`<bundle id> (<team>)`), which the vendor's websites use to talk to it.
+- Its storage, including the Proton sign-in, is kept by WebKit in Lean's data folder
+  (`~/Library/WebKit/local.lean.browser`), as Safari keeps it in its own.
+- Messages the extension sends to its own Mac app are dropped unread; Proton Pass sends its
+  session there and falls back without it. Lean holds no Proton session and no password.
+- The MCP server refuses `read_page` and `screenshot` for extension pages. A screenshot of an
+  ordinary page shows whatever is on screen, Proton's in-page menu included if it is open.
+- Not on Linux: WebKitGTK has no extension support. Passkeys still do not work.
 
 ## Passbolt (hand-off, no vault access)
 
@@ -413,14 +422,13 @@ written to `bench/results/`.
 ## Security
 
     ./scripts/security-check.sh        # are macOS and WebKit current, is the setup locked down
-    python3 scripts/security-test.py   # attacks a throwaway Lean; run after changing Mcp, Scripts or Pass
+    python3 scripts/security-test.py   # attacks a throwaway Lean; run after changing Mcp, Scripts or Extensions
     git config core.hooksPath scripts/hooks   # once per clone: scan every commit for secrets (gitleaks)
 
 `security-test.py` opens a Lean window with a fresh profile for a few seconds and checks that the
 MCP endpoint refuses requests without the token, from web pages and under a foreign host name,
 that it is not reachable from the network and opens http(s) only, that a page cannot see Lean's
-scripts, and that the guards in the code are still there. `--with-pass` also checks that
-`pass-cli` has no session outside Lean. It exits with 1 if a check fails.
+scripts, and that the guards in the code are still there. It exits with 1 if a check fails.
 
 The advanced part (`endpoint+`, `page+`, `files+`) tries look-alike host names such as
 `127.0.0.1.evil.example`, the token in any other form, oversized and deeply nested requests,
@@ -439,5 +447,5 @@ happen before the code is made public.
 
 ## Not implemented
 
-Passkeys, extensions (including Passbolt), history, bookmarks, blocking YouTube's own video ads,
+Passkeys, Chrome extensions (including Passbolt), history, bookmarks, blocking YouTube's own video ads,
 private windows, self-signed certificate override.

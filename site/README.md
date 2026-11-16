@@ -38,7 +38,7 @@ are gone when the server stops.
 - The keys on the page and in the demo are Lean's default keys. If a default changes in
   `shared/defaults.json`, change it here too.
 - The docs under `public/docs/` restate the main `README.md` for users: keys, commands, config
-  keys and defaults, Proton Pass, limits. Change the page when the README section changes.
+  keys and defaults, extensions and Proton Pass, limits. Change the page when the README section changes.
   To add a page, copy an existing one and add it to the `NAV` list at the top of `docs.js`.
 - The "Left out" list mirrors "Not implemented" in the main `README.md`.
 - The demo uses invented hosts and tickets (`tracker.example.com`, `WEB-214`). Never put real

@@ -85,6 +85,28 @@ func onCreate(_ obj: OpaquePointer?, _ f: @escaping (OpaquePointer?) -> OpaquePo
     connect(obj, "create", f, unsafeBitCast(thunk, to: GCallback.self))
 }
 
+/// decide-destination of a WebKitDownload: (suggested file name) -> handled.
+func onDestination(_ obj: OpaquePointer?, _ f: @escaping (String) -> Bool) {
+    let thunk: @convention(c) (gpointer?, UnsafePointer<CChar>?, gpointer?) -> gboolean = { _, name, d in
+        (unbox(d) as (String) -> Bool)(name.map { String(cString: $0) } ?? "") ? 1 : 0
+    }
+    connect(obj, "decide-destination", f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
+/// Opens a file with its default application, or (`folder`) shows it in the file manager.
+func launchFile(_ path: String, folder: Bool, parent: Widget?) {
+    let file = g_file_new_for_path(path)
+    let launcher = gtk_file_launcher_new(file)
+    if folder {
+        gtk_file_launcher_open_containing_folder(launcher, P(parent), nil, nil, nil)
+    } else {
+        gtk_file_launcher_launch(launcher, P(parent), nil, nil, nil)
+    }
+    // The running launch holds its own reference.
+    g_object_unref(raw(O(launcher)))
+    g_object_unref(raw(O(file)))
+}
+
 /// key-pressed of a GtkEventControllerKey: (keyval, state) -> handled.
 func onKey(_ obj: OpaquePointer?, _ f: @escaping (UInt32, UInt32) -> Bool) {
     let thunk: @convention(c) (gpointer?, UInt32, UInt32, UInt32, gpointer?) -> gboolean = { _, keyval, _, state, d in
