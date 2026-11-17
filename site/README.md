@@ -66,9 +66,15 @@ that social networks and chat apps read for the preview (`og:` and `twitter:`), 
 ## Screenshots
 
 The pictures in `public/shots/` show a throwaway Lean with invented pages (a tracker, a shop, a
-dashboard), never real tabs. Retaking them needs macOS screen recording permission for the
-terminal: start Lean with `LEAN_CONFIG_DIR` set to a demo config and `LEAN_EPHEMERAL=1`, then
-`screencapture -l <window id>`. Do not put a screenshot of real work on the site.
+dashboard), never real tabs. Do not put a screenshot of real work on the site.
+
+    ./build.sh && python3 site/shots/retake.py
+
+`shots/retake.py` serves the invented pages, starts a Lean with its own config folder
+(`LEAN_CONFIG_DIR`, `LEAN_EPHEMERAL=1`), puts it into each state with key presses and photographs
+the window with `screencapture -l`. The terminal it runs in needs the macOS permissions
+Accessibility and Screen Recording. The script has not yet completed a full run: look at every
+picture before deploying.
 
 ## First deployment
 
