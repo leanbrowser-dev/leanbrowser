@@ -56,7 +56,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "focusInput": "Focus the first text field", "visualMode": "Visual mode: select text by keyboard",
         "setMark": "Set a mark (then a letter)", "jumpMark": "Jump to a mark (then a letter)",
         "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config",
-        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "adblockSite": "Ads on this site, on or off", "downloads": "Downloads", "save": "Save what the tab shows", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
+        "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "adblockSite": "Ads on this site, on or off", "clearCache": "Clear this site's cache and reload", "downloads": "Downloads", "save": "Save what the tab shows", "toggleGroup": "Fold or unfold group", "foldAll": "Fold all groups",
         "unfoldAll": "Unfold all groups", "pasteOpen": "Open clipboard", "pasteOpenNewTab": "Open clipboard in new tab",
         "find": "Find in page", "findNext": "Find next", "findPrev": "Find previous", "settings": "Settings", "showKeys": "Show keys",
         "togglePaint": "Paint pages in theme colours", "randomTheme": "Random theme",

@@ -82,6 +82,7 @@
     "zM": "foldAll",
     "zR": "unfoldAll",
     "ga": "adblockSite",
+    "gc": "clearCache",
     "gw": "nextWorkspace",
     "gW": "prevWorkspace"
   },
@@ -161,6 +162,8 @@
     "ext": "extensionPopup",
     "passbolt": "passbolt",
     "ads": "adblockSite",
+    "clearcache": "clearCache",
+    "cc": "clearCache",
     "adblock": "adblockSite"
   }
 }

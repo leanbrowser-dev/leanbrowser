@@ -211,6 +211,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
+| `gc` | clearCache (removes the cache of the current site and reloads; you stay signed in) |
 | `gf` | downloads (see below) |
 | `gS` | save what the tab shows: an image, a PDF, the page itself |
 | `g,` | settings |
@@ -289,6 +290,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:h` `:help` `:keys` | showKeys |
 | `:note` `:notes` | notes |
 | `:ads` `:adblock` | adblockSite |
+| `:cc` `:clearcache` | clearCache; `:cc all` also removes the site's cookies and storage, which signs you out there |
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
 | `:up` `:root` `:next` `:prev` | urlUp, urlRoot, nextPage, prevPage |

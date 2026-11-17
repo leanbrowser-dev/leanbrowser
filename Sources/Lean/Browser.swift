@@ -196,6 +196,32 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
     }
 
+    /// Removes what WebKit cached for the current tab's site and loads the page anew.
+    /// - Parameter everything: also removes cookies and storage, which signs the site out.
+    private func clearCache(everything: Bool) {
+        guard let tab = current, let web = tab.webView, let host = URL(string: tab.url)?.host?.lowercased() else {
+            flash("Clear cache: no site in this tab")
+            return
+        }
+        let store = web.configuration.websiteDataStore
+        let types: Set<String> = everything ? WKWebsiteDataStore.allWebsiteDataTypes() : [
+            WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeFetchCache,
+            WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeServiceWorkerRegistrations
+        ]
+        store.fetchDataRecords(ofTypes: types) { [weak self, weak web] records in
+            // A record is named after the site (example.com), which covers its subdomains.
+            let mine = records.filter { r in
+                let name = r.displayName.lowercased()
+                return host == name || host.hasSuffix("." + name)
+            }
+            let site = mine.first?.displayName ?? host
+            store.removeData(ofTypes: types, for: mine) {
+                web?.reloadFromOrigin()
+                self?.flash(everything ? "Cache, cookies and storage of \(site) removed" : "Cache of \(site) removed")
+            }
+        }
+    }
+
     /// (Re)installs the injected scripts; the paint script depends on config and theme.
     private func installScripts() {
         let ucc = webConfig.userContentController
@@ -1681,6 +1707,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .toggleSidebar: toggleSidebar()
         case .notes: showNote()
         case .adblockSite: toggleAdblockSite()
+        case .clearCache: clearCache(everything: argument.lowercased() == "all")
         case .downloads: downloadsPalette()
         case .save: saveCurrent()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }
