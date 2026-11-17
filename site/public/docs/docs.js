@@ -7,7 +7,7 @@
   const NAV = [
     ["Start", [["A look at Lean", "/docs/"], ["First steps", "/docs/first-steps"], ["Linux", "/docs/linux"]]],
     ["Use", [["Keys", "/docs/keys"], ["Command line", "/docs/command-line"],
-             ["Projects and tabs", "/docs/projects"], ["Panes", "/docs/panes"]]],
+             ["Projects and tabs", "/docs/projects"], ["Panes", "/docs/panes"], ["Workspaces", "/docs/workspaces"]]],
     ["Customize", [["Configuration", "/docs/configuration"], ["Themes", "/docs/themes"]]],
     ["Connect", [["Claude Code", "/docs/claude-code"], ["Passwords", "/docs/passwords"]]],
     ["Reference", [["Security", "/docs/security"], ["Limits", "/docs/limits"]]],

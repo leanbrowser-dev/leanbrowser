@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspaces | Lean docs</title>
+<meta name="description" content="Separate sets of tabs, one click apart.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/workspaces">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Workspaces | Lean docs">
+<meta property="og:description" content="Separate sets of tabs, one click apart.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/workspaces">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Workspaces | Lean docs">
+<meta name="twitter:description" content="Separate sets of tabs, one click apart.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Use</p>
+<h1>Workspaces</h1>
+<p class="lead">Separate sets of tabs, one click apart.</p>
+<h2 id="what">What a workspace is</h2>
+<p>A workspace is a set of tabs of its own, with its own folded groups and pane layout: one per
+customer, or one for the day's tickets. All workspaces share the logins, the rules and the list of
+closed tabs. While there is more than one, a row of chips above the sidebar shows them. The filled
+chip is the one on screen.</p>
+<div class="tbl"><table class=""><thead><tr>
+<th>Keys, command or mouse</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td><code>:ws name</code>, File &rarr; New Workspace&hellip;</td><td>switch to the workspace of that name, or make it</td></tr>
+<tr><td><kbd>gw</kbd> <kbd>gW</kbd>, click on a chip</td><td>next and previous workspace; <kbd>2gw</kbd> or <code>:ws 2</code> goes to the second</td></tr>
+<tr><td><code>:wsmove name</code>, tab dragged onto a chip</td><td>move the tab there</td></tr>
+<tr><td><code>:wsrename name</code>, right click on a chip</td><td>rename</td></tr>
+<tr><td><code>:wsclose</code>, right click on a chip</td><td>close; its tabs move to the workspace before it</td></tr>
+</tbody></table></div>
+
+<h2 id="rules">How workspaces behave</h2>
+<ul>
+  <li>Tabs of a workspace that is not on screen stay as they are, live or suspended, and count
+  towards <code>liveTabs</code>.</li>
+  <li>The tab search (<kbd>T</kbd>) also lists them, with the workspace's name in brackets. Picking
+  one switches there.</li>
+  <li>With the sidebar hidden, the status line names the workspace.</li>
+  <li><code>:ws</code> alone lists the workspaces.</li>
+  <li>The MCP tool <code>list_tabs</code> lists the tabs of all workspaces, each with a
+  <code>workspace</code> field.</li>
+  <li>Workspaces are saved with the session. They are not profiles: a site sees the same login in
+  every workspace.</li>
+  <li>macOS only for now.</li>
+</ul>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person <a class="quiet-link" href="/imprint" rel="nofollow">Imprint</a></span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

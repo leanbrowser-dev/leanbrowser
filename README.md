@@ -61,6 +61,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
 | Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, Passbolt, MCP, paint mode) |
 | Panes (splits) | yes | not yet |
+| Workspaces | yes | not yet |
 | MCP server for Claude Code | yes | not yet |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
 | Passbolt hand-off | yes | not yet |
@@ -209,6 +210,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `p` `P` | pasteOpen, pasteOpenNewTab (URL or search text from the clipboard) |
 | `ge` | editUrl |
 | `gs` | toggleSidebar |
+| `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
@@ -285,6 +287,8 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:u` `:undo` | restoreTab |
 | `:sp` `:split` / `:vs` `:vsplit` | splitDown, splitRight |
 | `:close` / `:on` `:only` | closePane, closeOtherPanes |
+| `:ws name` `:workspace name` | workspace (switch to it, or make it; `:ws 2` by position, `:ws` lists them) |
+| `:wsrename name` / `:wsclose` / `:wsmove name` | renameWorkspace, closeWorkspace, moveToWorkspace |
 | `:set` / `:so` `:source` | settings, reloadConfig |
 | `:h` `:help` `:keys` | showKeys |
 | `:note` `:notes` | notes |
@@ -325,6 +329,27 @@ A new pane shows the most recently used tab that is not on screen, or a new tab.
 that is already on screen moves the focus to its pane. Clicking into a pane focuses it; dividers
 can be dragged. At most 6 panes. The layout, including the divider positions and the focused
 pane, is saved with the session and restored on start.
+
+## Workspaces
+
+A workspace is a set of tabs of its own, with its own folded groups and pane layout: one per
+customer, or one for the day's tickets. All workspaces share the logins, the rules and the list of
+closed tabs. While there is more than one, a row of chips above the sidebar shows them; the filled
+chip is the one on screen.
+
+| Keys, command or mouse | Action |
+|------------------------|--------|
+| `:ws name`, File → New Workspace… | switch to the workspace of that name, or make it |
+| `gw` `gW`, click on a chip | next and previous workspace; `2gw` or `:ws 2` goes to the second |
+| `:wsmove name`, tab dragged onto a chip | move the tab there |
+| `:wsrename name`, right click on a chip | rename |
+| `:wsclose`, right click on a chip | close; its tabs move to the workspace before it |
+
+Tabs of a workspace that is not on screen stay as they are, live or suspended, and count towards
+`liveTabs`. The tab search (`T`) also lists them, with the workspace's name in brackets; picking one
+switches there. With the sidebar hidden, the status line names the workspace. The MCP tool
+`list_tabs` lists the tabs of all workspaces with a `workspace` field. A build from before
+workspaces keeps only the workspace on screen when it saves the session.
 
 ## Sidebar
 

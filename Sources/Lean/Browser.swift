@@ -341,7 +341,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         note.onLeave = { [weak self] close in self?.leaveNote(close: close) }
         note.onMode = { [weak self] in self?.updateStatus() }
         noteWidth = note.widthAnchor.constraint(equalToConstant: 0)
-        for v in [sidebarScroll, container, note, status, findField, progress, palette] as [NSView] {
+        strip.onPick = { [weak self] i in self?.switchWorkspace(to: i) }
+        strip.onMenu = { [weak self] i in self?.workspaceMenu(i) }
+        strip.canDrop = { [weak self] in self?.draggedTab != nil }
+        strip.onDrop = { [weak self] i in if let self, let tab = self.draggedTab { self.move(tab, toWorkspace: i) } }
+        strip.isHidden = true
+        stripHeight = strip.heightAnchor.constraint(equalToConstant: 0)
+        for v in [strip, sidebarScroll, container, note, status, findField, progress, palette] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(v)
         }
@@ -356,7 +362,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             progress.heightAnchor.constraint(equalToConstant: 3),
             sidebarWidth,
             sidebarScroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            sidebarScroll.topAnchor.constraint(equalTo: content.topAnchor),
+            stripHeight,
+            strip.topAnchor.constraint(equalTo: content.topAnchor),
+            strip.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            strip.widthAnchor.constraint(equalTo: sidebarScroll.widthAnchor),
+            sidebarScroll.topAnchor.constraint(equalTo: strip.bottomAnchor),
             sidebarScroll.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             container.leadingAnchor.constraint(equalTo: sidebarScroll.trailingAnchor),
             container.trailingAnchor.constraint(equalTo: note.leadingAnchor),
@@ -462,6 +472,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         findField.font = small
         sidebar.rowHeight = ceil(baseRowHeight * size / 12.5)
 
+        strip.font = headerFont
+        strip.fill = theme.accent
+        strip.onFill = theme.sidebar
+        strip.dim = theme.dim
+        strip.background = clear ? nil : theme.sidebar
+        strip.needsDisplay = true
         palette.apply(theme)
         note.path = config.noteFile
         note.apply(theme, font: custom.map { NSFont(descriptor: $0.fontDescriptor, size: size + 0.5) ?? $0 }
@@ -469,7 +485,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if !note.isHidden { noteWidth.constant = CGFloat(max(200, config.noteWidth)) }
         findField.textColor = theme.foreground
         updateAccent()
-        for t in tabs {
+        for t in allTabs {
             t.webView?.underPageBackgroundColor = theme.background
             t.webView?.pageZoom = CGFloat(config.pageZoom)
         }
@@ -486,7 +502,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// Paints or unpaints the pages that are already loaded.
     private func applyPaint() {
         let source = paintScript(on: config.paintPages)
-        for t in tabs {
+        for t in allTabs {
             t.webView?.evaluateJavaScript(source, in: nil, in: .defaultClient) { _ in }
         }
     }
@@ -494,7 +510,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in tabs where !isVisible(t) && t.lastUsed < limit {
+        for t in allTabs where !isVisible(t) && t.lastUsed < limit {
             if let wv = t.webView, !wv.isLoading { suspend(t); changed = true }
         }
         if changed { refresh() }
@@ -525,24 +541,39 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func restoreSession() {
         if let data = try? Data(contentsOf: Browser.sessionFile),
            let s = try? JSONDecoder().decode(Session.self, from: data), !s.tabs.isEmpty {
-            tabs = s.tabs.map { saved in
-                // Older builds saved a page that could not be loaded as "about:blank" and kept the
-                // address only as the title. Take it back, so the tab can be edited and retried.
-                let lost = saved.url == "about:blank" && saved.title.range(of: "^https?://\\S+$", options: .regularExpression) != nil
-                let tab = Tab(url: lost ? saved.title : saved.url, title: saved.title)
-                tab.group = saved.group
-                if let name = saved.jiraStatus, let color = saved.jiraColor.flatMap({ NSColor(hex: $0) }) {
-                    tab.jiraStatus = (name, color)
-                }
-                return tab
-            }
+            tabs = s.tabs.map { tab(from: $0) }
             collapsed = Set(s.collapsed ?? [])
             closed = (s.closed ?? []).map { ($0, nil) }
+            var list = (s.workspaces ?? []).filter { !$0.tabs.isEmpty }.map { w in
+                Workspace(name: w.name, tabs: w.tabs.map { tab(from: $0) }, current: w.current,
+                          collapsed: Set(w.collapsed ?? []), layout: w.layout)
+            }
+            workspaceIndex = max(0, min(list.count, s.workspaceIndex ?? 0))
+            list.insert(Workspace(name: s.workspace ?? Browser.firstWorkspace), at: workspaceIndex)
+            workspaces = list
+            updateStrip()
             if let layout = s.layout, restoreLayout(layout) { return }
             select(tabs[max(0, min(tabs.count - 1, s.current))])
         } else {
             select(newTab(url: config.homepage))
         }
+    }
+
+    private func tab(from saved: SessionTab) -> Tab {
+        // Older builds saved a page that could not be loaded as "about:blank" and kept the
+        // address only as the title. Take it back, so the tab can be edited and retried.
+        let lost = saved.url == "about:blank" && saved.title.range(of: "^https?://\\S+$", options: .regularExpression) != nil
+        let tab = Tab(url: lost ? saved.title : saved.url, title: saved.title)
+        tab.group = saved.group
+        if let name = saved.jiraStatus, let color = saved.jiraColor.flatMap({ NSColor(hex: $0) }) {
+            tab.jiraStatus = (name, color)
+        }
+        return tab
+    }
+
+    private func sessionTab(_ tab: Tab) -> SessionTab {
+        SessionTab(url: tab.url, title: tab.title, jiraStatus: tab.jiraStatus?.name,
+                   jiraColor: tab.jiraStatus?.color.hex, group: tab.group)
     }
 
     private func scheduleSave() {
@@ -551,14 +582,19 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     func saveSession() {
-        let s = Session(tabs: tabs.map {
-                            SessionTab(url: $0.url, title: $0.title, jiraStatus: $0.jiraStatus?.name,
-                                       jiraColor: $0.jiraStatus?.color.hex, group: $0.group)
-                        },
+        let others = workspaces.enumerated().filter { $0.offset != workspaceIndex }.map { _, w in
+            SessionSpace(name: w.name, tabs: w.tabs.map { sessionTab($0) }, current: w.current,
+                         collapsed: w.collapsed.sorted(), layout: w.layout)
+        }
+        let name = workspaces[workspaceIndex].name
+        let s = Session(tabs: tabs.map { sessionTab($0) },
                         current: tabs.firstIndex { $0 === current } ?? 0,
                         collapsed: collapsed.sorted(),
                         closed: closed.map { $0.tab },
-                        layout: panes.count > 1 ? container.subviews.first.flatMap { paneNode($0) } : nil)
+                        layout: currentLayout(),
+                        workspace: others.isEmpty && name == Browser.firstWorkspace ? nil : name,
+                        workspaceIndex: others.isEmpty ? nil : workspaceIndex,
+                        workspaces: others.isEmpty ? nil : others)
         do {
             try FileManager.default.createDirectory(at: Config.dir, withIntermediateDirectories: true)
             try JSONEncoder().encode(s).write(to: Browser.sessionFile, options: .atomic)
@@ -654,7 +690,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// Keeps at most `liveTabs` web views; the least recently used ones are suspended.
     private func enforceLimit() {
-        var live = tabs.filter { $0.webView != nil && !isVisible($0) }.sorted { $0.lastUsed < $1.lastUsed }
+        var live = allTabs.filter { $0.webView != nil && !isVisible($0) }.sorted { $0.lastUsed < $1.lastUsed }
         while live.count + panes.count > config.liveTabs, !live.isEmpty {
             suspend(live.removeFirst())
         }
@@ -733,21 +769,26 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func close(_ tab: Tab) {
-        guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
+        guard let i = tabs.firstIndex(where: { $0 === tab }) else {
+            // A tab of a workspace that is not on screen (closed by an extension or over MCP).
+            guard let w = workspaces.indices.first(where: { $0 != workspaceIndex && workspaces[$0].tabs.contains { $0 === tab } }) else { return }
+            extensions { $0.closed(tab) }
+            remember(tab)
+            tab.observers = []
+            if let wv = tab.webView { take(wv) }
+            tab.webView = nil
+            workspaces[w].tabs.removeAll { $0 === tab }
+            // The saved splits name tabs by position, which has shifted.
+            workspaces[w].layout = nil
+            workspaces[w].current = 0
+            scheduleSave()
+            return
+        }
         extensions { $0.closed(tab) }
-        closed.append((SessionTab(url: tab.url, title: tab.title, jiraStatus: tab.jiraStatus?.name,
-                                  jiraColor: tab.jiraStatus?.color.hex, group: tab.group),
-                       tab.failedURL == nil ? (tab.webView?.interactionState ?? tab.interactionState) : nil))
-        if closed.count > Browser.closedLimit { closed.removeFirst(closed.count - Browser.closedLimit) }
+        remember(tab)
         // A tab shown in another pane takes that pane with it.
         if let pane = panes.first(where: { $0.tab === tab }), pane !== focused { closePane(pane) }
-        let order = groups.flatMap { $0 }
-        var next: Tab?
-        if let o = order.firstIndex(where: { $0 === tab }) {
-            // The neighbour below, else above; tabs on screen in other panes are skipped.
-            let candidates = Array(order[(o + 1)...]) + order[..<o].reversed()
-            next = candidates.first { t in tabs.contains { $0 === t } && !panes.contains { $0.tab === t } }
-        }
+        let next = neighbour(of: tab)
         tab.observers = []
         if let wv = tab.webView { take(wv) }
         tab.webView = nil
@@ -763,6 +804,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         } else {
             refresh()
         }
+    }
+
+    /// Puts a tab that is being closed on the list for `restoreTab`.
+    private func remember(_ tab: Tab) {
+        closed.append((sessionTab(tab), tab.failedURL == nil ? (tab.webView?.interactionState ?? tab.interactionState) : nil))
+        if closed.count > Browser.closedLimit { closed.removeFirst(closed.count - Browser.closedLimit) }
+    }
+
+    /// The tab to show when `tab` leaves the sidebar: the neighbour below, else above; tabs on
+    /// screen in other panes are skipped.
+    private func neighbour(of tab: Tab) -> Tab? {
+        let order = groups.flatMap { $0 }
+        guard let o = order.firstIndex(where: { $0 === tab }) else { return nil }
+        let candidates = Array(order[(o + 1)...]) + order[..<o].reversed()
+        return candidates.first { t in tabs.contains { $0 === t } && !panes.contains { $0.tab === t } }
     }
 
     private func step(_ delta: Int) {
@@ -1086,6 +1142,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if current?.webView?.isLoading ?? false { parts.append("loading") }
         if !keys.pending.isEmpty { parts.append(keys.pending) }
         parts.append("\(tabs.count) tabs, \(live) live")
+        if workspaces.count > 1, strip.isHidden { parts.append("[" + workspaces[workspaceIndex].name + "]") }
         if let message { parts.append(message) }
         parts.append(current?.url ?? "")
         let head = "   " + parts.dropLast().joined(separator: "   ") + "   "
@@ -1193,6 +1250,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let hide = !sidebarScroll.isHidden
         sidebarScroll.isHidden = hide
         sidebarWidth.constant = hide ? 0 : CGFloat(max(120, config.sidebarWidth))
+        updateStrip()
+        updateStatus()
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -1514,6 +1573,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             if panes.count > 1 { closePane(focused) } else { flash("only one pane") }
         case .closeOtherPanes:
             for p in panes where p !== focused { closePane(p) }
+        case .workspace: openWorkspace(argument)
+        case .nextWorkspace: if times > 1 { openWorkspace(String(times)) } else { stepWorkspace(1) }
+        case .prevWorkspace: stepWorkspace(-1)
+        case .renameWorkspace: renameWorkspace(workspaceIndex, to: argument)
+        case .closeWorkspace: closeWorkspace(workspaceIndex)
+        case .moveToWorkspace:
+            guard let c = current else { break }
+            guard let i = workspace(named: argument, make: true) else { flash(":wsmove needs a workspace: its name or number"); break }
+            if i == workspaceIndex { flash("the tab is in that workspace") } else { move(c, toWorkspace: i) }
         case .devTools: inspector("show")
         case .devConsole: inspector("showConsole")
         case .restartTab: if let c = current { restart(c) }
@@ -1762,16 +1830,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func showPalette(text: String, newTab: Bool, inputFirst: Bool, placeholder: String) {
         paletteNewTab = newTab
-        var items = groups.flatMap { $0 }.map { tab -> PaletteItem in
+        func row(_ tab: Tab, _ place: String) -> PaletteItem {
             // Same dot as the sidebar: the Jira status colour where there is one.
             let jira = tab.webView != nil || config.jiraStatusWhenSuspended ? tab.jiraStatus : nil
             let look = jira.map { self.jiraLook($0) }
-            var item = PaletteItem(title: displayTitle(tab), detail: (jira.map { $0.name + " · " } ?? "") + tab.url,
+            var item = PaletteItem(title: displayTitle(tab), detail: place + (jira.map { $0.name + " · " } ?? "") + tab.url,
                                    color: look?.color ?? color(of: tab), target: .tab(tab))
             if let look { item.sign = look.sign }
             item.badge = marks(tab.url, on: theme.sidebar, dimmed: false, lineFont: paletteFont, compact: true)
             item.badgeName = markNames(tab.url)
             return item
+        }
+        var items = groups.flatMap { $0 }.map { row($0, "") }
+        // Tabs of the other workspaces can be found too; picking one switches there.
+        for (i, w) in workspaces.enumerated() where i != workspaceIndex {
+            items.append(contentsOf: w.tabs.map { row($0, "[" + w.name + "] ") })
         }
         for p in config.projects {
             for r in p.rules {
@@ -1870,7 +1943,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             runCommand(name, typed: rest.trimmingCharacters(in: .whitespaces))
             return
         case .tab(let tab):
-            select(tab)
+            reveal(tab)
             return
         case .url(let u): url = u
         case .input: url = resolve(text)
@@ -1949,6 +2022,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     @objc func menuSettings() { run(.settings) }
     @objc func menuExtensionPopup() { run(.extensionPopup) }
     @objc func menuPassbolt() { run(.passbolt) }
+    @objc func menuNewWorkspace() { askWorkspaceName(nil) }
     @objc func menuSplitRight() { run(.splitRight) }
     @objc func menuSplitDown() { run(.splitDown) }
     @objc func menuPaneLeft() { run(.paneLeft) }
@@ -2178,6 +2252,214 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let target = best?.0 { focus(target) }
     }
 
+    // MARK: workspaces
+
+    /// A set of tabs with its own folded groups and split layout. All workspaces share the logins.
+    private struct Workspace {
+        var name: String
+        // The fields below are current only while the workspace is off screen. The one on screen
+        // lives in `tabs`, `current`, `collapsed` and the panes.
+        var tabs: [Tab] = []
+        var current = 0
+        var collapsed: Set<String> = []
+        var layout: PaneNode?
+    }
+
+    private static let firstWorkspace = "Main"
+    private var workspaces = [Workspace(name: Browser.firstWorkspace)]
+    private var workspaceIndex = 0
+    /// Chips above the sidebar; hidden while there is a single workspace.
+    private let strip = WorkspaceStrip(dragType: Browser.tabDragType)
+    private var stripHeight: NSLayoutConstraint!
+
+    /// The tabs of every workspace.
+    private var allTabs: [Tab] {
+        if workspaces.count == 1 { return tabs }
+        return workspaces.enumerated().flatMap { $0.offset == workspaceIndex ? tabs : $0.element.tabs }
+    }
+
+    private func currentLayout() -> PaneNode? {
+        panes.count > 1 ? container.subviews.first.flatMap { paneNode($0) } : nil
+    }
+
+    private func updateStrip() {
+        strip.names = workspaces.map { $0.name }
+        strip.active = workspaceIndex
+        let show = workspaces.count > 1 && !sidebarScroll.isHidden
+        strip.isHidden = !show
+        stripHeight.constant = show ? WorkspaceStrip.height : 0
+    }
+
+    /// Index of the workspace with this name or number (from 1). An unknown name makes a new
+    /// workspace if `make` is set.
+    private func workspace(named text: String, make: Bool) -> Int? {
+        let name = text.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { return nil }
+        if let n = Int(name) { return workspaces.indices.contains(n - 1) ? n - 1 : nil }
+        if let i = workspaces.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return i }
+        guard make else { return nil }
+        workspaces.append(Workspace(name: String(name.prefix(24))))
+        updateStrip()
+        return workspaces.count - 1
+    }
+
+    /// `:ws name` switches to the workspace, making it if there is none of that name; `:ws 2`
+    /// switches by position; `:ws` alone lists them.
+    private func openWorkspace(_ text: String) {
+        if text.trimmingCharacters(in: .whitespaces).isEmpty {
+            flash(workspaces.enumerated().map { "\($0.offset + 1) \($0.element.name)" }.joined(separator: " · ")
+                  + "   (:ws name switches or makes one)")
+            return
+        }
+        guard let i = workspace(named: text, make: true) else { flash("no workspace " + text); return }
+        switchWorkspace(to: i)
+    }
+
+    private func stepWorkspace(_ delta: Int) {
+        guard workspaces.count > 1 else { flash("only one workspace; :ws name makes another"); return }
+        switchWorkspace(to: (workspaceIndex + delta + workspaces.count) % workspaces.count)
+    }
+
+    /// Takes the workspace on screen off it and shows another one. Its tabs stay as they are,
+    /// live or suspended, so coming back is immediate.
+    private func switchWorkspace(to i: Int) {
+        guard workspaces.indices.contains(i), i != workspaceIndex else { return }
+        if palette.isOpen { palette.close() }
+        hideFind()
+        workspaces[workspaceIndex].tabs = tabs
+        workspaces[workspaceIndex].current = tabs.firstIndex { $0 === current } ?? 0
+        workspaces[workspaceIndex].collapsed = collapsed
+        workspaces[workspaceIndex].layout = currentLayout()
+        for pane in panes {
+            if let wv = pane.tab?.webView { take(wv) }
+            pane.tab = nil
+        }
+        container.subviews.forEach { $0.removeFromSuperview() }
+        panes = [makePane(filling: true)]
+        focused = panes[0]
+        current = nil
+        workspaceIndex = i
+        let next = workspaces[i]
+        workspaces[i].tabs = []
+        tabs = next.tabs
+        collapsed = next.collapsed
+        updateStrip()
+        if tabs.isEmpty {
+            select(newTab(url: config.homepage))
+        } else if let layout = next.layout, restoreLayout(layout) {
+            // The splits are back, with their tabs.
+        } else {
+            select(tabs[max(0, min(tabs.count - 1, next.current))])
+        }
+        if strip.isHidden { flash("workspace: " + next.name) }
+    }
+
+    /// Selects a tab, switching to its workspace first if it is in another one.
+    private func reveal(_ tab: Tab) {
+        if !tabs.contains(where: { $0 === tab }),
+           let i = workspaces.indices.first(where: { $0 != workspaceIndex && workspaces[$0].tabs.contains { $0 === tab } }) {
+            switchWorkspace(to: i)
+        }
+        if tabs.contains(where: { $0 === tab }) { select(tab) }
+    }
+
+    /// Moves a tab of the workspace on screen into another one, where it becomes the selected tab.
+    private func move(_ tab: Tab, toWorkspace i: Int) {
+        guard workspaces.indices.contains(i), i != workspaceIndex,
+              tabs.contains(where: { $0 === tab }) else { return }
+        // A tab shown in another pane takes that pane with it.
+        if let pane = panes.first(where: { $0.tab === tab }), pane !== focused { closePane(pane) }
+        let next = neighbour(of: tab)
+        if let wv = tab.webView { take(wv) }
+        tabs.removeAll { $0 === tab }
+        workspaces[i].tabs.append(tab)
+        workspaces[i].current = workspaces[i].tabs.count - 1
+        if tab === current {
+            current = nil
+            focused.tab = nil
+            if next == nil, panes.count > 1 {
+                closePane(focused)
+            } else {
+                select(next ?? newTab(url: config.homepage))
+            }
+        } else {
+            refresh()
+        }
+        flash("moved to " + workspaces[i].name)
+    }
+
+    private func renameWorkspace(_ i: Int, to text: String) {
+        let name = String(text.trimmingCharacters(in: .whitespaces).prefix(24))
+        guard workspaces.indices.contains(i) else { return }
+        guard !name.isEmpty, Int(name) == nil else { flash("a workspace name is text, not empty and not a number"); return }
+        if let taken = workspace(named: name, make: false), taken != i { flash("there is a workspace " + name); return }
+        workspaces[i].name = name
+        updateStrip()
+        updateStatus()
+        scheduleSave()
+    }
+
+    /// Closes a workspace; its tabs move to the one before it (the first one's to the second).
+    private func closeWorkspace(_ i: Int) {
+        guard workspaces.indices.contains(i) else { return }
+        guard workspaces.count > 1 else { flash("the only workspace stays"); return }
+        let into = i == 0 ? 1 : i - 1
+        if i == workspaceIndex { switchWorkspace(to: into) }
+        let moved = workspaces[i].tabs
+        if into == workspaceIndex { tabs.append(contentsOf: moved) } else { workspaces[into].tabs.append(contentsOf: moved) }
+        let name = workspaces[into].name
+        workspaces.remove(at: i)
+        if i < workspaceIndex { workspaceIndex -= 1 }
+        updateStrip()
+        refresh()
+        flash("\(moved.count) tab\(moved.count == 1 ? "" : "s") moved to " + name)
+    }
+
+    /// Asks for a name in a small dialog: for a new workspace (nil) or to rename one.
+    private func askWorkspaceName(_ i: Int?) {
+        let alert = NSAlert()
+        alert.messageText = i == nil ? "New workspace" : "Rename workspace"
+        alert.informativeText = "Workspaces are separate sets of tabs. Logins are shared between them."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.stringValue = i.map { workspaces[$0].name } ?? ""
+        field.placeholderString = "Name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: i == nil ? "Create" : "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        let answer = alert.runModal()
+        focusPage()
+        guard answer == .alertFirstButtonReturn else { return }
+        if let i {
+            renameWorkspace(i, to: field.stringValue)
+        } else if Int(field.stringValue.trimmingCharacters(in: .whitespaces)) != nil {
+            flash("a workspace name is text, not a number")
+        } else {
+            openWorkspace(field.stringValue)
+        }
+    }
+
+    /// Right-click menu of a chip, or of the empty part of the strip (nil).
+    private func workspaceMenu(_ i: Int?) -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, _ tag: Int) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.tag = tag
+            menu.addItem(item)
+        }
+        if let i {
+            add("Rename…", #selector(menuRenameWorkspace(_:)), i)
+            add("Close (tabs move to \(workspaces[i == 0 ? 1 : i - 1].name))", #selector(menuCloseWorkspace(_:)), i)
+            menu.addItem(.separator())
+        }
+        add("New Workspace…", #selector(menuNewWorkspace), 0)
+        return menu
+    }
+
+    @objc private func menuRenameWorkspace(_ sender: NSMenuItem) { askWorkspaceName(sender.tag) }
+    @objc private func menuCloseWorkspace(_ sender: NSMenuItem) { closeWorkspace(sender.tag) }
+
     // MARK: Passbolt hand-off
 
     /// Clipboard change count right after the search term was copied, and when that was.
@@ -2256,7 +2538,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     // MARK: navigation
 
-    private func tab(for webView: WKWebView) -> Tab? { tabs.first { $0.webView === webView } }
+    private func tab(for webView: WKWebView) -> Tab? { allTabs.first { $0.webView === webView } }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -2409,7 +2691,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let base = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
         // The tab it came from decides the folder: its sidebar group, unless that is "Other".
-        let tab = download.webView.flatMap { wv in tabs.first { $0.webView === wv } }
+        let tab = download.webView.flatMap { wv in allTabs.first { $0.webView === wv } }
         let group = tab.map { groupName($0) }.flatMap { $0 == "Other" ? nil : $0 }
         let dir = Downloads.folder(base: base, group: group, config: config)
         let target = Downloads.target(in: dir, suggested: suggestedFilename, fallback: base)
@@ -2478,7 +2760,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// Loads the configured extensions in the background; problems show in the status line.
     private func startExtensions() {
         if #available(macOS 15.4, *), let h = extensionHost as? ExtensionHost {
-            h.allTabs = { [weak self] in self?.tabs ?? [] }
+            h.allTabs = { [weak self] in self?.allTabs ?? [] }
             h.activeTab = { [weak self] in self?.current }
             h.nsWindow = { [weak self] in self?.window }
             h.openTab = { [weak self] url, active in
@@ -2487,7 +2769,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 if active { self.select(t) }
                 return t
             }
-            h.activate = { [weak self] t in self?.select(t) }
+            h.activate = { [weak self] t in self?.reveal(t) }
             h.closeTab = { [weak self] t in self?.close(t) }
             h.loadURL = { [weak self] t, u in self?.navigate(t, to: u.absoluteString) }
             h.report = { [weak self] text in self?.flash(text) }
@@ -2521,6 +2803,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             "project": placement(of: tab).name, "environment": markNames(tab.url)
         ]
         if let label = placement(tab.url).label { d["label"] = label }
+        if workspaces.count > 1 {
+            d["workspace"] = tabs.contains { $0 === tab } ? workspaces[workspaceIndex].name
+                : workspaces.first { $0.tabs.contains { $0 === tab } }?.name ?? ""
+        }
         if let st = tab.jiraStatus { d["jiraStatus"] = st.name }
         if let key = tab.jiraKey { d["jiraKey"] = key }
         return d
@@ -2533,13 +2819,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         func fail(_ text: String) { reply([["type": "text", "text": text]], true) }
         func target() -> Tab? {
-            if let id = args["tab_id"] as? Int { return tabs.first { $0.id == id } }
+            if let id = args["tab_id"] as? Int { return allTabs.first { $0.id == id } }
             return current
         }
 
         switch name {
         case "list_tabs":
-            ok(tabs.map { mcpInfo($0) })
+            ok(allTabs.map { mcpInfo($0) })
         case "read_page":
             guard let tab = target() else { fail("no such tab"); return }
             guard !isExtensionPage(tab.url) else { fail("extension pages are not readable"); return }
@@ -2568,7 +2854,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
         case "select_tab":
             guard let tab = target(), args["tab_id"] != nil else { fail("no such tab"); return }
-            select(tab)
+            reveal(tab)
             ok(mcpInfo(tab))
         case "close_tab":
             guard let tab = target(), args["tab_id"] != nil else { fail("no such tab"); return }

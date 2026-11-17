@@ -81,7 +81,9 @@
     "za": "toggleGroup",
     "zM": "foldAll",
     "zR": "unfoldAll",
-    "ga": "adblockSite"
+    "ga": "adblockSite",
+    "gw": "nextWorkspace",
+    "gW": "prevWorkspace"
   },
   "commands": {
     "q": "closeTab",
@@ -124,6 +126,11 @@
     "close": "closePane",
     "on": "closeOtherPanes",
     "only": "closeOtherPanes",
+    "ws": "workspace",
+    "workspace": "workspace",
+    "wsrename": "renameWorkspace",
+    "wsclose": "closeWorkspace",
+    "wsmove": "moveToWorkspace",
     "set": "settings",
     "note": "notes",
     "notes": "notes",

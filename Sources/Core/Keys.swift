@@ -15,6 +15,7 @@ enum Action: String, CaseIterable {
     case settings, showKeys, togglePaint, randomTheme, adblockSite
     case extensionPopup, passbolt
     case splitRight, splitDown, paneLeft, paneRight, paneUp, paneDown, paneNext, closePane, closeOtherPanes
+    case workspace, nextWorkspace, prevWorkspace, renameWorkspace, closeWorkspace, moveToWorkspace
     case devTools, devConsole, restartTab
     case command, quit, saveSession
     case kittens
@@ -32,7 +33,7 @@ enum Action: String, CaseIterable {
     /// and running them several times in a row would act on the state before the first took effect.
     var counted: Bool {
         switch self {
-        case .scrollDown, .scrollUp, .scrollHalfDown, .scrollHalfUp, .back, .forward, .urlUp: return true
+        case .scrollDown, .scrollUp, .scrollHalfDown, .scrollHalfUp, .back, .forward, .urlUp, .nextWorkspace: return true
         default: return false
         }
     }

@@ -19,6 +19,21 @@ struct Session: Codable {
     var closed: [SessionTab]?
     /// Split layout of the page area; nil while there is a single pane.
     var layout: PaneNode?
+    /// Name of the workspace the fields above belong to, and its place among all workspaces;
+    /// nil in a session without workspaces.
+    var workspace: String?
+    var workspaceIndex: Int?
+    /// The workspaces that were not on screen, in order.
+    var workspaces: [SessionSpace]?
+}
+
+/// A workspace that was not on screen when the session was saved.
+struct SessionSpace: Codable {
+    var name: String
+    var tabs: [SessionTab]
+    var current: Int
+    var collapsed: [String]?
+    var layout: PaneNode?
 }
 
 /// Saved pane layout: a leaf shows the tab at index `tab`; a split has `parts` side by side or

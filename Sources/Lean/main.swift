@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         file.addItem(item("Reopen Closed Tab", #selector(Browser.menuRestoreTab), "T", target: browser))
         file.addItem(item("Reload", #selector(Browser.menuReload), "r", target: browser))
         file.addItem(item("Toggle Sidebar", #selector(Browser.menuToggleSidebar), "S", target: browser))
+        file.addItem(item("New Workspace…", #selector(Browser.menuNewWorkspace), "", target: browser))
         file.addItem(.separator())
         // Cmd shortcuts, because a login page usually starts in insert mode.
         file.addItem(item("Extension Popup", #selector(Browser.menuExtensionPopup), "L", target: browser))
