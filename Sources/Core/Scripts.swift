@@ -12,6 +12,9 @@ enum Scripts {
     /// Body for callAsyncJavaScript; needs the argument `key`. Returns "name|categoryKey" or "".
     static let jiraStatus = Shared.jiraStatus
 
+    /// Skips YouTube's video ads; does nothing on other sites. All frames, for embedded players.
+    static let youtube = Shared.youtube
+
     /// `text` as a JavaScript string literal, for putting a typed key into a script call.
     static func literal(_ text: String) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: [text]),

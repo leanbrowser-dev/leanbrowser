@@ -306,7 +306,9 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
             }),
             ("", check("Smooth scrolling", c.smoothScroll) { [weak self] v in self?.set("smoothScroll", v) }),
             ("Ad blocking", check("Block ads and trackers", c.adblock) { [weak self] v in self?.set("adblock", v) }),
-            ("", note("EasyList and EasyPrivacy, downloaded once a week from easylist.to and applied by WebKit itself. ga turns it off and on for the current site\(c.adblockAllow.isEmpty ? "" : " (off now on " + c.adblockAllow.joined(separator: ", ") + ")"). YouTube's own ads are not blocked.")),
+            ("", note("EasyList and EasyPrivacy, downloaded once a week from easylist.to and applied by WebKit itself. ga turns it off and on for the current site\(c.adblockAllow.isEmpty ? "" : " (off now on " + c.adblockAllow.joined(separator: ", ") + ")").")),
+            ("", check("Skip YouTube's video ads", c.adblockYouTube) { [weak self] v in self?.set("adblockYouTube", v) }),
+            ("", note("YouTube sends its ads from the same servers as its videos, so they cannot be blocked. Lean mutes an ad, jumps to its end and presses Skip; it may show for a moment. Applies to pages loaded after the change.")),
             ("Extensions", note(c.extensions.isEmpty
                 ? "None. Safari web extensions run in Lean (macOS 15.4 and later), such as Proton Pass from the app \"Proton Pass for Safari\". gl or Cmd+Shift+L opens the popup."
                 : c.extensions.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")

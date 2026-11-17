@@ -18,6 +18,7 @@ SCRIPTS = [
     ("focus", "focus.js"),
     ("page", "page.js"),
     ("jiraStatus", "jira-status.js"),
+    ("youtube", "youtube.js"),
 ]
 
 

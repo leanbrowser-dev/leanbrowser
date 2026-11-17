@@ -56,6 +56,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Themes and fonts | yes | yes, plus `"theme": "omarchy"` |
 | Notepad (`gn`) with its Vim keys | yes | yes |
 | Ad blocking (`ga`) | yes | not yet |
+| Skipping YouTube's video ads (`adblockYouTube`) | yes | yes |
 | Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
@@ -144,6 +145,7 @@ A config usually names internal hosts; think before putting it into a public rep
 - `adblock` -- block ads and trackers (on). See "Ad blocking" below.
 - `adblockAllow` -- sites on which nothing is blocked, such as `["example.com"]` (subdomains
   included). `ga` adds and removes the current site.
+- `adblockYouTube` -- skip YouTube's video ads (on; needs `adblock`). See "Ad blocking" below.
 - `downloadsByGroup` -- a download from a tab in a project group goes to a folder named after the
   group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
   itself. `projects[].downloads` gives a group its own folder instead (`"~/Work/AUA/Downloads"`).
@@ -417,9 +419,16 @@ by WebKit. WebKit applies them itself, before a request is sent; Lean does no wo
 - **`ga` on a site that breaks** turns blocking off for that site and its subdomains (stored in
   `adblockAllow`), `ga` again turns it back on. The lists are compiled again with the change,
   which takes about five seconds; the tab then reloads.
-- **What is not blocked:** YouTube's own video ads (they come from the same servers as the
-  videos), and the parts of the lists WebKit cannot express: regular expressions, script and HTML
-  filters, procedural selectors. About 1,300 of 136,000 lines are left out.
+- **YouTube's video ads** come from the same servers as the videos, so no list can block them.
+  With `adblockYouTube` on (the default) Lean skips them instead: a script in Lean's own script
+  world (`shared/scripts/youtube.js`) mutes the ad, moves it to its end and presses its Skip
+  button, so an ad shows for a moment at most; ad slots around the player are hidden. It works on
+  youtube.com and in embedded players, on the Mac and on Linux, and stops when `ga` allows ads on
+  YouTube. It follows YouTube's player markup and can stop working when YouTube changes it;
+  YouTube's terms do not allow skipping its ads this way. A changed setting applies to pages
+  loaded afterwards.
+- **What is not blocked:** the parts of the lists WebKit cannot express: regular expressions,
+  script and HTML filters, procedural selectors. About 1,300 of 136,000 lines are left out.
 - **Files:** `~/Library/Caches/Lean/adblock` holds the downloaded lists, the converted rules and
   WebKit's compiled store. Deleting the folder is safe; everything is fetched again.
 - **Measured** (15 November 2026, MacBook, same build with `adblock` off and on): startup within
@@ -558,6 +567,6 @@ happen before the code is made public.
 
 ## Not implemented
 
-Passkeys, Chrome extensions (including Passbolt), history, bookmarks, blocking YouTube's own video ads,
+Passkeys, Chrome extensions (including Passbolt), history, bookmarks,
 private windows, a second window, a toolbar or address bar, sync and accounts, automatic updates,
 printing and saving as PDF, reader mode, translation, built-in AI, self-signed certificate override.

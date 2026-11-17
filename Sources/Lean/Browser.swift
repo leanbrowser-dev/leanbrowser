@@ -230,6 +230,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                                        forMainFrameOnly: false, in: .defaultClient))
         ucc.addUserScript(WKUserScript(source: Scripts.page, injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true, in: .defaultClient))
+        if config.skipsYouTubeAds {
+            ucc.addUserScript(WKUserScript(source: Scripts.youtube, injectionTime: .atDocumentStart,
+                                           forMainFrameOnly: false, in: .defaultClient))
+        }
         if config.paintPages {
             ucc.addUserScript(WKUserScript(source: paintScript(on: true), injectionTime: .atDocumentStart,
                                            forMainFrameOnly: false, in: .defaultClient))

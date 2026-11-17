@@ -73,9 +73,12 @@ tracker never hears from you and Lean does no work per page.</p>
   about ten seconds in, once the lists are compiled.</li>
   <li><kbd>ga</kbd> (or <code>:ads</code>) turns blocking off for the current site when it breaks
   something, and on again. The sites are kept in <code>adblockAllow</code>.</li>
-  <li>Not blocked: YouTube's own video ads, and the few rules WebKit cannot express (about 1,300
-  of 136,000 lines).</li>
-  <li>Not on Linux yet.</li>
+  <li>YouTube's video ads come from the same servers as the videos, so no list can block them.
+  Lean skips them instead: it mutes the ad, moves it to its end and presses its Skip button. An
+  ad may show for a moment, and this can stop working when YouTube changes its player.
+  <code>adblockYouTube</code> turns it off. YouTube's terms do not allow skipping its ads this way.</li>
+  <li>Not blocked: the few rules WebKit cannot express (about 1,300 of 136,000 lines).</li>
+  <li>The lists are not on Linux yet; skipping YouTube's ads is.</li>
 </ul>
 <p>The lists are © The EasyList authors. Lean downloads them; it does not ship them.</p>
 

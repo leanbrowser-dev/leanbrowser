@@ -107,6 +107,12 @@ struct Config: Codable {
     var adblock: Bool = true
     /// Sites on which nothing is blocked; `adblockSite` (ga) adds and removes the current one.
     var adblockAllow: [String] = []
+    /// Skip YouTube's own video ads, which no list can block. Needs `adblock`.
+    var adblockYouTube: Bool = true
+    /// Whether the YouTube script is to be injected: both settings on and YouTube not in `adblockAllow`.
+    var skipsYouTubeAds: Bool {
+        adblock && adblockYouTube && !adblockAllow.contains { $0.lowercased().hasSuffix("youtube.com") }
+    }
     /// Safari web extensions to load (macOS 15.4 and later): paths to an app that contains one,
     /// such as "/Applications/Proton Pass for Safari.app", or to the .appex itself. Read at start.
     var extensions: [String] = []
@@ -253,6 +259,7 @@ private struct PartialConfig: Codable {
     var jiraStatusWhenSuspended: Bool?
     var adblock: Bool?
     var adblockAllow: [String]?
+    var adblockYouTube: Bool?
     var extensions: [String]?
     var passboltUrl: String?
     var passboltApp: String?
@@ -291,6 +298,7 @@ private struct PartialConfig: Codable {
         if let v = jiraStatusWhenSuspended { c.jiraStatusWhenSuspended = v }
         if let v = adblock { c.adblock = v }
         if let v = adblockAllow { c.adblockAllow = v }
+        if let v = adblockYouTube { c.adblockYouTube = v }
         if let v = extensions { c.extensions = v }
         if let v = passboltUrl { c.passboltUrl = v }
         if let v = passboltApp { c.passboltApp = v }

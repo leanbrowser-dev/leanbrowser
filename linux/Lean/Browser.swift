@@ -97,14 +97,6 @@ final class Browser {
                                                    guint(GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) + 1)
 
         // Lean's scripts run in their own world; the page cannot see them or the message channel.
-        let focusScript = webkit_user_script_new_for_world(Scripts.focus, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-                                                           WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, leanWorld, nil, nil)
-        let pageScript = webkit_user_script_new_for_world(Scripts.page, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                                          WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, leanWorld, nil, nil)
-        webkit_user_content_manager_add_script(P(ucm), focusScript)
-        webkit_user_content_manager_add_script(P(ucm), pageScript)
-        webkit_user_script_unref(focusScript)
-        webkit_user_script_unref(pageScript)
         _ = webkit_user_content_manager_register_script_message_handler(P(ucm), "lean", leanWorld)
         on1(ucm, "script-message-received::lean") { [weak self] value in self?.message(OpaquePointer(value)) }
         on1(session, "download-started") { [weak self] download in self?.downloadStarted(OpaquePointer(download)) }
@@ -211,9 +203,23 @@ final class Browser {
 
     // MARK: config and theme
 
+    /// (Re)installs the injected scripts; the YouTube one depends on the config.
+    private func installScripts() {
+        webkit_user_content_manager_remove_all_scripts(P(ucm))
+        var scripts = [(Scripts.focus, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES), (Scripts.page, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME)]
+        if config.skipsYouTubeAds { scripts.append((Scripts.youtube, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)) }
+        for (source, frames) in scripts {
+            let script = webkit_user_script_new_for_world(source, frames, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START,
+                                                          leanWorld, nil, nil)
+            webkit_user_content_manager_add_script(P(ucm), script)
+            webkit_user_script_unref(script)
+        }
+    }
+
     private func loadConfig() {
         let (c, error) = Config.load()
         config = c
+        installScripts()
         let (colors, themeError) = ThemeFile.load(c.theme, systemIsDark: Browser.systemIsDark)
         theme = colors
         let bad = keys.setBindings(c.keys)
