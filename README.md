@@ -133,14 +133,8 @@ A config usually names internal hosts; think before putting it into a public rep
 - `rules[].label` -- fixed name in the sidebar (useful for localhost ports).
 - `rules[].url` -- makes the rule a quick-launch entry in the palette. One address, or a list
   (`"url": ["https://a/", "https://test.a/"]`) for one entry per address.
-- `environments[]` -- kinds of system (`name`, `color`, `patterns`). The first one with a pattern
-  found in a tab's host marks the tab with a coloured tag in the sidebar, in front of the address
-  in the status line, and in the tab search. Defaults: `TEST` (`test.`, `-test`, `staging`,
-  `stage.`, `dev.`, `-dev`, `demo`, `acceptance`, `sandbox`), `PROD` with no patterns (add your
-  production host names) and `LOCAL` (`localhost`, `127.0.0.1`). `symbol` shows one character in
-  place of the badge in the sidebar and tab search (`LOCAL` uses `⌂`). `axis` lets a tab carry
-  more than one mark: marks on the same axis exclude each other, default axis `where`; give a
-  platform mark such as `SHOP` the axis `what`.
+- `environments[]` -- the marks for test, production and local systems; see "Marks for test and
+  production systems" below.
 - `liveTabs` -- number of tabs that keep a web view. Others are suspended and reload when selected.
 - `sidebarWidth` -- sidebar width in points. Dragging the sidebar's right edge sets it.
 - `noteWidth` -- width of the notepad in points (380).
@@ -166,6 +160,8 @@ A config usually names internal hosts; think before putting it into a public rep
   `/usr/share/ghostty/themes`.
 - `fontFamily`, `fontSize` -- font of sidebar and status line; `ghostty` uses Ghostty's `font-family`.
 - `opacity` -- 0.3 to 1; below 1 the sidebar and status line show the blurred desktop.
+- `frameWidth` -- width in points of the frame around a page on a test or production system,
+  0 to 12, default 3; 0 turns the frame off. Also in Settings, Style. macOS only.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
 - `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
@@ -357,6 +353,45 @@ workspaces keeps only the workspace on screen when it saves the session.
 keeps the filled dot in its status colour when suspended. Jira issue tabs show the status name in the
 status colour. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
 Jira counts it as in progress.
+
+## Marks for test and production systems
+
+A tab on a test, production or local system carries a small framed tag in that system's colour:
+`TEST`, `PROD`, or `⌂` for a local one. It tells apart two tabs that look the same, such as the
+shop on the test host and on the live host. The tag is shown in three places:
+
+- in the sidebar, in front of the tab's title
+- in the status line, in front of the address
+- in the tab search, in front of each row; typing `prod` or `test` there filters by it
+
+The page itself gets a frame in the same colour, so a production page is recognisable while you
+look at the page and not at the sidebar. With several panes, the focused pane has the thicker
+frame. `TEST` and `PROD` have a frame, `LOCAL` has none.
+
+Which host gets which tag is set in `environments` in `config.json`. A tag applies when one of its
+`patterns` is found in the tab's host name (with port); the first entry that matches wins.
+
+    "environments": [
+      { "name": "TEST",  "color": "#e78a4e", "patterns": ["test.", "-test", "staging"] },
+      { "name": "PROD",  "color": "#ea6962", "patterns": ["shop.example.com", "www.example.com"] },
+      { "name": "LOCAL", "color": "#7daea3", "patterns": ["localhost", "127.0.0.1"], "symbol": "⌂" }
+    ]
+
+- **Defaults**: `TEST` matches `test.`, `-test`, `staging`, `stage.`, `dev.`, `-dev`, `demo`,
+  `acceptance` and `sandbox`; `LOCAL` matches `localhost`, `127.0.0.1` and `[::1]`. `PROD` has no
+  patterns: add your production host names, or no tab is marked as production.
+- **`symbol`**: one character shown in place of the tag in the sidebar and the tab search, for a
+  mark that is frequent and should stay quiet. The status line still shows the full tag.
+- **`axis`**: lets a tab carry two tags. Tags on the same axis exclude each other; the default
+  axis is `where` (TEST, PROD, LOCAL). Give a platform tag such as `SHOP` the axis `what`, and a
+  tab can be `SHOP` and `TEST` at once.
+- **`frame`**: `true` or `false` turns the frame around the page on or off for a mark. Without
+  it, a mark has a frame if it is on the axis `where` and has no `symbol`.
+- **`frameWidth`** (top level of the config, not per mark): width of the frame in points, 0 to
+  12, default 3; 0 turns all frames off. Settings, Style has a slider for it.
+- An `environments` list in the config replaces the defaults, so keep the entries you still want.
+
+macOS only for now.
 
 ## Claude Code (MCP)
 

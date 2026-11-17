@@ -428,6 +428,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let (loaded, themeError) = Theme.load(c.theme)
         theme = loaded
         applyTheme()
+        markFocusedPane()
         if let error {
             message = error
         } else if let themeError {
@@ -1096,6 +1097,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             guard let self else { return }
             self.refreshQueued = false
             self.rebuildRows()
+            // A page that moved to another host may have gained or lost its frame.
+            self.markFocusedPane()
             self.updateStatus()
             self.scheduleSave()
         }
@@ -2063,11 +2066,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if pane.subviews.count == 1 { pane.subviews[0].frame = pane.bounds }
     }
 
-    /// Outlines the focused pane while there is more than one.
+    /// Frames a pane that shows a test or production system in that mark's colour, and outlines
+    /// the focused pane while there is more than one. Among several panes the focused one has the
+    /// thicker frame.
     private func markFocusedPane() {
         for p in panes {
-            p.layer?.borderColor = theme.accent.cgColor
-            p.layer?.borderWidth = panes.count > 1 && p === focused ? 2 : 0
+            let inFocus = panes.count > 1 && p === focused
+            if config.frameWidth > 0, let env = p.tab.flatMap({ environments($0.url).first { $0.framesPage } }), let color = NSColor(hex: env.color) {
+                p.layer?.borderColor = color.cgColor
+                // The focused pane has the full width; the others half, so the focus still shows.
+                let width = CGFloat(config.frameWidth)
+                p.layer?.borderWidth = panes.count > 1 && !inFocus ? width / 2 : width
+            } else {
+                p.layer?.borderColor = theme.accent.cgColor
+                p.layer?.borderWidth = inFocus ? 2 : 0
+            }
         }
     }
 

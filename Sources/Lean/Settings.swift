@@ -564,6 +564,10 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
             [NSTextField(labelWithString: "Opacity:"),
              slider(c.opacity * 100, 40, 100, format: { "\(Int($0)) %" }) { [weak self] v in
                  self?.set("opacity", (v).rounded() / 100)
+             }],
+            [NSTextField(labelWithString: "Frame on test and production pages:"),
+             slider(Double(c.frameWidth), 0, 12, format: { $0 < 1 ? "off" : "\(Int($0)) pt" }) { [weak self] v in
+                 self?.set("frameWidth", Int(v.rounded()))
              }]
         ])
         lower.column(at: 0).xPlacement = .trailing

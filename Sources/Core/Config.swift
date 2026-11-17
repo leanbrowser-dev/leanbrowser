@@ -48,6 +48,11 @@ struct Environment: Codable {
     /// Marks with the same axis exclude each other (first match wins); a tab gets one mark per
     /// axis. Default "where" (LOCAL, TEST, PROD); use another, such as "what", for the platform.
     var axis: String?
+    /// Whether pages of this kind get a frame in the mark's colour. Without a value: yes for a
+    /// mark on the axis "where" that has no symbol (TEST, PROD), no for the others.
+    var frame: Bool?
+
+    var framesPage: Bool { frame ?? ((axis ?? "where") == "where" && (symbol ?? "").isEmpty) }
 }
 
 struct Project: Codable {
@@ -81,6 +86,8 @@ struct Config: Codable {
     var fontSize: Double = 12.5
     /// Opacity of the window chrome (sidebar, status line), 0.3 to 1. Below 1 the desktop shows through, blurred.
     var opacity: Double = 1
+    /// Width in points of the frame around a page on a test or production system; 0 turns it off.
+    var frameWidth: Int = 3
     /// Pixels per `j` / `k`.
     var scrollStep: Int = 70
     var smoothScroll: Bool = false
@@ -234,6 +241,7 @@ private struct PartialConfig: Codable {
     var fontFamily: String?
     var fontSize: Double?
     var opacity: Double?
+    var frameWidth: Int?
     var scrollStep: Int?
     var smoothScroll: Bool?
     var pageZoom: Double?
@@ -271,6 +279,7 @@ private struct PartialConfig: Codable {
         if let v = fontFamily { c.fontFamily = v }
         if let v = fontSize { c.fontSize = min(24, max(9, v)) }
         if let v = opacity { c.opacity = min(1, max(0.3, v)) }
+        if let v = frameWidth { c.frameWidth = min(12, max(0, v)) }
         if let v = scrollStep { c.scrollStep = max(1, v) }
         if let v = smoothScroll { c.smoothScroll = v }
         if let v = pageZoom { c.pageZoom = min(3, max(0.3, v)) }
