@@ -59,7 +59,7 @@
 <tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>scrollDown, scrollUp</td></tr>
 <tr><td><kbd>d</kbd> <kbd>u</kbd> / <kbd>&lt;C-d&gt;</kbd> <kbd>&lt;C-u&gt;</kbd></td><td>scrollHalfDown, scrollHalfUp</td></tr>
 <tr><td><kbd>gg</kbd> <kbd>G</kbd></td><td>scrollTop, scrollBottom</td></tr>
-<tr><td><kbd>H</kbd> <kbd>L</kbd></td><td>back, forward</td></tr>
+<tr><td><kbd>H</kbd> <kbd>L</kbd> / <kbd>&lt;C-o&gt;</kbd> <kbd>&lt;C-i&gt;</kbd></td><td>back, forward</td></tr>
 <tr><td><kbd>gu</kbd> <kbd>gU</kbd></td><td>urlUp, urlRoot: one level up in the address; the site's start page</td></tr>
 <tr><td><kbd>g]</kbd> <kbd>g[</kbd></td><td>nextPage, prevPage: the page's own "next" and "previous" link</td></tr>
 <tr><td><kbd>r</kbd></td><td>reload</td></tr>
@@ -149,6 +149,7 @@ a count; other keys ignore it. In normal mode digits therefore do not reach the 
 
 <h2 id="marks">Marks</h2>
 <p><kbd>ma</kbd> remembers how far the page is scrolled and <kbd>'a</kbd> returns there. Marks
+(the backtick works like <kbd>'</kbd>)
 <kbd>a</kbd> to <kbd>z</kbd> belong to the page and last until Lean quits. Marks <kbd>A</kbd> to
 <kbd>Z</kbd> also remember the page and are kept: <kbd>'A</kbd> selects the tab that shows it, or
 opens it in a new tab. <kbd>''</kbd> returns to where the page was before the last jump

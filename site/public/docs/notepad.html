@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notepad and downloads | Lean docs</title>
+<meta name="description" content="A notepad beside the page, and downloads sorted by project.">
+<link rel="canonical" href="https://www.leanbrowser.dev/docs/notepad">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d2021">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lean">
+<meta property="og:title" content="Notepad and downloads | Lean docs">
+<meta property="og:description" content="A notepad beside the page, and downloads sorted by project.">
+<meta property="og:url" content="https://www.leanbrowser.dev/docs/notepad">
+<meta property="og:image" content="https://www.leanbrowser.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lean, a browser with nothing in the way">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Notepad and downloads | Lean docs">
+<meta name="twitter:description" content="A notepad beside the page, and downloads sorted by project.">
+<meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+<link rel="preload" href="/fonts/jetbrains-mono-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("lean-theme"); } catch (e) {}
+  if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "gruvbox-light" : "gruvbox-dark";
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+<div class="col wide">
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
+  <nav aria-label="Site">
+    <a href="/">Home</a>
+    <a href="/docs/" aria-current="page">Docs</a>
+    <a class="hot" href="/#alpha">Closed alpha / request access</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="docs-nav" id="docs-nav" aria-label="Documentation"><noscript><a href="/docs/">All pages</a></noscript></nav>
+<main class="docs-body">
+<p class="eyebrow">Use</p>
+<h1>Notepad and downloads</h1>
+<p class="lead">A notepad beside the page, and downloads sorted by project.</p>
+
+<h2 id="notepad">The notepad</h2>
+<p><kbd>gn</kbd> (or <code>:note</code>) opens a notepad at the right edge of the window and puts
+the cursor in it. The text is one plain file, saved a second after the last change and when the
+notepad closes or Lean quits.</p>
+<ul>
+  <li>The file is <code>notes.md</code> in the config folder, or the one named by
+  <code>noteFile</code>. Put it into an Obsidian vault and it is an ordinary note there; with date
+  codes (<code>~/Vault/Daily/%Y-%m-%d.md</code>) you get one note a day.</li>
+  <li>The file can be edited elsewhere too. The notepad reads it again when it gets the keys,
+  unless something typed here is still unsaved.</li>
+  <li>Nothing is read or built before the notepad is first opened.</li>
+</ul>
+<p>It has a small set of Vim keys. It is an imitation, not Vim: one register (the system
+clipboard), no counts, no text objects.</p>
+<div class="tbl"><table class="keys"><thead><tr>
+<th>Keys</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td><kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> <kbd>w</kbd> <kbd>b</kbd> <kbd>0</kbd> <kbd>$</kbd> <kbd>gg</kbd> <kbd>G</kbd></td><td>move</td></tr>
+<tr><td><kbd>i</kbd> <kbd>a</kbd> <kbd>I</kbd> <kbd>A</kbd> <kbd>o</kbd> <kbd>O</kbd></td><td>insert mode; <kbd>Esc</kbd> returns to normal mode</td></tr>
+<tr><td><kbd>x</kbd> <kbd>dd</kbd> <kbd>D</kbd> <kbd>yy</kbd> <kbd>p</kbd> <kbd>P</kbd></td><td>delete, yank, paste; a yanked line is pasted as a line</td></tr>
+<tr><td><kbd>u</kbd> <kbd>&lt;C-r&gt;</kbd></td><td>undo, redo</td></tr>
+<tr><td><kbd>v</kbd> <kbd>V</kbd></td><td>select; then <kbd>y</kbd>, <kbd>d</kbd> or <kbd>x</kbd></td></tr>
+<tr><td><kbd>Esc</kbd> in normal mode</td><td>back to the page; the notepad stays open and <kbd>gn</kbd> returns to it</td></tr>
+<tr><td><kbd>q</kbd></td><td>close the notepad</td></tr>
+</tbody></table></div>
+<p>While the notepad has the keys, its mode is shown above the text. These keys are fixed; only
+<kbd>gn</kbd> can be rebound.</p>
+
+<h2 id="downloads">Downloads</h2>
+<p>What a page cannot show is downloaded. The file goes to a folder named after the tab's project
+group inside Downloads (<code>~/Downloads/Shop/</code>), under a free name; tabs outside a
+project download to Downloads itself. The status line names the file when it is done.</p>
+<ul>
+  <li><code>downloadsByGroup</code> turns the sorting off; <code>downloads</code> on a project
+  gives it a folder of its own.</li>
+  <li>Pictures and PDFs open in the tab, as in every browser. <kbd>gS</kbd> (or
+  <code>:save</code>) downloads what the tab shows, with the tab's cookies.</li>
+  <li>On the Mac a download is marked as coming from the internet, so macOS checks it before it
+  first opens.</li>
+</ul>
+
+<h2 id="list">The list of downloads</h2>
+<p><kbd>gf</kbd> (or <code>:downloads</code>) lists past downloads, newest first, with group, age
+and site. Typing filters the list.</p>
+<div class="tbl"><table class="keys"><thead><tr>
+<th>Keys</th>
+<th>Action</th>
+</tr></thead><tbody>
+<tr><td><kbd>Enter</kbd></td><td>open the file</td></tr>
+<tr><td><kbd>Cmd</kbd>+<kbd>Enter</kbd> (Linux: <kbd>Ctrl</kbd>+<kbd>Enter</kbd>)</td><td>show it in Finder or the file manager</td></tr>
+<tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>open the page it came from in a new tab</td></tr>
+<tr><td><kbd>Option</kbd>+<kbd>Enter</kbd> (Linux: <kbd>Alt</kbd>+<kbd>Enter</kbd>)</td><td>copy its path</td></tr>
+</tbody></table></div>
+<p>The list keeps the last 300 downloads in a file only you can read. Deleting that file empties
+the list, not the folders.</p>
+<div class="docs-next" id="docs-next"></div>
+</main>
+<aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
+</div>
+<footer>
+  <span>Built in Austria by one person <a class="quiet-link" href="/imprint" rel="nofollow">Imprint</a></span>
+  <span><a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script src="/docs/docs.js" defer></script>
+</body>
+</html>

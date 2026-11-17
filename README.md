@@ -182,7 +182,7 @@ A config usually names internal hosts; think before putting it into a public rep
 | `j` `k` | scrollDown, scrollUp |
 | `d` `u` / `<C-d>` `<C-u>` | scrollHalfDown, scrollHalfUp |
 | `gg` `G` | scrollTop, scrollBottom |
-| `H` `L` | back, forward |
+| `H` `L` / `<C-o>` `<C-i>` | back, forward |
 | `gu` `gU` | urlUp, urlRoot (one level up in the address; the site's start page) |
 | `g]` `g[` | nextPage, prevPage (the page's own "next" and "previous" link) |
 | `r` | reload |
@@ -281,7 +281,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:w` `:write` | saveSession |
 | `:e` `:edit` `:o` `:open` | open; with an address or search text it goes there directly |
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
-| `:tabn` `:bn` / `:tabp` `:bp` | nextTab, prevTab |
+| `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
 | `:b` `:ls` `:buffers` `:tabs` | tabSearch |
 | `:u` `:undo` | restoreTab |
 | `:sp` `:split` / `:vs` `:vsplit` | splitDown, splitRight |
@@ -295,7 +295,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:cc` `:clearcache` | clearCache; `:cc all` also removes the site's cookies and storage, which signs you out there |
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
-| `:up` `:root` `:next` `:prev` | urlUp, urlRoot, nextPage, prevPage |
+| `:up` `:root` `:next` `:prev` `:previous` | urlUp, urlRoot, nextPage, prevPage |
 | `:devtools` `:console` `:restart` | devTools, devConsole, restartTab |
 | `:ext [name]` `:pass` `:passbolt` | extensionPopup (of the extension whose name contains `name`), passbolt |
 | `:kittens` | kittens (for 5 seconds) |

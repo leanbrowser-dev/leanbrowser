@@ -100,6 +100,11 @@ in the status line.</p>
 <code>axis</code> lets a tab carry more than one mark: marks on the same axis exclude each other,
 and the default axis is <code>where</code>. Give a platform mark the axis <code>what</code> and a
 tab can be both <code>TEST</code> and that platform.</p>
+<p>The page itself gets a frame in the mark's colour, so a production page is recognisable while
+you look at the page and not at the sidebar. <code>TEST</code> and <code>PROD</code> have a frame,
+<code>LOCAL</code> has none; <code>"frame": true</code> or <code>false</code> on a mark changes
+that. <code>frameWidth</code> sets the width in points (default 3, 0 turns all frames off);
+Settings, Style has a slider for it. The frame is on macOS only for now.</p>
 
 <h2 id="jira">Jira issues</h2>
 <p>Set <code>jiraHost</code> to your Jira host name. Issue tabs on it then show the status name in
