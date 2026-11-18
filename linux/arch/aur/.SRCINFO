@@ -1,0 +1,21 @@
+pkgbase = lean-browser-bin
+	pkgdesc = A small keyboard-driven browser with project groups and Vim keys (GTK 4, WebKitGTK)
+	pkgver = 0.108
+	pkgrel = 1
+	url = https://www.leanbrowser.dev
+	arch = x86_64
+	arch = aarch64
+	license = LicenseRef-none
+	depends = gtk4
+	depends = webkitgtk-6.0
+	depends = glibc
+	provides = lean-browser=0.108
+	conflicts = lean-browser
+	options = !strip
+	options = !debug
+	source_x86_64 = https://github.com/leanbrowser-dev/leanbrowser/releases/download/v0.108/lean-v0.108-linux-x86_64.tar.gz
+	sha256sums_x86_64 = 08305969bfc87068ea203bbd0ceb035acb9cb431003c4b227e189672608f4e5b
+	source_aarch64 = https://github.com/leanbrowser-dev/leanbrowser/releases/download/v0.108/lean-v0.108-linux-aarch64.tar.gz
+	sha256sums_aarch64 = 27591ca7de9d3596222376cf451acb68c68be1a64653cfc87124c2d4a347b722
+
+pkgname = lean-browser-bin

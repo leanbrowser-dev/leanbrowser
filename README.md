@@ -28,6 +28,10 @@ Behaviour goes into `shared/` or `Sources/Core`; the platform folders only talk 
 
 On Arch and Omarchy each release also has a pacman package, `lean-browser-<version>-1-x86_64.pkg.tar.zst`:
 `sudo pacman -U` on it installs `lean` in `/usr/bin` with its launcher entry and dependencies.
+`linux/arch/aur` holds an AUR package, `lean-browser-bin`, that downloads the same program from a
+release; `python3 linux/arch/update-aur.py [v0.<n>]` points it at a release (newest by default) and
+writes the checksums from its `SHA256SUMS`. It is not on the AUR yet, and could only be while the
+repository's releases are public.
 
 Needs the Swift toolchain (from swift.org, or `swiftly`) and the GTK 4 and WebKitGTK 6 headers:
 `sudo pacman -S gtk4 webkitgtk-6.0` on Arch and Omarchy, `sudo apt install libgtk-4-dev
@@ -82,6 +86,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Search across the settings window | yes | yes |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
+| Opening links from other programs (`lean <url>`, default browser) | no | no: `lean <url>` stops with "This application can not open files" |
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
 Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+Shift+P for Passbolt, Ctrl+, for the
@@ -98,8 +103,9 @@ Linux program for x86_64 and arm64 (`linux/build.sh` on Ubuntu 24.04, Swift from
 against its signature), packs the x86_64 program for Arch and Omarchy (`linux/arch/PKGBUILD`, made
 with makepkg in an Arch container and installed there as a test; `sudo pacman -U` installs it with
 GTK 4 and WebKitGTK), and publishes them as one pre-release named after the version, with a
-`SHA256SUMS` file. The notes carry the install steps for macOS, Omarchy and Arch, and Debian/Ubuntu. One commit gives one release; a second run on the same commit
-fails because the tag exists. The release notes carry the install steps.
+`SHA256SUMS` file. The notes carry the install steps for macOS, Omarchy and Arch, and
+Debian/Ubuntu. One commit gives one release; a second run on the same commit fails because the tag
+exists.
 
 The app is signed ad hoc, not with a Developer ID, and is not notarised. Downloaded with
 `gh release download` it opens directly; downloaded with a browser, macOS blocks it until
