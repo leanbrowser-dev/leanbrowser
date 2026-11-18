@@ -118,7 +118,9 @@ the title of the settings window. Rebuild after a pull or a commit to see the ne
 
 Cmd+, (or `g,`) opens the settings window (`x` or `Esc` closes it; on the Keys page `/` goes to the
 search field; in a text field `x` is typed and the first `Esc` only ends the edit); every change is written to `config.json` and applies at
-once. Its Keys page lists every shortcut and lets you rebind the normal-mode keys. Projects and URL
+once. The search field at the top looks through all pages: it dims what does not match, shows the
+first page with a match, and Return goes to the next one (`/` puts the cursor there; macOS only for now).
+Its Keys page lists every shortcut and lets you rebind the normal-mode keys. Projects and URL
 rules are edited in the file itself (Cmd+Opt+, opens it).
 On Linux it is Ctrl+, or `g,`; the Style page there also offers the current Omarchy theme, and themes
 are the Ghostty theme files found in the folders listed under `theme`.

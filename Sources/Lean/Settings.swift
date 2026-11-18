@@ -36,6 +36,13 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     var newActions: Set<String> = []
     private var allKeyRows: [KeyRow] = []
     private let keySearch = NSSearchField()
+    /// Search over all pages: rows that do not match are dimmed, the first page with a match is shown.
+    private let settingSearch = NSSearchField()
+    private let searchHint = NSTextField(labelWithString: "")
+    /// One setting each: the page it is on, its text in lower case, and the views that show it.
+    private var settingRows: [(page: String, text: String, views: [NSView])] = []
+    private var buildingPage = ""
+    private var foundPages: [String] = []
 
     private struct KeyRow {
         var action: String?      // nil: fixed shortcut, shown read-only
@@ -234,6 +241,18 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         grid.rowSpacing = 10
         grid.columnSpacing = 10
         grid.translatesAutoresizingMaskIntoConstraints = false
+        // For the search: a row with a label, a checkbox or a button starts a setting; a note
+        // under it belongs to it.
+        for (i, row) in rows.enumerated() {
+            let views = [grid.cell(atColumnIndex: 0, rowIndex: i).contentView, row.1].compactMap { $0 }
+            let isNote = row.0.isEmpty && (row.1 as? NSTextField).map { !$0.isEditable } == true
+            if isNote, !settingRows.isEmpty, settingRows[settingRows.count - 1].page == buildingPage {
+                settingRows[settingRows.count - 1].text += " " + words(in: views)
+                settingRows[settingRows.count - 1].views += views
+            } else {
+                settingRows.append((buildingPage, words(in: views), views))
+            }
+        }
         let box = NSView()
         box.addSubview(grid)
         NSLayoutConstraint.activate([
@@ -245,11 +264,50 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         return box
     }
 
+    /// Every text a view shows (labels, titles, menu entries), in lower case.
+    private func words(in views: [NSView]) -> String {
+        var out: [String] = []
+        func collect(_ v: NSView) {
+            if let p = v as? NSPopUpButton { out += p.itemTitles }
+            else if let b = v as? NSButton { out.append(b.title) }
+            else if let t = v as? NSTextField, !t.isEditable { out.append(t.stringValue) }
+            v.subviews.forEach(collect)
+        }
+        views.forEach(collect)
+        return out.joined(separator: " ").lowercased()
+    }
+
+    /// Dims what does not match the search and shows the first page that has a match.
+    private func searchSettings() {
+        let tokens = settingSearch.stringValue.lowercased().split(separator: " ").map(String.init)
+        foundPages = []
+        for row in settingRows {
+            let hit = tokens.allSatisfy { row.text.contains($0) }
+            for v in row.views { v.alphaValue = hit ? 1 : 0.25 }
+            if hit, !tokens.isEmpty, !foundPages.contains(row.page) { foundPages.append(row.page) }
+        }
+        searchHint.stringValue = tokens.isEmpty ? "" : foundPages.isEmpty ? "nothing found" : "on: " + foundPages.joined(separator: ", ")
+        if let pages, let first = foundPages.first, !foundPages.contains(pages.selectedTabViewItem?.label ?? ""),
+           let item = pages.tabViewItems.first(where: { $0.label == first }) {
+            pages.selectTabViewItem(item)
+        }
+    }
+
+    /// Return in the search field: the next page that has a match.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        guard control === settingSearch, sel == #selector(NSResponder.insertNewline(_:)), let pages, !foundPages.isEmpty else { return false }
+        let at = foundPages.firstIndex(of: pages.selectedTabViewItem?.label ?? "") ?? -1
+        let next = foundPages[(at + 1) % foundPages.count]
+        if let item = pages.tabViewItems.first(where: { $0.label == next }) { pages.selectTabViewItem(item) }
+        return true
+    }
+
+
     // MARK: window
 
     private func build() {
         let (c, _) = Config.load()
-        let w = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 560),
+        let w = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 596),
                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Lean Settings — \(Config.version)"
         w.isReleasedWhenClosed = false
@@ -257,22 +315,46 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         w.center()
 
         w.search = { [weak self, weak w] in
-            guard let self, self.pages?.selectedTabViewItem?.label == "Keys" else { return false }
-            return w?.makeFirstResponder(self.keySearch) ?? false
+            guard let self else { return false }
+            let onKeys = self.pages?.selectedTabViewItem?.label == "Keys"
+            return w?.makeFirstResponder(onKeys ? self.keySearch : self.settingSearch) ?? false
         }
         let tabs = NSTabView()
         pages = tabs
-        for (title, view) in [("General", general(c)), ("Tabs", tabsPage(c)), ("Style", style(c)), ("Keys", keysPage()), ("Odd", odd(c))] {
+        settingRows = []
+        let makers: [(String, () -> NSView)] = [
+            ("General", { self.general(c) }), ("Tabs", { self.tabsPage(c) }), ("Style", { self.style(c) }),
+            ("Keys", { self.keysPage() }), ("Odd", { self.odd(c) })
+        ]
+        for (title, make) in makers {
+            buildingPage = title
             let item = NSTabViewItem()
             item.label = title
-            item.view = view
+            item.view = make()
             tabs.addTabViewItem(item)
         }
+        settingRows.append(("Keys", "keys shortcuts bindings key sequence", []))
+        settingSearch.stringValue = ""
+        settingSearch.placeholderString = "Search settings"
+        settingSearch.delegate = self
+        settingSearch.translatesAutoresizingMaskIntoConstraints = false
+        searchHint.stringValue = ""
+        searchHint.font = NSFont.systemFont(ofSize: 11)
+        searchHint.textColor = .secondaryLabelColor
+        searchHint.translatesAutoresizingMaskIntoConstraints = false
         tabs.translatesAutoresizingMaskIntoConstraints = false
         let content = w.contentView!
         content.addSubview(tabs)
+        content.addSubview(settingSearch)
+        content.addSubview(searchHint)
         NSLayoutConstraint.activate([
-            tabs.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
+            settingSearch.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
+            settingSearch.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            settingSearch.widthAnchor.constraint(equalToConstant: 240),
+            searchHint.leadingAnchor.constraint(equalTo: settingSearch.trailingAnchor, constant: 10),
+            searchHint.centerYAnchor.constraint(equalTo: settingSearch.centerYAnchor),
+            searchHint.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -16),
+            tabs.topAnchor.constraint(equalTo: settingSearch.bottomAnchor, constant: 8),
             tabs.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 10),
             tabs.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),
             tabs.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10)
@@ -580,6 +662,13 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         lower.rowAlignment = .firstBaseline
         lower.rowSpacing = 8
 
+        // For the settings search: the theme part as one setting, each row below as its own.
+        settingRows.append((buildingPage, "theme themes colours colors ghostty random dark light appearance " + words(in: [themeSource, sides]),
+                            [themeSource, search, scroll, sides]))
+        for r in 0..<lower.numberOfRows {
+            let views = (0..<lower.numberOfColumns).compactMap { lower.cell(atColumnIndex: $0, rowIndex: r).contentView }
+            settingRows.append((buildingPage, words(in: views), views))
+        }
         let stack = NSStackView(views: [themeSource, search, scroll, sides, lower])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -645,6 +734,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     func controlTextDidChange(_ obj: Notification) {
         guard let field = obj.object as? NSSearchField else { return }
         if field === keySearch { filterKeys(); return }
+        if field === settingSearch { searchSettings(); return }
         filter(field.stringValue)
         syncTheme()
     }
