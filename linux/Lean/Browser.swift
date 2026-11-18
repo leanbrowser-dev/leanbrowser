@@ -13,6 +13,20 @@ final class Tab {
     var loading = false
     /// The page's process does not answer; gX restarts it.
     var unresponsive = false
+    /// The tab's own content manager, so a message from its scripts is known to come from it.
+    /// Made with the web view, dropped when the tab is suspended.
+    var ucm: OpaquePointer?
+    /// Frames of the page that play something with sound, by the id their script reports.
+    var playing: Set<String> = []
+    /// When the tab last started playing; the newest one is "the" playing tab.
+    var playingSince = Date.distantPast
+    /// `playPause` stopped it; it can start again and stays alive until then.
+    var paused = false
+    /// Where a longer video in this tab was, so a reload or restart returns to it.
+    var mediaPosition: (url: String, time: Double, duration: Double)?
+    /// The Jira issue the tab shows and its last known status (name, colour).
+    var jiraKey: String?
+    var jiraStatus: (name: String, color: String)?
 
     init(url: String, title: String) {
         self.url = url
@@ -39,8 +53,10 @@ final class Browser {
     private var insertForced = false
     private lazy var keys = KeyMapper { seconds, fire in after(seconds, fire) }
 
-    private let ucm: OpaquePointer
     private let session: OpaquePointer
+    /// Random per launch: lets media.js pass commands to the frames below the top one (see there).
+    /// Lives in Lean's script world only.
+    private let mediaKey = (0..<4).map { _ in String(UInt64.random(in: 0...UInt64.max), radix: 36) }.joined()
     private var sidebar: Widget!
     private var sidebarScroll: Widget!
     private var stack: Widget!
@@ -73,7 +89,6 @@ final class Browser {
 
     init(app: OpaquePointer) {
         self.app = app
-        ucm = O(webkit_user_content_manager_new())!
         // Cookies and site data in ~/.local/share/lean, cache in ~/.cache/lean.
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let env = ProcessInfo.processInfo.environment
@@ -95,10 +110,9 @@ final class Browser {
                                                    guint(GTK_STYLE_PROVIDER_PRIORITY_APPLICATION))
         gtk_style_context_add_provider_for_display(gdk_display_get_default(), OpaquePointer(accentCss),
                                                    guint(GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) + 1)
+        gtk_style_context_add_provider_for_display(gdk_display_get_default(), OpaquePointer(frameCss),
+                                                   guint(GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) + 1)
 
-        // Lean's scripts run in their own world; the page cannot see them or the message channel.
-        _ = webkit_user_content_manager_register_script_message_handler(P(ucm), "lean", leanWorld)
-        on1(ucm, "script-message-received::lean") { [weak self] value in self?.message(OpaquePointer(value)) }
         on1(session, "download-started") { [weak self] download in self?.downloadStarted(OpaquePointer(download)) }
 
         sidebar = O(gtk_list_box_new())!
@@ -132,6 +146,7 @@ final class Browser {
         gtk_widget_set_visible(P(progress), 0)
         let pageOverlay = gtk_overlay_new()
         gtk_widget_set_hexpand(pageOverlay, 1)
+        gtk_widget_add_css_class(pageOverlay, "page-frame")
         gtk_overlay_set_child(OpaquePointer(pageOverlay), P(stack))
         gtk_overlay_add_overlay(OpaquePointer(pageOverlay), P(progress))
 
@@ -203,10 +218,19 @@ final class Browser {
 
     // MARK: config and theme
 
-    /// (Re)installs the injected scripts; the YouTube one depends on the config.
+    /// (Re)installs the injected scripts of every live tab; the YouTube one depends on the config.
     private func installScripts() {
+        for t in tabs { if let u = t.ucm { configure(u) } }
+    }
+
+    /// A tab's content manager: Lean's scripts, all in Lean's own world, where the page cannot see
+    /// them or the message channel. Called when the tab's web view is made and when the config
+    /// changes. Content filters (ad blocking) belong here as well.
+    private func configure(_ ucm: OpaquePointer) {
         webkit_user_content_manager_remove_all_scripts(P(ucm))
-        var scripts = [(Scripts.focus, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES), (Scripts.page, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME)]
+        var scripts = [(Scripts.focus, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES), (Scripts.page, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME),
+                       ("window.__leanKey = \(Scripts.literal(mediaKey));", WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES),
+                       (Scripts.media, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)]
         if config.skipsYouTubeAds { scripts.append((Scripts.youtube, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)) }
         for (source, frames) in scripts {
             let script = webkit_user_script_new_for_world(source, frames, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START,
@@ -224,10 +248,13 @@ final class Browser {
         theme = colors
         let bad = keys.setBindings(c.keys)
         places = [:]
+        pageKeys = [:]
         gtk_paned_set_position(P(paned), Int32(max(120, c.sidebarWidth)))
         gtk_widget_set_size_request(P(note.root), Int32(max(200, c.noteWidth)), -1)
         note.file.path = c.noteFile
         applyTheme()
+        frameKey = "-"
+        updateFrame()
         for t in tabs { if let v = t.view { webkit_web_view_set_zoom_level(P(v), c.pageZoom) } }
         refresh()
         scheduleIdle()
@@ -354,6 +381,9 @@ final class Browser {
 
     @discardableResult
     private func newTab(url: String, title: String? = nil) -> Tab {
+        // A once-only site or a page that is open already: its tab, not a second one.
+        if let has = singleTab(for: url) { return showSingle(has) }
+        if let has = duplicate(of: url) { return showDuplicate(has) }
         let tab = Tab(url: url, title: title ?? url)
         if let cur = current, let i = tabs.firstIndex(where: { $0 === cur }) {
             tabs.insert(tab, at: i + 1)
@@ -371,7 +401,9 @@ final class Browser {
         let view = liveView(tab)
         gtk_stack_set_visible_child(P(stack), P(view))
         suspendOld()
+        updateJira(tab, force: true)
         updateAccent()
+        updateFrame()
         updateProgress()
         if mode != .normal { setMode(.normal) }
         refresh()
@@ -381,6 +413,14 @@ final class Browser {
     /// The tab's web view, made on first use.
     private func liveView(_ tab: Tab) -> Widget {
         if let v = tab.view { return v }
+        let ucm = O(webkit_user_content_manager_new())!
+        tab.ucm = ucm
+        _ = webkit_user_content_manager_register_script_message_handler(P(ucm), "lean", leanWorld)
+        on1(ucm, "script-message-received::lean") { [weak self, weak tab] value in
+            guard let self, let tab else { return }
+            self.message(OpaquePointer(value), from: tab)
+        }
+        configure(ucm)
         let v = O(lean_web_view_new(P(ucm), P(session)))!
         tab.view = v
         let settings = webkit_web_view_get_settings(P(v))
@@ -398,11 +438,14 @@ final class Browser {
             // A page that turns into a download leaves the address empty for a moment; keep the old one.
             guard let self, let tab, let view = tab.view, let u = webkit_web_view_get_uri(P(view)), u.pointee != 0 else { return }
             tab.url = String(cString: u)
-            if tab === self.current { self.updateStatus() }
+            self.updateJira(tab, force: false)
+            if tab === self.current { self.updateStatus(); self.updateFrame() }
         }
         on1(v, "notify::is-loading") { [weak self, weak tab] _ in
             guard let self, let tab, let view = tab.view else { return }
             tab.loading = webkit_web_view_is_loading(P(view)) != 0
+            // The status is asked from the issue's page, so only once that page is there.
+            if !tab.loading, tab.jiraKey != nil { self.updateJira(tab, force: true) }
             self.refresh()
             if tab === self.current { self.updateProgress() }
         }
@@ -450,7 +493,8 @@ final class Browser {
     /// Keeps at most `liveTabs` web views; the ones not seen longest go first. The tab on screen stays.
     private func suspendOld() {
         // The sites in `keepAlive` are not counted and not suspended.
-        let live = tabs.filter { $0.view != nil && !config.keepsAlive($0.url) }
+        // So are tabs that play something, or that playPause stopped: suspending them would end it.
+        let live = tabs.filter { $0.view != nil && !config.keepsAlive($0.url) && $0.playing.isEmpty && !$0.paused }
         guard live.count > max(1, config.liveTabs) else { return }
         for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(live.count - max(1, config.liveTabs)) where tab !== current {
             suspend(tab)
@@ -462,7 +506,14 @@ final class Browser {
         tab.view = nil
         tab.loading = false
         tab.unresponsive = false
+        tab.playing = []
+        tab.paused = false
         gtk_stack_remove(P(stack), P(v))
+        if let u = tab.ucm {
+            webkit_user_content_manager_unregister_script_message_handler(P(u), "lean", leanWorld)
+            g_object_unref(raw(u))
+        }
+        tab.ucm = nil
     }
 
     /// `autoSuspendMinutes`: once a minute, tabs not shown for that long give up their web view.
@@ -481,7 +532,8 @@ final class Browser {
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in tabs where t !== current && t.view != nil && !t.loading && t.shown < limit && !config.keepsAlive(t.url) {
+        for t in tabs where t !== current && t.view != nil && !t.loading && t.shown < limit && !config.keepsAlive(t.url)
+            && t.playing.isEmpty && !t.paused {
             suspend(t)
             changed = true
         }
@@ -500,7 +552,7 @@ final class Browser {
 
     private func close(_ tab: Tab) {
         guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
-        closed.append(SessionTab(url: tab.url, title: tab.title, jiraStatus: nil, jiraColor: nil, group: tab.group))
+        closed.append(sessionTab(tab))
         if closed.count > 30 { closed.removeFirst() }
         let order = visibleOrder()
         let pos = order.firstIndex { $0 === tab } ?? 0
@@ -532,6 +584,8 @@ final class Browser {
         var group: String
         var label: String?
         var kind: String
+        /// Indexes into `config.environments`: the marks (TEST, PROD, LOCAL) of the address.
+        var envs: [Int] = []
     }
 
     /// Places by address, so a sidebar rebuild does not parse every address again. Cleared on config load.
@@ -554,13 +608,98 @@ final class Browser {
             let name = String(key[..<dash])
             group = config.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.name ?? name
         }
-        let p = Place(group: group, label: label, kind: key != nil ? "jira" : (label ?? URLComponents(string: url)?.host ?? ""))
+        let p = Place(group: group, label: label, kind: key != nil ? "jira" : (label ?? URLComponents(string: url)?.host ?? ""),
+                      envs: environmentIndexes(url))
         if places.count > 2000 { places.removeAll() }
         places[url] = p
         return p
     }
 
     private func group(ofURL url: String) -> String { place(url).group }
+
+    /// The marks whose patterns are in the host (with port); one per axis, the first that matches.
+    private func environmentIndexes(_ url: String) -> [Int] {
+        guard let c = URLComponents(string: url), var host = c.host?.lowercased() else { return [] }
+        if let port = c.port { host += ":\(port)" }
+        var taken: Set<String> = []
+        var found: [Int] = []
+        for (i, e) in config.environments.enumerated() {
+            let axis = e.axis ?? "where"
+            if taken.contains(axis) { continue }
+            if e.patterns.contains(where: { !$0.isEmpty && host.contains($0.lowercased()) }) {
+                taken.insert(axis)
+                found.append(i)
+            }
+        }
+        return found
+    }
+
+    private func environments(_ url: String) -> [Environment] {
+        place(url).envs.compactMap { $0 < config.environments.count ? config.environments[$0] : nil }
+    }
+
+    /// The marks as Pango markup: a small tag in the mark's colour; `compact` shows a mark that has
+    /// a symbol as that symbol (the sidebar), else every mark as a tag (the status line).
+    private func marks(_ url: String, dimmed: Bool, compact: Bool) -> String {
+        let list = environments(url)
+        if list.isEmpty { return "" }
+        let ordered = compact ? list.filter { $0.symbol?.isEmpty == false } + list.filter { $0.symbol?.isEmpty != false } : list
+        return ordered.map { e -> String in
+            let color = RGB(hex: e.color) ?? theme.accent
+            let ink = dimmed ? color.blend(theme.sidebar, 0.35) : color
+            if compact, let symbol = e.symbol, !symbol.isEmpty {
+                return "<span foreground=\"\(ink.hex)\">\(escape(symbol))</span>"
+            }
+            let fill = theme.sidebar.blend(color, dimmed ? 0.14 : 0.24)
+            return "<span background=\"\(fill.hex)\" foreground=\"\(ink.hex)\" size=\"72%\" weight=\"bold\" letter_spacing=\"600\"> \(escape(e.name.uppercased())) </span>"
+        }.joined(separator: " ") + " "
+    }
+
+    /// A page on a test or production system gets a frame in that mark's colour (`frameWidth`).
+    private let frameCss = gtk_css_provider_new()
+    private var frameKey = ""
+
+    private func updateFrame() {
+        var key = ""
+        if config.frameWidth > 0, let c = current, let env = environments(c.url).first(where: { $0.framesPage }),
+           let color = RGB(hex: env.color) {
+            key = "\(config.frameWidth)px solid \(color.hex)"
+        }
+        if key == frameKey { return }
+        frameKey = key
+        gtk_css_provider_load_from_string(frameCss, key.isEmpty ? "" : ".page-frame { border: \(key); }")
+    }
+
+    // MARK: Jira status
+
+    /// Sign and colour of an issue: a diamond in the status colour while it is open or in progress
+    /// (yellow while in review), a tick when done, a struck circle in grey when cancelled.
+    private func jiraLook(_ status: (name: String, color: String)) -> (sign: String, color: String) {
+        let name = status.name.lowercased()
+        let dropped = ["cancel", "abgebrochen", "storn", "reject", "abgelehnt", "won't", "wont", "declin", "verworfen"]
+        if dropped.contains(where: { name.contains($0) }) { return ("⊘", theme.dim.hex) }
+        if status.color.lowercased() == "#22a06b" { return ("✓", status.color) }
+        if name.contains("review") { return ("◆", "#E2B203") }
+        return ("◆", status.color)
+    }
+
+    /// Asks Jira (from the tab's page, with its sign-in) for the status of the issue the tab shows.
+    private func updateJira(_ tab: Tab, force: Bool) {
+        guard let key = Grouping.issueKey(tab.url, jiraHost: config.jiraHost) else {
+            if tab.jiraKey != nil || tab.jiraStatus != nil { tab.jiraKey = nil; tab.jiraStatus = nil; refresh() }
+            return
+        }
+        if !force && key == tab.jiraKey { return }
+        tab.jiraKey = key
+        guard let view = tab.view else { return }
+        callAsync(view, "const key = \(Scripts.literal(key));\n" + Scripts.jiraStatus) { [weak self, weak tab] result in
+            guard let self, let tab, tab.jiraKey == key, let text = result.string, !text.isEmpty else { return }
+            let parts = text.split(separator: "|").map(String.init)
+            let category = parts.count > 1 ? parts[1] : ""
+            tab.jiraStatus = (parts[0], ["new": "#8590A2", "indeterminate": "#1D7AFC", "done": "#22A06B"][category] ?? "#8590A2")
+            self.refresh()
+        }
+    }
 
     private func label(of tab: Tab) -> String {
         if let l = place(tab.url).label { return l + "  " + tab.title }
@@ -633,6 +772,10 @@ final class Browser {
         rowTabs = []
         rowGroups = []
         var selected: Int?
+        // Pages open in more than one tab; :dedupe closes the extra ones.
+        var seen: Set<String> = []
+        var twice: Set<String> = []
+        for t in tabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
         for g in groupOrder() {
             let members = members(g)
             let folded = collapsed.contains(g)
@@ -655,10 +798,18 @@ final class Browser {
                 let dot = live ? color : (RGB(hex: color).map { $0.blend(theme.sidebar, 0.35).hex } ?? color)
                 let ink = live ? theme.foreground.hex : theme.dim.hex
                 let l = gtk_label_new(nil)
-                // ↻ while it loads, ✕ when its process does not answer.
-                let sign = t.unresponsive ? "✕" : t.loading ? "↻" : live ? "●" : "○"
-                gtk_label_set_markup(OpaquePointer(l), "<span foreground=\"\(dot)\" size=\"80%\">\(sign)</span>  "
-                                     + "<span foreground=\"\(ink)\">\(escape(label(of: t)))</span>")
+                // ↻ while it loads, ✕ when its process does not answer. A Jira issue carries the
+                // sign of its status, so a finished one is not taken for a green project dot.
+                let jira = live || config.jiraStatusWhenSuspended ? t.jiraStatus : nil
+                let look = jira.map { jiraLook($0) }
+                let sign = t.unresponsive ? "✕" : t.loading ? "↻" : look?.sign ?? (live ? "●" : "○")
+                var markup = "<span foreground=\"\(look?.color ?? dot)\" size=\"80%\">\(sign)</span>  "
+                markup += marks(t.url, dimmed: !live, compact: true)
+                if !t.playing.isEmpty { markup += "<span foreground=\"\(theme.accent.hex)\">♪</span> " }
+                if !twice.isEmpty, let k = pageKey(t.url), twice.contains(k) { markup += "<span foreground=\"\(theme.hint.hex)\">◫</span> " }
+                markup += "<span foreground=\"\(ink)\">\(escape(label(of: t)))</span>"
+                if let st = jira, let look { markup += "  <span foreground=\"\(look.color)\" size=\"85%\">\(escape(st.name))</span>" }
+                gtk_label_set_markup(OpaquePointer(l), markup)
                 gtk_label_set_xalign(OpaquePointer(l), 0)
                 gtk_label_set_ellipsize(OpaquePointer(l), PANGO_ELLIPSIZE_END)
                 gtk_widget_set_tooltip_text(l, t.url)
@@ -696,10 +847,15 @@ final class Browser {
         let live = tabs.filter { $0.view != nil }.count
         if current?.loading ?? false { text += "loading   " }
         text += "\(tabs.count) \(tabs.count == 1 ? "tab" : "tabs"), \(live) live   "
+        // What plays out of sight, so the source of a sound is never a search.
+        if let t = playingTabs.first(where: { $0 !== current }) {
+            let name = title(t)
+            text += escape("♪ " + (name.count > 40 ? String(name.prefix(39)) + "…" : name)) + "   "
+        }
         if let f = flashText {
             text += "<span foreground=\"\(theme.foreground.hex)\">\(escape(f))</span>"
         } else if let c = current {
-            text += escape(c.url)
+            text += marks(c.url, dimmed: false, compact: false) + escape(c.url)
         }
         if !keys.pending.isEmpty { text += "   <span foreground=\"\(theme.hint.hex)\">\(escape(keys.pending))</span>" }
         gtk_label_set_markup(OpaquePointer(status), text)
@@ -738,11 +894,189 @@ final class Browser {
         evaluate(current?.view, source, done)
     }
 
-    /// Messages from the page scripts; only the focus report so far.
-    private func message(_ value: OpaquePointer?) {
-        guard jsProperty(value, "type").string == "focus", case .bool(let editable) = jsProperty(value, "editable"),
-              mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findOpen else { return }
-        setMode(editable ? .insert : .normal)
+    /// Messages from the page scripts of `tab`: focus, and what plays where.
+    private func message(_ value: OpaquePointer?, from tab: Tab) {
+        switch jsProperty(value, "type").string {
+        case "focus":
+            guard tab === current, case .bool(let editable) = jsProperty(value, "editable"),
+                  mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findOpen else { return }
+            setMode(editable ? .insert : .normal)
+        case "media":
+            guard let frame = jsProperty(value, "frame").string, case .bool(let on) = jsProperty(value, "playing") else { return }
+            if on {
+                if tab.playing.isEmpty { tab.playingSince = Date() }
+                tab.playing.insert(frame)
+                tab.paused = false
+            } else {
+                tab.playing.remove(frame)
+            }
+            refresh()
+        case "mediaPosition", "mediaAsk":
+            guard config.resumeMedia, let url = jsProperty(value, "url").string,
+                  case .number(let duration) = jsProperty(value, "duration") else { return }
+            if case .number(let time) = jsProperty(value, "time") {
+                // Near the start or the end there is nothing to return to.
+                if time > 10 && time < duration - 10 { tab.mediaPosition = (url, time, duration) }
+                else if let p = tab.mediaPosition, sameMedia(p.url, url) { tab.mediaPosition = nil }
+            } else {
+                // Always answered, also with "nothing kept" (-1): the page reports positions only after it.
+                // Lean reaches only the top frame here; media.js passes the answer down to the one asking.
+                let kept = tab.mediaPosition.flatMap { sameMedia($0.url, url) && abs($0.duration - duration) < 2 ? $0.time : nil }
+                evaluate(tab.view, "window.__leanMedia && window.__leanMedia.all('seek', [\(kept ?? -1), \(duration)])")
+            }
+        default: break
+        }
+    }
+
+    // MARK: media
+
+    /// Whether two addresses show the same video: same site and path, and the same `v` where
+    /// there is one. YouTube adds and drops other parameters while it loads.
+    private func sameMedia(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        guard let x = URLComponents(string: a), let y = URLComponents(string: b),
+              x.host == y.host, x.path == y.path else { return false }
+        func video(_ c: URLComponents) -> String? { c.queryItems?.first { $0.name == "v" }?.value }
+        return video(x) == video(y)
+    }
+
+    /// Tabs that play something with sound, the one that started last first.
+    private var playingTabs: [Tab] {
+        tabs.filter { !$0.playing.isEmpty }.sorted { $0.playingSince > $1.playingSince }
+    }
+
+    private func title(_ t: Tab) -> String { t.title.isEmpty ? t.url : t.title }
+
+    /// gm: pauses every playing tab, or starts again what this last paused.
+    private func playPause() {
+        let now = playingTabs
+        if !now.isEmpty {
+            for t in now {
+                t.paused = true
+                evaluate(t.view, "window.__leanMedia && window.__leanMedia.all('pause')")
+            }
+            flash("Paused: " + title(now[0]))
+            return
+        }
+        let paused = tabs.filter { $0.paused && $0.view != nil }
+        guard !paused.isEmpty else { flash("Nothing is playing"); return }
+        for t in paused {
+            evaluate(t.view, "window.__leanMedia && window.__leanMedia.all('resume')")
+            t.paused = false
+        }
+        flash("Playing: " + title(paused[0]))
+    }
+
+    /// gM: shows the tab that is playing (not the one in front), or the one `playPause` stopped.
+    private func goToPlaying() {
+        let target = playingTabs.first { $0 !== current } ?? tabs.first { $0.paused && $0 !== current }
+        guard let target else { flash(playingTabs.isEmpty ? "Nothing is playing" : "This tab is the one playing"); return }
+        select(target)
+    }
+
+    // MARK: duplicates and once-only sites
+
+    /// Page keys by address, so the sidebar rebuild does not parse every address again. Cleared on config load.
+    private var pageKeys: [String: String] = [:]
+
+    /// What makes two tabs the same page (see `Grouping.pageKey`); nil for empty tabs and the homepage.
+    private func pageKey(_ url: String) -> String? {
+        if let k = pageKeys[url] { return k.isEmpty ? nil : k }
+        let k = url == config.homepage ? nil : Grouping.pageKey(url, jiraHost: config.jiraHost)
+        if pageKeys.count > 2000 { pageKeys.removeAll() }
+        pageKeys[url] = k ?? ""
+        return k
+    }
+
+    /// The page a second open was just refused for, and when: asking again at once goes through.
+    private var refusedDuplicate: (key: String, at: Date)?
+
+    /// The tab that already shows the page of `url`, if `noDuplicates` is on. Asking for the same
+    /// page a second time within a few seconds returns nil: then the second tab is wanted.
+    private func duplicate(of url: String, except: Tab? = nil) -> Tab? {
+        guard config.noDuplicates, let key = pageKey(url),
+              let has = tabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
+        if let r = refusedDuplicate, r.key == key, Date().timeIntervalSince(r.at) < 6 {
+            refusedDuplicate = nil
+            return nil
+        }
+        refusedDuplicate = (key, Date())
+        return has
+    }
+
+    private func showDuplicate(_ tab: Tab) -> Tab {
+        select(tab)
+        flash("already open: switched to its tab (open it again for a second one)")
+        return tab
+    }
+
+    /// The tab of a once-only site (`singleTab`) that is open already.
+    private func singleTab(for url: String, except: Tab? = nil) -> Tab? {
+        guard config.singleTabOn, let entry = config.singleTab.first(where: { Config.site($0, covers: url) }) else { return nil }
+        return tabs.first { $0 !== except && Config.site(entry, covers: $0.url) }
+    }
+
+    private func showSingle(_ tab: Tab) -> Tab {
+        select(tab)
+        flash((URLComponents(string: tab.url)?.host ?? "this site") + " is already open: switched to its tab")
+        return tab
+    }
+
+    /// Closes the extra tabs of pages that are open more than once. Of each page the tab on
+    /// screen stays, else a live one, else the one used last.
+    private func closeDuplicates() {
+        var byPage: [String: [Tab]] = [:]
+        for t in tabs { if let k = pageKey(t.url) { byPage[k, default: []].append(t) } }
+        var count = 0
+        for group in byPage.values where group.count > 1 {
+            func rank(_ t: Tab) -> Int { t === current ? 2 : t.view != nil ? 1 : 0 }
+            let keep = group.max { (rank($0), $0.shown) < (rank($1), $1.shown) }
+            for t in group where t !== keep { close(t); count += 1 }
+        }
+        flash(count == 0 ? "no page is open twice" : count == 1 ? "closed 1 duplicate tab; X brings it back" : "closed \(count) duplicate tabs; X brings them back")
+    }
+
+    // MARK: cache
+
+    /// gc: removes what WebKit cached for the current tab's site and loads the page anew.
+    /// `everything` (`:cc all`) also removes cookies and storage, which signs the site out.
+    private func clearCache(everything: Bool) {
+        guard let tab = current, tab.view != nil, let host = URLComponents(string: tab.url)?.host?.lowercased() else {
+            flash("Clear cache: no site in this tab")
+            return
+        }
+        let manager = webkit_network_session_get_website_data_manager(P(session))
+        let types = everything ? WEBKIT_WEBSITE_DATA_ALL : WebKitWebsiteDataTypes(rawValue:
+            WEBKIT_WEBSITE_DATA_MEMORY_CACHE.rawValue | WEBKIT_WEBSITE_DATA_DISK_CACHE.rawValue
+            | WEBKIT_WEBSITE_DATA_OFFLINE_APPLICATION_CACHE.rawValue | WEBKIT_WEBSITE_DATA_SERVICE_WORKER_REGISTRATIONS.rawValue
+            | WEBKIT_WEBSITE_DATA_DOM_CACHE.rawValue)
+        let (fetched, data) = asyncCallback { [weak self, weak tab] _, res in
+            let all = webkit_website_data_manager_fetch_finish(manager, res, nil)
+            // A record is named after the site (example.com), which covers its subdomains.
+            var mine: UnsafeMutablePointer<GList>?
+            var site = host
+            var node = all
+            while let n = node {
+                if let c = webkit_website_data_get_name(OpaquePointer(n.pointee.data)) {
+                    let name = String(cString: c).lowercased()
+                    if host == name || host.hasSuffix("." + name) { mine = g_list_append(mine, n.pointee.data); site = name }
+                }
+                node = n.pointee.next
+            }
+            let done = { [weak self, weak tab] in
+                g_list_free(mine)
+                g_list_free_full(all) { webkit_website_data_unref(OpaquePointer($0)) }
+                if let v = tab?.view { webkit_web_view_reload_bypass_cache(P(v)) }
+                self?.flash(everything ? "Cache, cookies and storage of \(site) removed" : "Cache of \(site) removed")
+            }
+            guard mine != nil else { done(); return }
+            let (removed, data2) = asyncCallback { _, res2 in
+                _ = webkit_website_data_manager_remove_finish(manager, res2, nil)
+                done()
+            }
+            webkit_website_data_manager_remove(manager, types, mine, nil, removed, data2)
+        }
+        webkit_website_data_manager_fetch(manager, types, nil, fetched, data)
     }
 
     private func handleKey(_ keyval: UInt32, _ state: UInt32) -> Bool {
@@ -1026,8 +1360,16 @@ final class Browser {
         case .closeTab: if let c = current { close(c) }
         case .restoreTab:
             guard let c = closed.popLast() else { flash("no closed tab"); break }
+            // A once-only site or a page that is open again by now: its tab is shown instead.
+            if let has = singleTab(for: c.url) { _ = showSingle(has); break }
+            if config.noDuplicates, let key = pageKey(c.url), let has = tabs.first(where: { pageKey($0.url) == key }) {
+                closed.append(c)
+                _ = showDuplicate(has)
+                break
+            }
             let tab = newTab(url: c.url, title: c.title)
             tab.group = c.group
+            restoreExtras(tab, c)
             select(tab)
         case .moveTabUp, .moveTabDown:
             guard let c = current else { break }
@@ -1043,7 +1385,7 @@ final class Browser {
         case .openNewTab: openPalette(text: "", newTab: true, placeholder: "Open in new tab")
         case .blankTab: run(.openNewTab, argument: "about:blank")
         case .editUrl: openPalette(text: current?.url ?? "", newTab: false, placeholder: "Edit URL")
-        case .tabSearch: tabPalette()
+        case .tabSearch: tabPalette(text: "", jira: false)
         case .command: commandPalette()
         case .hints, .hintsNewTab, .hintsCopy:
             let chars = config.hintChars.filter { $0.isLetter || $0.isNumber }
@@ -1102,15 +1444,24 @@ final class Browser {
             } else {
                 flash("no themes found: put Ghostty theme files into ~/.config/lean/themes")
             }
+        case .clearCache: clearCache(everything: argument.lowercased() == "all")
+        case .playPause: playPause()
+        case .goToPlaying: goToPlaying()
+        case .closeDuplicates: closeDuplicates()
+        case .jiraSearch:
+            if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
+            tabPalette(text: argument.isEmpty ? "j " : "j " + argument, jira: true)
         case .togglePaint, .extensionPopup, .passbolt,
              .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane,
-             .closeOtherPanes, .kittens, .adblockSite, .clearCache, .playPause, .goToPlaying, .jiraSearch, .closeDuplicates,
+             .closeOtherPanes, .kittens, .adblockSite,
              .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
 
     private func navigate(_ tab: Tab, to url: String) {
+        if let has = singleTab(for: url, except: tab) { _ = showSingle(has); return }
+        if let has = duplicate(of: url, except: tab) { _ = showDuplicate(has); return }
         tab.url = url
         if let v = tab.view { webkit_web_view_load_uri(P(v), url) } else { select(tab) }
         focusPage()
@@ -1150,17 +1501,119 @@ final class Browser {
         if newTab || current == nil { select(self.newTab(url: url)) } else if let c = current { navigate(c, to: url) }
     }
 
-    private func tabPalette() {
+    /// The tab search. With the Jira search on (`jiraSearch`, or `jira` for gj), text after the
+    /// prefix `j ` is also looked up in Jira; the issues it finds come below the tabs.
+    private func tabPalette(text: String, jira: Bool) {
         pickingDownloads = false
-        palette.show(placeholder: "Search tabs", items: { [weak self] typed in
+        let searchesJira = (config.jiraSearch || jira) && !config.jiraHost.isEmpty
+        jiraQuery = ""
+        jiraRows = []
+        palette.show(placeholder: searchesJira ? "Search tabs   ·   j text: search Jira" : "Search tabs", text: text, items: { [weak self] typed in
             guard let self else { return [] }
-            let q = typed.lowercased()
-            return self.visibleOrder().filter {
-                q.isEmpty || $0.title.lowercased().contains(q) || $0.url.lowercased().contains(q)
-            }.map { tab in
-                PaletteItem(title: self.label(of: tab), detail: self.group(of: tab)) { [weak self] in self?.select(tab) }
+            var q = typed.lowercased()
+            if searchesJira, q.hasPrefix("j ") {
+                q = String(q.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+                self.searchJira(q)
             }
+            let rows = self.visibleOrder().filter {
+                q.isEmpty || $0.title.lowercased().contains(q) || $0.url.lowercased().contains(q)
+            }.map { tab -> PaletteItem in
+                let jira = tab.view != nil || self.config.jiraStatusWhenSuspended ? tab.jiraStatus : nil
+                let detail = self.group(of: tab) + (jira.map { "  " + $0.name } ?? "")
+                return PaletteItem(title: self.label(of: tab), detail: detail) { [weak self] in self?.select(tab) }
+            }
+            return rows + (searchesJira && typed.lowercased().hasPrefix("j ") ? self.jiraRows : [])
         }, fallback: nil)
+    }
+
+    // MARK: Jira search
+
+    private var jiraQuery = ""
+    private var jiraRows: [PaletteItem] = []
+    private var cancelJira: (() -> Void)?
+    private var jiraCancellable: OpaquePointer?
+    /// For the Jira search only: no cookie jar and no cache of its own; redirects are refused per
+    /// request, so the Jira cookies never travel to another address than the one asked.
+    private lazy var soup: OpaquePointer = O(soup_session_new())!
+
+    /// Asks Jira's issue picker for `query` (what followed `j `) once the typing pauses. Text
+    /// without the prefix is never sent anywhere: a tab search can be for something private. The
+    /// request carries the cookies Lean's own store has for `jiraHost` and goes there only;
+    /// without a sign-in there nothing is asked.
+    private func searchJira(_ query: String) {
+        guard query != jiraQuery else { return }
+        jiraQuery = query
+        jiraRows = []
+        cancelJira?()
+        if let c = jiraCancellable { g_cancellable_cancel(P(c)); g_object_unref(raw(c)); jiraCancellable = nil }
+        guard query.count >= 2, var comps = URLComponents(string: config.address(for: config.jiraHost)), comps.host != nil else { return }
+        comps.path = ""
+        comps.query = nil
+        comps.fragment = nil
+        let root = comps.string ?? ""
+        comps.path = "/rest/api/2/issue/picker"
+        // Without `currentJQL` the picker only looks through the issues viewed lately; the empty
+        // one stands for all issues.
+        comps.queryItems = [URLQueryItem(name: "query", value: query), URLQueryItem(name: "currentJQL", value: ""),
+                            URLQueryItem(name: "showSubTasks", value: "true")]
+        guard let url = comps.string else { return }
+        cancelJira = after(0.3) { [weak self] in
+            guard let self, self.palette.isOpen, self.jiraQuery == query else { return }
+            let cancellable = O(g_cancellable_new())!
+            self.jiraCancellable = cancellable
+            let cookies = webkit_network_session_get_cookie_manager(P(self.session))
+            let (gotCookies, data) = asyncCallback { [weak self] _, res in
+                let list = webkit_cookie_manager_get_cookies_finish(cookies, res, nil)
+                var slist: UnsafeMutablePointer<GSList>?
+                var node = list
+                while let n = node { slist = g_slist_append(slist, n.pointee.data); node = n.pointee.next }
+                let header = slist == nil ? nil : takeString(soup_cookies_to_cookie_header(slist))
+                g_slist_free(slist)
+                g_list_free_full(list) { soup_cookie_free(OpaquePointer($0)) }
+                guard let self, let header, !header.isEmpty, self.palette.isOpen, self.jiraQuery == query else { return }
+                self.askJira(url, cookie: header, root: root, query: query, cancellable: cancellable)
+            }
+            webkit_cookie_manager_get_cookies(cookies, url, P(cancellable), gotCookies, data)
+        }
+    }
+
+    private func askJira(_ url: String, cookie: String, root: String, query: String, cancellable: OpaquePointer) {
+        guard let message = soup_message_new("GET", url) else { return }
+        soup_message_set_flags(message, SOUP_MESSAGE_NO_REDIRECT)
+        let headers = soup_message_get_request_headers(message)
+        soup_message_headers_append(headers, "Cookie", cookie)
+        soup_message_headers_append(headers, "Accept", "application/json")
+        let (done, data) = asyncCallback { [weak self] obj, res in
+            let bytes = soup_session_send_and_read_finish(P(obj), res, nil)
+            let status = soup_message_get_status(message).rawValue
+            g_object_unref(raw(O(message)))
+            var body = Data()
+            if let bytes {
+                var size = 0
+                if let p = g_bytes_get_data(bytes, &size) { body = Data(bytes: p, count: size) }
+                g_bytes_unref(bytes)
+            }
+            guard let self, status == 200, self.palette.isOpen, self.jiraQuery == query,
+                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let sections = json["sections"] as? [[String: Any]] else { return }
+            var found: [(key: String, summary: String)] = []
+            for issue in sections.flatMap({ $0["issues"] as? [[String: Any]] ?? [] }) {
+                guard let key = issue["key"] as? String, !found.contains(where: { $0.key == key }) else { continue }
+                found.append((key, issue["summaryText"] as? String ?? ""))
+            }
+            // An issue that is open as a tab is in the list already.
+            let open = Set(self.tabs.compactMap { $0.jiraKey })
+            self.jiraRows = found.filter { !open.contains($0.key) }.prefix(12).map { hit in
+                let address = root + "/browse/" + hit.key
+                return PaletteItem(title: "◇ " + hit.key + "  " + hit.summary, detail: "Jira · " + address) { [weak self] in
+                    self?.openTyped(address, newTab: true)
+                }
+            }
+            self.palette.reload()
+            // Said in the status line, so an empty list is not taken for a search that did not run.
+            if found.isEmpty { self.flash("Jira: no issue found for " + query) }
+        }
+        soup_session_send_and_read_async(P(soup), message, G_PRIORITY_DEFAULT, P(cancellable), done, data)
     }
 
     private func commandPalette() {
@@ -1333,6 +1786,7 @@ final class Browser {
         for st in s.tabs {
             let t = Tab(url: st.url, title: st.title)
             t.group = st.group
+            restoreExtras(t, st)
             tabs.append(t)
         }
         if !tabs.isEmpty { select(tabs[max(0, min(s.current, tabs.count - 1))]) }
@@ -1340,10 +1794,21 @@ final class Browser {
 
     func present() { gtk_window_present(P(window)) }
 
+    /// What a saved tab brings besides its address: the Jira status and where its video was.
+    private func restoreExtras(_ tab: Tab, _ saved: SessionTab) {
+        if let name = saved.jiraStatus, let color = saved.jiraColor { tab.jiraStatus = (name, color) }
+        if let u = saved.mediaURL, let t = saved.mediaTime, let d = saved.mediaDuration { tab.mediaPosition = (u, t, d) }
+    }
+
+    private func sessionTab(_ t: Tab) -> SessionTab {
+        SessionTab(url: t.url, title: t.title, jiraStatus: t.jiraStatus?.name, jiraColor: t.jiraStatus?.color, group: t.group,
+                   mediaURL: t.mediaPosition?.url, mediaTime: t.mediaPosition?.time, mediaDuration: t.mediaPosition?.duration)
+    }
+
     /// Saves the tabs and the notepad's text.
     func saveSession() {
         note.flush()
-        let s = Session(tabs: tabs.map { SessionTab(url: $0.url, title: $0.title, jiraStatus: nil, jiraColor: nil, group: $0.group) },
+        let s = Session(tabs: tabs.map { sessionTab($0) },
                         current: tabs.firstIndex { $0 === current } ?? 0,
                         collapsed: collapsed.sorted(), closed: closed, layout: nil)
         do {

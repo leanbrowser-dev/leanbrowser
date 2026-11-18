@@ -163,6 +163,19 @@ func after(_ seconds: Double, _ f: @escaping () -> Void) -> () -> Void {
     }
 }
 
+// MARK: async calls
+
+/// A GAsyncReadyCallback that runs `f` once with the source object and the result.
+func asyncCallback(_ f: @escaping (OpaquePointer?, OpaquePointer?) -> Void) -> (GAsyncReadyCallback, gpointer) {
+    let data = Unmanaged.passRetained(Box(f) as AnyObject).toOpaque()
+    let callback: GAsyncReadyCallback = { obj, res, d in
+        let box = Unmanaged<AnyObject>.fromOpaque(d!)
+        (box.takeUnretainedValue() as! Box<(OpaquePointer?, OpaquePointer?) -> Void>).f(OpaquePointer(obj), res)
+        box.release()
+    }
+    return (callback, data)
+}
+
 // MARK: clipboard
 
 /// Reads the clipboard's text; GTK delivers it later, on the main loop.
@@ -216,6 +229,20 @@ func evaluate(_ view: Widget?, _ source: String, _ done: ((JSResult) -> Void)? =
         box.release()
     }
     webkit_web_view_evaluate_javascript(P(view), source, -1, leanWorld, nil, nil, callback, data)
+}
+
+/// Runs `body` as the body of an async function in Lean's world of `view` and hands over what
+/// its promise resolves to.
+func callAsync(_ view: Widget?, _ body: String, _ done: @escaping (JSResult) -> Void) {
+    guard let view else { return }
+    let (callback, data) = asyncCallback { obj, res in
+        var error: UnsafeMutablePointer<GError>?
+        let value = webkit_web_view_call_async_javascript_function_finish(P(obj), res, &error)
+        if let error { g_error_free(error) }
+        done(jsResult(value))
+        if let value { g_object_unref(raw(value)) }
+    }
+    webkit_web_view_call_async_javascript_function(P(view), body, -1, nil, leanWorld, nil, nil, callback, data)
 }
 
 /// A property of a JSCValue object as a string or boolean (for messages from the page scripts).

@@ -74,12 +74,12 @@ What each version has. A feature is finished when both have it; until then it ge
 | `accentFromProject`, `opacity` | yes | yes; `opacity` needs a compositor (Hyprland), which also does the blur |
 | Mouse: dragging tabs and the sidebar edge, folding a group or editing the URL by click | yes | yes |
 | Menu shortcuts | Cmd | Ctrl, see below; no menu bar |
-| Jira status, environment marks | yes | not yet |
+| Jira status, environment marks, page frame for test and production systems | yes | yes |
 | Paint mode, kittens | yes | not yet |
-| Clear cache of the current site (`gc`) | yes | not yet |
-| Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | not yet |
-| Closing duplicate tabs (`noDuplicates`), once-only sites | yes | not yet |
-| Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | not yet |
+| Clear cache of the current site (`gc`) | yes | yes |
+| Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | yes, also in embedded players |
+| Closing duplicate tabs (`noDuplicates`), once-only sites | yes | yes; the duplicate sign is `◫` |
+| Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Search across the settings window | yes | only on the Keys page |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 
@@ -679,15 +679,13 @@ Linux, behind the Mac (see the table under "Linux (early)"):
 | 25 | Workspaces | not yet |
 | 26 | MCP server for Claude Code | not yet |
 | 27 | Passbolt hand-off | not yet |
-| 28 | Jira status, marks and page frame for test and production systems | not yet |
-| 29 | Paint mode, kittens | not yet |
-| 30 | Clear cache (`gc`), the sign for a playing tab with `gm` `gM` | not yet |
-| 31 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
-| 32 | Flatpak or a distribution package | none; the release is a tar file |
+| 28 | Paint mode, kittens | not yet |
+| 29 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
+| 30 | Flatpak or a distribution package | none; the release is a tar file |
 
 Handing Lean out (see `docs/open-source.md`):
 
 | # | Topic | State |
 | --- | --- | --- |
-| 33 | Licence file and `SECURITY.md` | missing |
-| 34 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |
+| 31 | Licence file and `SECURITY.md` | missing |
+| 32 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |

@@ -314,7 +314,18 @@ final class Settings {
             ("", check("Inside a group, keep Jira issues together and tabs of one system together", c.clusterTabs) { [weak self] v in
                 self?.set("clusterTabs", v)
             }),
-            ("", note("The Jira status in the sidebar is not in the Linux version yet."))
+            ("", check("Suspended Jira tabs keep showing their last status", c.jiraStatusWhenSuspended) { [weak self] v in
+                self?.set("jiraStatusWhenSuspended", v)
+            }),
+            ("", check("Tab search: j and a text searches Jira (the text is sent to the Jira host)", c.jiraSearch) { [weak self] v in
+                self?.set("jiraSearch", v)
+            }),
+            ("Tabs", check("Do not open a page that is open already: switch to its tab", c.noDuplicates) { [weak self] v in
+                self?.set("noDuplicates", v)
+            }),
+            ("", check("Videos go on where they were after a reload or restart", c.resumeMedia) { [weak self] v in
+                self?.set("resumeMedia", v)
+            })
         ])
     }
 

@@ -84,7 +84,12 @@
         });
     }, 10000);
 
-    window.__leanMedia = {
+    var commands = {
+        pause: function () {
+            var now = Array.from(playing);
+            if (now.length) { last = now; }
+            now.forEach(function (el) { try { el.pause(); } catch (e) {} });
+        },
         resume: function () {
             last.forEach(function (el) { try { el.play(); } catch (e) {} });
         },
@@ -95,6 +100,34 @@
                 answered.set(el, el.duration);
                 if (time >= 0 && lasting(el) && Math.abs(el.currentTime - time) > 5) { el.currentTime = time; }
             });
+        }
+    };
+
+    // Linux: WebKitGTK runs Lean's scripts in the top frame only, so a command is passed on to
+    // the frames below. Each frame takes it only from its parent and with the key Lean put into
+    // this world at start (`__leanKey`); without that key (the Mac) nothing is passed on.
+    function relay(name, args) {
+        for (var i = 0; i < window.frames.length; i++) {
+            try { window.frames[i].postMessage({ leanMedia: name, args: args, key: window.__leanKey }, "*"); } catch (e) {}
+        }
+    }
+    window.addEventListener("message", function (event) {
+        var d = event.data;
+        if (!window.__leanKey || !d || d.key !== window.__leanKey || event.source !== window.parent
+            || !Object.prototype.hasOwnProperty.call(commands, d.leanMedia)) { return; }
+        commands[d.leanMedia].apply(null, d.args || []);
+        relay(d.leanMedia, d.args);
+    });
+
+    window.__leanMedia = {
+        resume: commands.resume,
+        seek: commands.seek,
+        pause: commands.pause,
+        // A command for this frame and every frame below it.
+        all: function (name, args) {
+            if (!Object.prototype.hasOwnProperty.call(commands, name)) { return; }
+            commands[name].apply(null, args || []);
+            relay(name, args);
         }
     };
 })();

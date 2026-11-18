@@ -81,6 +81,15 @@ final class Palette {
 
     private var text: String { String(cString: gtk_editable_get_text(OpaquePointer(entry))) }
 
+    /// Asks the source again for the same text, for lines that arrived later (the Jira search).
+    /// The highlighted line stays where it was.
+    func reload() {
+        guard isOpen else { return }
+        let at = gtk_list_box_get_selected_row(P(list)).map { Int(gtk_list_box_row_get_index($0)) } ?? 0
+        update()
+        if at > 0, at < items.count { gtk_list_box_select_row(P(list), gtk_list_box_get_row_at_index(P(list), Int32(at))) }
+    }
+
     private func update() {
         items = Array(source(text).prefix(40))
         gtk_list_box_remove_all(P(list))
