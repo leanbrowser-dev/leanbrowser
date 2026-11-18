@@ -314,7 +314,11 @@ final class Settings {
             ("", check("Inside a group, keep Jira issues together and tabs of one system together", c.clusterTabs) { [weak self] v in
                 self?.set("clusterTabs", v)
             }),
-            ("", note("The Jira status in the sidebar is not in the Linux version yet."))
+            ("", note("The Jira status in the sidebar is not in the Linux version yet.")),
+            ("MCP port", text(String(c.mcpPort), width: 80) { [weak self] v in
+                if let p = Int(v), p >= 0, p < 65536 { self?.set("mcpPort", p) }
+            }),
+            ("", note("Port of the Claude Code endpoint on 127.0.0.1; 0 turns it off. Applies after a restart."))
         ])
     }
 

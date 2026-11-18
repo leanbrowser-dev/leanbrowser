@@ -60,10 +60,10 @@ What each version has. A feature is finished when both have it; until then it ge
 | Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
-| Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, Passbolt, MCP, paint mode) |
+| Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, Passbolt, paint mode) |
 | Panes (splits) | yes | not yet |
 | Workspaces | yes | not yet |
-| MCP server for Claude Code | yes | not yet |
+| MCP server for Claude Code | yes | yes; `screenshot` gives PNG |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
 | Passbolt hand-off | yes | not yet |
 | Tab clusters (`clusterTabs`), issue groups (`groupIssuesByProject`), timed suspension (`autoSuspendMinutes`) | yes | yes |
@@ -457,7 +457,9 @@ macOS only for now.
 ## Claude Code (MCP)
 
 Lean serves MCP on `http://127.0.0.1:<mcpPort>/mcp`. Tools: `list_tabs`, `read_page`, `open_url`,
-`select_tab`, `close_tab`, `screenshot`. Register it in a project:
+`select_tab`, `close_tab`, `screenshot` (JPEG on the Mac, PNG on Linux). The same on macOS and
+Linux: the protocol and its checks are in `Sources/Core/McpProtocol.swift`, the listener is
+`Sources/Lean/Mcp.swift` (Network) and `linux/Lean/Mcp.swift` (GIO). Register it in a project:
 
     claude mcp add --transport http lean http://127.0.0.1:8719/mcp \
         --header "Authorization: Bearer $(cat ~/.config/lean/mcp-token)"
@@ -603,6 +605,7 @@ written to `bench/results/`.
 
     ./scripts/security-check.sh        # are macOS and WebKit current, is the setup locked down
     python3 scripts/security-test.py   # attacks a throwaway Lean; run after changing Mcp, Scripts or Extensions
+    xvfb-run -a dbus-run-session -- python3 scripts/security-test.py   # the same on Linux, against linux/out/lean
     git config core.hooksPath scripts/hooks   # once per clone: scan every commit for secrets (gitleaks)
 
 `security-test.py` starts a throwaway Lean in the background (`LEAN_BACKGROUND=1`: no window in
@@ -669,17 +672,16 @@ Linux, behind the Mac (see the table under "Linux (early)"):
 | 23 | Ad blocking by lists | not yet; YouTube's video ads are skipped |
 | 24 | Panes | not yet |
 | 25 | Workspaces | not yet |
-| 26 | MCP server for Claude Code | not yet |
-| 27 | Passbolt hand-off | not yet |
-| 28 | Jira status, marks and page frame for test and production systems | not yet |
-| 29 | Paint mode, kittens | not yet |
-| 30 | Clear cache (`gc`), the sign for a playing tab with `gm` `gM` | not yet |
-| 31 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
-| 32 | Flatpak or a distribution package | none; the release is a tar file |
+| 26 | Passbolt hand-off | not yet |
+| 27 | Jira status, marks and page frame for test and production systems | not yet |
+| 28 | Paint mode, kittens | not yet |
+| 29 | Clear cache (`gc`), the sign for a playing tab with `gm` `gM` | not yet |
+| 30 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
+| 31 | Flatpak or a distribution package | none; the release is a tar file |
 
 Handing Lean out (see `docs/open-source.md`):
 
 | # | Topic | State |
 | --- | --- | --- |
-| 33 | Licence file and `SECURITY.md` | missing |
-| 34 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |
+| 32 | Licence file and `SECURITY.md` | missing |
+| 33 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |
