@@ -551,7 +551,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in allTabs where !isVisible(t) && t.lastUsed < limit && t.playing.isEmpty {
+        for t in allTabs where !isVisible(t) && t.lastUsed < limit && t.playing.isEmpty && !config.keepsAlive(t.url) {
             if let wv = t.webView, !wv.isLoading { suspend(t); changed = true }
         }
         if changed { refresh() }
@@ -783,8 +783,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// Keeps at most `liveTabs` web views; the least recently used ones are suspended.
     private func enforceLimit() {
         // A tab that is playing stays alive, even over the limit: suspending it would stop the music.
-        // So does one that `playPause` stopped, or it could not start again.
-        var live = allTabs.filter { $0.webView != nil && !isVisible($0) && $0.playing.isEmpty && $0.resumable.isEmpty }.sorted { $0.lastUsed < $1.lastUsed }
+        // So does one that `playPause` stopped, or it could not start again, and the sites in `keepAlive`.
+        var live = allTabs.filter { $0.webView != nil && !isVisible($0) && $0.playing.isEmpty && $0.resumable.isEmpty && !config.keepsAlive($0.url) }.sorted { $0.lastUsed < $1.lastUsed }
         while live.count + panes.count > config.liveTabs, !live.isEmpty {
             suspend(live.removeFirst())
         }

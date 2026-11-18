@@ -170,6 +170,9 @@ A config usually names internal hosts; think before putting it into a public rep
   0 to 12, default 3; 0 turns the frame off. Also in Settings, Style. macOS only.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
+- `keepAlive` -- sites whose tabs are never suspended, such as `["web.whatsapp.com", "youtube.com"]`. A domain covers its
+  subdomains; an entry with a slash matches as part of the address (`"example.com/chat"`). Such tabs stay live once
+  they were opened, in addition to `liveTabs`; each costs its memory. After a restart a tab loads when first selected.
 - `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".
 - `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.

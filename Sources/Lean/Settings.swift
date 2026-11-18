@@ -418,6 +418,10 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                                         selected: idle.firstIndex(of: c.autoSuspendMinutes) ?? 0) { [weak self] i in
                 self?.set("autoSuspendMinutes", idle[i])
             }),
+            ("Keep alive", text(c.keepAlive.joined(separator: ", ")) { [weak self] v in
+                self?.set("keepAlive", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            }),
+            ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs.")),
             ("", check("Videos go on where they were after a reload or restart", c.resumeMedia) { [weak self] v in
                 self?.set("resumeMedia", v)
             }),

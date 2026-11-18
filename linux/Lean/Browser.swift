@@ -449,7 +449,8 @@ final class Browser {
 
     /// Keeps at most `liveTabs` web views; the ones not seen longest go first. The tab on screen stays.
     private func suspendOld() {
-        let live = tabs.filter { $0.view != nil }
+        // The sites in `keepAlive` are not counted and not suspended.
+        let live = tabs.filter { $0.view != nil && !config.keepsAlive($0.url) }
         guard live.count > max(1, config.liveTabs) else { return }
         for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(live.count - max(1, config.liveTabs)) where tab !== current {
             suspend(tab)
@@ -480,7 +481,7 @@ final class Browser {
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in tabs where t !== current && t.view != nil && !t.loading && t.shown < limit {
+        for t in tabs where t !== current && t.view != nil && !t.loading && t.shown < limit && !config.keepsAlive(t.url) {
             suspend(t)
             changed = true
         }

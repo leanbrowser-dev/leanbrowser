@@ -95,6 +95,10 @@ struct Config: Codable {
     var smoothScroll: Bool = false
     /// Zoom factor of pages, 1 = 100 %.
     var pageZoom: Double = 1
+    /// Sites whose tabs are never suspended, neither by `liveTabs` nor by `autoSuspendMinutes`:
+    /// a domain ("youtube.com", which covers its subdomains) or, with a slash in it, a part of
+    /// the address ("example.com/chat").
+    var keepAlive: [String] = []
     /// Suspends tabs that were not shown for this many minutes; 0 turns it off.
     var autoSuspendMinutes: Int = 0
     /// Repaints pages in the theme colours (crude: overrides the page's own colours).
@@ -255,6 +259,7 @@ private struct PartialConfig: Codable {
     var smoothScroll: Bool?
     var pageZoom: Double?
     var autoSuspendMinutes: Int?
+    var keepAlive: [String]?
     var paintPages: Bool?
     var accentFromProject: Bool?
     var groupIssuesByProject: Bool?
@@ -295,6 +300,7 @@ private struct PartialConfig: Codable {
         if let v = smoothScroll { c.smoothScroll = v }
         if let v = pageZoom { c.pageZoom = min(3, max(0.3, v)) }
         if let v = autoSuspendMinutes { c.autoSuspendMinutes = max(0, v) }
+        if let v = keepAlive { c.keepAlive = v }
         if let v = paintPages { c.paintPages = v }
         if let v = accentFromProject { c.accentFromProject = v }
         if let v = groupIssuesByProject { c.groupIssuesByProject = v }
@@ -323,6 +329,20 @@ private struct PartialConfig: Codable {
 extension Config {
     /// The address for what was typed into the palette or after `:open`: a URL as it is, a host
     /// name with https:// (http:// for localhost and IP addresses), anything else as a search.
+    /// Whether `keepAlive` names the site of this address.
+    func keepsAlive(_ url: String) -> Bool {
+        guard !keepAlive.isEmpty else { return false }
+        let address = url.lowercased()
+        let host = URLComponents(string: address)?.host ?? ""
+        return keepAlive.contains { entry in
+            var e = entry.trimmingCharacters(in: .whitespaces).lowercased()
+            if e.isEmpty { return false }
+            if e.contains("/") { return address.contains(e) }
+            if e.hasPrefix("www.") { e.removeFirst(4) }
+            return host == e || host.hasSuffix("." + e)
+        }
+    }
+
     func address(for text: String) -> String {
         if text.contains("://") || text.hasPrefix("about:") { return text }
         let hostLike = !text.contains(" ") && (text.contains(".") || text.hasPrefix("localhost") || text.contains(":"))
