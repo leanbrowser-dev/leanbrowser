@@ -14,6 +14,8 @@ import Foundation
 ///           script and HTML filters (#$#, #?#, ##+js, ##^), procedural selectors (:has-text and
 ///           the like), domain lists that mix included and excluded sites, wildcard domains
 ///           (google.*), anything with characters outside ASCII.
+/// Never emit an optional group before `$` in a url-filter (such as `([/:?=&]|$)`): it made
+/// WebKit's compile ten times slower, on the Mac and in WebKitGTK alike.
 enum Blocklist {
     struct Result {
         /// The rules as WebKit's JSON.

@@ -90,6 +90,12 @@ final class Browser {
     private var refreshing = false
     private var flashText: String?
     private var cancelFlash: (() -> Void)?
+    /// Ad and tracker lists; every content manager is registered with it.
+    private lazy var adBlock: AdBlock = {
+        let a = AdBlock()
+        a.report = { [weak self] text in self?.flash(text) }
+        return a
+    }()
 
     private static let sessionFile = Config.dir.appendingPathComponent("session.json")
 
@@ -247,6 +253,7 @@ final class Browser {
         let (c, error) = Config.load()
         config = c
         installScripts()
+        adBlock.apply(enabled: c.adblock, allow: c.adblockAllow)
         let (colors, themeError) = ThemeFile.load(c.theme, systemIsDark: Browser.systemIsDark)
         theme = colors
         let bad = keys.setBindings(c.keys)
@@ -430,6 +437,8 @@ final class Browser {
             self.message(OpaquePointer(value), from: tab)
         }
         configure(ucm)
+        // The ad-blocking lists compiled so far, and every list compiled later.
+        adBlock.register(ucm)
         let v = O(lean_web_view_new(P(ucm), P(session)))!
         tab.view = v
         let settings = webkit_web_view_get_settings(P(v))
@@ -1447,6 +1456,7 @@ final class Browser {
         case .quit:
             saveSession()
             g_application_quit(P(app))
+        case .adblockSite: toggleAdblockSite()
         case .settings: settings.show()
         case .showKeys: settings.show(page: "Keys")
         case .randomTheme:
@@ -1470,6 +1480,27 @@ final class Browser {
         case .togglePaint, .extensionPopup, .passbolt,
              .kittens, .adblockSite:
             flash("\(action.rawValue) is not in the Linux version yet")
+        }
+    }
+
+    /// Ads on the current site on or off: the site goes into `adblockAllow` or out of it. The
+    /// lists are compiled again with it (a few seconds), then the tab reloads.
+    private func toggleAdblockSite() {
+        guard config.adblock else { flash("Ad blocking is off; turn it on in the settings"); return }
+        guard let tab = current, let host = URL(string: tab.url)?.host.flatMap(Blocklist.domain) else {
+            flash("Ad blocking: no site in this tab")
+            return
+        }
+        var list = config.adblockAllow.compactMap(Blocklist.domain)
+        let wasAllowed = list.contains(host)
+        if wasAllowed { list.removeAll { $0 == host } } else { list.append(host) }
+        list = Array(Set(list)).sorted()
+        config.adblockAllow = list
+        Config.set("adblockAllow", list)
+        flash(wasAllowed ? "Blocking ads on \(host) again …" : "Allowing ads on \(host) …")
+        adBlock.apply(enabled: true, allow: list) { [weak self, weak tab] in
+            if let v = tab?.view { webkit_web_view_reload(P(v)) }
+            self?.flash(wasAllowed ? "Ads blocked on \(host)" : "Ads allowed on \(host); ga blocks them again")
         }
     }
 
