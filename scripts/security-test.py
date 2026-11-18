@@ -20,6 +20,8 @@ What is tested:
 A Lean window opens for a few seconds with a fresh profile; your own Lean is not touched.
 
 Usage:  python3 scripts/security-test.py
+On Linux it attacks linux/out/lean and needs a display and a session bus of its own, for example:
+        xvfb-run -a dbus-run-session -- python3 scripts/security-test.py
 Exit code 0 if every check passed, 1 otherwise. Only the Python standard library is used.
 """
 import argparse
@@ -40,7 +42,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BINARY = os.path.join(ROOT, "Lean.app", "Contents", "MacOS", "Lean")
+LINUX = sys.platform.startswith("linux")
+BINARY = os.path.join(ROOT, "linux", "out", "lean") if LINUX else os.path.join(ROOT, "Lean.app", "Contents", "MacOS", "Lean")
 ALLOWED_TOOLS = {"list_tabs", "read_page", "open_url", "select_tab", "close_tab", "screenshot"}
 
 results = []
@@ -307,11 +310,22 @@ def test_source():
            "source: MCP does not read or capture extension pages", "")
     record("requiredLocalEndpoint" in sources.get("Mcp.swift", "") and ".loopback" in sources.get("Mcp.swift", ""),
            "source: endpoint binds to this Mac only", "")
-    mcp_source = sources.get("Mcp.swift", "")
-    record("sameSecret(" in mcp_source and '== "Bearer " + token' not in mcp_source,
+    linux_mcp = sources.get("linux/Mcp.swift", "")
+    if linux_mcp:
+        record("g_inet_address_new_loopback(" in linux_mcp and "g_socket_listener_add_address(" in linux_mcp
+               and "add_inet_port" not in linux_mcp and "add_any_inet_port" not in linux_mcp,
+               "source: Linux endpoint binds to loopback only", "")
+        record(linux_mcp.count("guard !McpServer.isExtensionPage(tab.url) else") >= 2,
+               "source: Linux MCP does not read or capture extension pages", "")
+    protocol = sources.get("McpProtocol.swift", "")
+    record("sameSecret(" in protocol and '== "Bearer " + token' not in protocol + mcp_source_all(sources),
            "source: token is compared in constant time", "")
     record("com.apple.quarantine" in browser, "source: downloads are marked for Gatekeeper", "")
     record("javaScriptCanOpenWindowsAutomatically = false" in browser, "source: pop-ups need a click", "")
+
+
+def mcp_source_all(sources):
+    return sources.get("Mcp.swift", "") + sources.get("linux/Mcp.swift", "")
 
 
 # ---------- advanced checks ----------
@@ -577,7 +591,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args = ap.parse_args()
     if not os.path.exists(BINARY):
-        print("Lean.app is missing; run ./build.sh first", file=sys.stderr)
+        print("%s is missing; run %s first" % (os.path.relpath(BINARY, ROOT), "./linux/build.sh" if LINUX else "./build.sh"),
+              file=sys.stderr)
         return 1
 
     test_source()
@@ -594,6 +609,9 @@ def main():
     # In the background (no window in front, no Dock icon) and with its own web data, so it can
     # run next to a Lean in use.
     env = dict(os.environ, LEAN_CONFIG_DIR=profile, LEAN_BACKGROUND="1", LEAN_EPHEMERAL="1")
+    if LINUX:
+        # Site data and cache of the throwaway instance stay in its profile folder.
+        env.update(XDG_DATA_HOME=os.path.join(profile, "data"), XDG_CACHE_HOME=os.path.join(profile, "cache"))
     app = subprocess.Popen([BINARY], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         token_file = os.path.join(profile, "mcp-token")

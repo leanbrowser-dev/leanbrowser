@@ -101,6 +101,7 @@ final class Browser {
         a.report = { [weak self] text in self?.flash(text) }
         return a
     }()
+    private var mcp: McpServer?
 
     private static let sessionFile = Config.dir.appendingPathComponent("session.json")
 
@@ -119,6 +120,7 @@ final class Browser {
     func start() {
         try? FileManager.default.createDirectory(at: Config.dir, withIntermediateDirectories: true)
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Config.dir.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Browser.sessionFile.path)
         let w = O(gtk_application_window_new(P(app)))!
         window = w
         gtk_window_set_title(P(w), "Lean")
@@ -219,6 +221,7 @@ final class Browser {
         restoreSession()
         if tabs.isEmpty { select(newTab(url: config.homepage)) }
         gtk_window_present(P(w))
+        startMcp()
         // After the window is up, as on the Mac. Linux has no menu bar, so new keys and commands
         // are named in the status line and marked on the Keys page of the settings.
         _ = after(0.3) { [weak self] in
@@ -228,6 +231,28 @@ final class Browser {
             self.settings.newActions = Set(marked.filter { $0.hasPrefix("key:") }.compactMap { items[$0] })
             if let line = Novelty.summary(marked, items: items) { self.flash(line + "  (? lists all keys)") }
         }
+    }
+
+    /// The MCP server for Claude Code (Mcp.swift); `mcpPort` is read at start only.
+    private func startMcp() {
+        mcp = McpServer.start(port: config.mcpPort, browser: McpBrowser(
+            // Every workspace's tabs, as on the Mac; showing or closing one switches to its workspace.
+            tabs: { [unowned self] in self.allTabs },
+            current: { [unowned self] in self.current },
+            project: { [unowned self] in self.group(of: $0) },
+            open: { [unowned self] url, show in
+                let t = self.newTab(url: url)
+                if show { self.select(t) }
+                return t
+            },
+            navigate: { [unowned self] in self.navigate($0, to: $1) },
+            select: { [unowned self] in self.reveal($0) },
+            close: { [unowned self] tab in
+                if !self.tabs.contains(where: { $0 === tab }) { self.reveal(tab) }
+                self.close(tab)
+            },
+            window: { [unowned self] in self.window },
+            report: { [unowned self] in self.flash($0) }))
     }
 
     // MARK: config and theme

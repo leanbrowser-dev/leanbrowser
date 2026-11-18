@@ -446,7 +446,11 @@ final class Settings {
             }),
             ("", check("Videos go on where they were after a reload or restart", c.resumeMedia) { [weak self] v in
                 self?.set("resumeMedia", v)
-            })
+            }),
+            ("MCP port", text(String(c.mcpPort), width: 80) { [weak self] v in
+                if let p = Int(v), p >= 0, p < 65536 { self?.set("mcpPort", p) }
+            }),
+            ("", note("Port of the Claude Code endpoint on 127.0.0.1; 0 turns it off. Applies after a restart."))
         ])
     }
 

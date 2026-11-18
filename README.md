@@ -63,10 +63,10 @@ What each version has. A feature is finished when both have it; until then it ge
 | Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
-| Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, MCP) |
+| Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions) |
 | Panes (splits) | yes | yes; with the `<C-w>` keys only, no menu shortcuts |
 | Workspaces | yes | yes; a right click on a chip offers rename, close and new in the palette |
-| MCP server for Claude Code | yes | not yet |
+| MCP server for Claude Code | yes | yes; `screenshot` gives PNG |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
 | Passbolt hand-off | yes | yes; `passboltApp` is an application name, a .desktop id or a command |
 | Tab clusters (`clusterTabs`), issue groups (`groupIssuesByProject`), timed suspension (`autoSuspendMinutes`) | yes | yes |
@@ -467,7 +467,9 @@ macOS only for now.
 ## Claude Code (MCP)
 
 Lean serves MCP on `http://127.0.0.1:<mcpPort>/mcp`. Tools: `list_tabs`, `read_page`, `open_url`,
-`select_tab`, `close_tab`, `screenshot`. Register it in a project:
+`select_tab`, `close_tab`, `screenshot` (JPEG on the Mac, PNG on Linux). The same on macOS and
+Linux: the protocol and its checks are in `Sources/Core/McpProtocol.swift`, the listener is
+`Sources/Lean/Mcp.swift` (Network) and `linux/Lean/Mcp.swift` (GIO). Register it in a project:
 
     claude mcp add --transport http lean http://127.0.0.1:8719/mcp \
         --header "Authorization: Bearer $(cat ~/.config/lean/mcp-token)"
@@ -621,6 +623,7 @@ written to `bench/results/`.
 
     ./scripts/security-check.sh        # are macOS and WebKit current, is the setup locked down
     python3 scripts/security-test.py   # attacks a throwaway Lean; run after changing Mcp, Scripts or Extensions
+    xvfb-run -a dbus-run-session -- python3 scripts/security-test.py   # the same on Linux, against linux/out/lean
     git config core.hooksPath scripts/hooks   # once per clone: scan every commit for secrets (gitleaks)
 
 `security-test.py` starts a throwaway Lean in the background (`LEAN_BACKGROUND=1`: no window in
@@ -686,7 +689,6 @@ Linux, behind the Mac (see the table under "Linux (early)"):
 | --- | --- | --- |
 | 24 | Panes | done |
 | 25 | Workspaces | done |
-| 26 | MCP server for Claude Code | not yet |
 | 29 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
 | 30 | Flatpak or a distribution package | none; the release is a tar file |
 
