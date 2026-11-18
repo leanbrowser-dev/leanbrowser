@@ -80,7 +80,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "moveToWorkspace": "Move the tab to a workspace (:wsmove name)",
         "devTools": "Developer tools", "devConsole": "JavaScript console", "restartTab": "Restart tab (kills a stuck page)",
         "command": "Command line (:q, :tabnew ...)", "quit": "Quit Lean", "saveSession": "Save the session now",
-        "jiraSearch": "Search issues in Jira", "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
+        "jiraSearch": "Search issues in Jira", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
         "kittens": "Kittens, for 5 seconds"
     ]
     private static let fixedKeys: [(String, String)] = [
@@ -426,6 +426,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 self?.set("keepAlive", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             }),
             ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs.")),
+            ("", check("Do not open the same page twice", c.noDuplicates) { [weak self] v in self?.set("noDuplicates", v) }),
+            ("", note("Opening a Jira issue or an address that is open already shows its tab. Opening it again right away makes the second tab. Tabs that show a page twice have a ⧉ in the sidebar; :dedupe closes the extra ones.")),
             ("Only once", text(c.singleTab.joined(separator: ", ")) { [weak self] v in
                 self?.set("singleTab", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             }),

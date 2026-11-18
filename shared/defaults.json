@@ -170,6 +170,8 @@
     "cc": "clearCache",
     "blank": "blankTab",
     "jira": "jiraSearch",
+    "dedupe": "closeDuplicates",
+    "dedup": "closeDuplicates",
     "pause": "playPause",
     "play": "playPause",
     "playing": "goToPlaying",

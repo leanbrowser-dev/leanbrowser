@@ -472,6 +472,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let (c, error) = Config.load()
         config = c
         placements.removeAll()
+        pageKeys.removeAll()
         badges.removeAll()
         if !sidebarScroll.isHidden { sidebarWidth.constant = CGFloat(max(120, c.sidebarWidth)) }
         let bad = keys.setBindings(c.keys)
@@ -676,9 +677,59 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         return tab
     }
 
+    /// Page keys by address, so the sidebar rebuild does not parse every address again. Cleared on config load.
+    private var pageKeys: [String: String] = [:]
+
+    /// What makes two tabs the same page (see `Grouping.pageKey`); nil for empty tabs and the homepage.
+    private func pageKey(_ url: String) -> String? {
+        if let k = pageKeys[url] { return k.isEmpty ? nil : k }
+        let k = url == config.homepage ? nil : Grouping.pageKey(url, jiraHost: config.jiraHost)
+        if pageKeys.count > 2000 { pageKeys.removeAll() }
+        pageKeys[url] = k ?? ""
+        return k
+    }
+
+    /// The page a second open was just refused for, and when: asking again at once goes through.
+    private var refusedDuplicate: (key: String, at: Date)?
+
+    /// The tab that already shows the page of `url`, if `noDuplicates` is on. Asking for the same
+    /// page a second time within a few seconds returns nil: then the second tab is wanted.
+    private func duplicate(of url: String, except: Tab? = nil) -> Tab? {
+        guard config.noDuplicates, let key = pageKey(url),
+              let has = allTabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
+        if let r = refusedDuplicate, r.key == key, Date().timeIntervalSince(r.at) < 6 {
+            refusedDuplicate = nil
+            return nil
+        }
+        refusedDuplicate = (key, Date())
+        return has
+    }
+
+    /// Shows the tab that has the page already and says so. Returns it.
+    private func showDuplicate(_ tab: Tab) -> Tab {
+        reveal(tab)
+        flash("already open: switched to its tab (open it again for a second one)")
+        return tab
+    }
+
+    /// Closes the extra tabs of pages that are open more than once. Of each page the tab on
+    /// screen stays, else a live one, else the one used last.
+    private func closeDuplicates() {
+        var byPage: [String: [Tab]] = [:]
+        for t in allTabs { if let k = pageKey(t.url) { byPage[k, default: []].append(t) } }
+        var count = 0
+        for group in byPage.values where group.count > 1 {
+            func rank(_ t: Tab) -> Int { t === current ? 3 : isVisible(t) ? 2 : t.webView != nil ? 1 : 0 }
+            let keep = group.max { (rank($0), $0.lastUsed) < (rank($1), $1.lastUsed) }
+            for t in group where t !== keep { close(t); count += 1 }
+        }
+        flash(count == 0 ? "no page is open twice" : count == 1 ? "closed 1 duplicate tab; X brings it back" : "closed \(count) duplicate tabs; X brings them back")
+    }
+
     private func newTab(url: String, title: String? = nil) -> Tab {
         // A once-only site that is open already: its tab, not a second one.
         if let has = singleTab(for: url) { return showSingle(has) }
+        if let has = duplicate(of: url) { return showDuplicate(has) }
         let tab = Tab(url: url, title: title ?? url)
         if let cur = current, let i = tabs.firstIndex(where: { $0 === cur }) {
             tabs.insert(tab, at: i + 1)
@@ -1039,6 +1090,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func navigate(_ tab: Tab, to url: String) {
         if let has = singleTab(for: url, except: tab) { _ = showSingle(has); return }
+        if let has = duplicate(of: url, except: tab) { _ = showDuplicate(has); return }
         tab.failedURL = nil
         if tab.webView != nil, isExtensionPage(url) != isExtensionPage(tab.url) {
             // An extension's pages load only in a web view made with its configuration.
@@ -1236,7 +1288,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
     }
 
+    /// Pages that are open in more than one tab; their rows carry a sign.
+    private var twice: Set<String> = []
+
     private func rebuildRows() {
+        var seen: Set<String> = []
+        twice = []
+        for t in allTabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
         var lists: [String: [Tab]] = [:]
         var found: [Placement] = []
         for t in tabs {
@@ -1351,6 +1409,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
             if !tab.playing.isEmpty {
                 s.append(NSAttributedString(string: "♪ ", attributes: [.foregroundColor: theme.accent, .font: tabFont]))
+            }
+            // The same page is open in another tab as well; :dedupe closes the extra ones.
+            if !twice.isEmpty, let k = pageKey(tab.url), twice.contains(k) {
+                s.append(NSAttributedString(string: "⧉ ", attributes: [.foregroundColor: theme.hint, .font: tabFont]))
             }
             s.append(NSAttributedString(string: displayTitle(tab), attributes: [
                 .foregroundColor: live ? theme.foreground : theme.dim,
@@ -1777,6 +1839,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             guard let c = closed.popLast() else { flash("no closed tab"); break }
             // A once-only site that is open again by now: its tab is shown, and stays as it is.
             if let has = singleTab(for: c.tab.url) { _ = showSingle(has); break }
+            if config.noDuplicates, let key = pageKey(c.tab.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
+                closed.append(c)
+                _ = showDuplicate(has)
+                break
+            }
             let tab = newTab(url: c.tab.url, title: c.tab.title)
             tab.group = c.tab.group
             tab.interactionState = c.state
@@ -1828,6 +1895,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .jiraSearch:
             if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
             showPalette(text: argument.isEmpty ? "j " : "j " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", jira: true)
+        case .closeDuplicates: closeDuplicates()
         case .playPause: playPause()
         case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
@@ -2904,6 +2972,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // A clicked link to a page that is open already: its tab, and no new window.
+        if action.navigationType == .linkActivated, let u = action.request.url?.absoluteString {
+            if let has = singleTab(for: u) { _ = showSingle(has); return nil }
+            if let has = duplicate(of: u) { _ = showDuplicate(has); return nil }
+        }
         // The page asked for a new window (target=_blank, window.open). It must use the given configuration.
         let tab = Tab(url: action.request.url?.absoluteString ?? "about:blank", title: "New tab")
         let wv = makeWebView(configuration)
@@ -3087,6 +3160,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let st = tab.jiraStatus { d["jiraStatus"] = st.name }
         if let key = tab.jiraKey { d["jiraKey"] = key }
         if !tab.playing.isEmpty { d["playing"] = true }
+        if let k = pageKey(tab.url), twice.contains(k) { d["duplicate"] = true }
         return d
     }
 

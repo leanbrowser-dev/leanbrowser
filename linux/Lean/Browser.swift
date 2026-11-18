@@ -1104,7 +1104,7 @@ final class Browser {
             }
         case .togglePaint, .extensionPopup, .passbolt,
              .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane,
-             .closeOtherPanes, .kittens, .adblockSite, .clearCache, .playPause, .goToPlaying, .jiraSearch,
+             .closeOtherPanes, .kittens, .adblockSite, .clearCache, .playPause, .goToPlaying, .jiraSearch, .closeDuplicates,
              .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace:
             flash("\(action.rawValue) is not in the Linux version yet")
         }

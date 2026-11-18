@@ -102,6 +102,9 @@ struct Config: Codable {
     /// a domain ("youtube.com", which covers its subdomains) or, with a slash in it, a part of
     /// the address ("example.com/chat").
     var keepAlive: [String] = []
+    /// Opening a page that is open already shows its tab instead of making a second one. The same
+    /// page: the same Jira issue, or the same address (see `Grouping.pageKey`).
+    var noDuplicates: Bool = false
     /// Sites that are to be open in one tab only (written like `keepAlive`): opening one again
     /// shows the tab that has it. `singleTabOn` turns the rule off without losing the list.
     var singleTab: [String] = []
@@ -273,6 +276,7 @@ private struct PartialConfig: Codable {
     var autoSuspendMinutes: Int?
     var keepAlive: [String]?
     var singleTab: [String]?
+    var noDuplicates: Bool?
     var singleTabOn: Bool?
     var paintPages: Bool?
     var accentFromProject: Bool?
@@ -318,6 +322,7 @@ private struct PartialConfig: Codable {
         if let v = autoSuspendMinutes { c.autoSuspendMinutes = max(0, v) }
         if let v = keepAlive { c.keepAlive = v }
         if let v = singleTab { c.singleTab = v }
+        if let v = noDuplicates { c.noDuplicates = v }
         if let v = singleTabOn { c.singleTabOn = v }
         if let v = paintPages { c.paintPages = v }
         if let v = accentFromProject { c.accentFromProject = v }

@@ -12,6 +12,22 @@ enum Grouping {
 
     private static let issuePattern = try? NSRegularExpression(pattern: "/browse/([A-Z][A-Z0-9_]+-[0-9]+)")
 
+    /// What makes two tabs the same page: the Jira issue they show, else the address without a
+    /// trailing slash and without the part after `#` (kept when it is a route, `#/…` or `#!…`).
+    /// nil for addresses that are no page of their own: empty tabs, internal pages.
+    static func pageKey(_ url: String, jiraHost: String) -> String? {
+        if let key = issueKey(url, jiraHost: jiraHost) { return "jira:" + key }
+        guard var comps = URLComponents(string: url), let scheme = comps.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", let host = comps.host else { return nil }
+        if let f = comps.fragment, !(f.hasPrefix("/") || f.hasPrefix("!")) { comps.fragment = nil }
+        var path = comps.path
+        while path.hasSuffix("/") { path.removeLast() }
+        comps.path = path
+        comps.scheme = scheme
+        comps.host = host.lowercased()
+        return comps.string
+    }
+
     /// The Jira issue an address on `jiraHost` shows (`WEB-214`), if any.
     static func issueKey(_ url: String, jiraHost: String) -> String? {
         guard !jiraHost.isEmpty, let comps = URLComponents(string: url), comps.host == jiraHost else { return nil }

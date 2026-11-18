@@ -174,6 +174,14 @@ A config usually names internal hosts; think before putting it into a public rep
   0 to 12, default 3; 0 turns the frame off. Also in Settings, Style. macOS only.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
+- `noDuplicates` -- opening a page that is open already shows its tab instead of making a second one (off). The same page
+  means the same Jira issue, whatever the address looks like, or the same address without a trailing slash and without the
+  part after `#` (a route such as `#/list` counts). It covers `t`, `o`, quick-launch entries, clicked links that open a tab,
+  Cmd-click, `X` and Claude Code's `open_url`, in all workspaces. Opening the page again within a few seconds makes the
+  second tab. Not covered: a link followed inside a tab, and tabs restored at start.
+  With or without the setting, tabs that show a page twice carry a `⧉` in the sidebar (`duplicate` in `list_tabs`), and
+  `:dedupe` closes the extra ones: of each page the tab on screen stays, else a live one, else the one used last; `X`
+  brings a closed one back. macOS only for now.
 - `singleTab` -- sites that are to be open in one tab only, such as `["web.whatsapp.com"]`, written like `keepAlive`. Opening
   one that is open already (`t`, `o`, a quick-launch entry, Cmd-click, `X`, Claude Code's `open_url`) shows its tab and says
   so in the status line. A link the page itself follows and tabs restored at start are not checked. `singleTabOn: false`
@@ -305,6 +313,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
 | `:blank` | blankTab |
 | `:jira [text]` | jiraSearch |
+| `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice) |
 | `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
 | `:b` `:ls` `:buffers` `:tabs` | tabSearch |
 | `:u` `:undo` | restoreTab |
