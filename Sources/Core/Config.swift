@@ -88,6 +88,8 @@ struct Config: Codable {
     var opacity: Double = 1
     /// Width in points of the frame around a page on a test or production system; 0 turns it off.
     var frameWidth: Int = 3
+    /// A longer video goes on where it was after a reload, a restart or a wake from suspension.
+    var resumeMedia: Bool = true
     /// Pixels per `j` / `k`.
     var scrollStep: Int = 70
     var smoothScroll: Bool = false
@@ -248,6 +250,7 @@ private struct PartialConfig: Codable {
     var fontSize: Double?
     var opacity: Double?
     var frameWidth: Int?
+    var resumeMedia: Bool?
     var scrollStep: Int?
     var smoothScroll: Bool?
     var pageZoom: Double?
@@ -287,6 +290,7 @@ private struct PartialConfig: Codable {
         if let v = fontSize { c.fontSize = min(24, max(9, v)) }
         if let v = opacity { c.opacity = min(1, max(0.3, v)) }
         if let v = frameWidth { c.frameWidth = min(12, max(0, v)) }
+        if let v = resumeMedia { c.resumeMedia = v }
         if let v = scrollStep { c.scrollStep = max(1, v) }
         if let v = smoothScroll { c.smoothScroll = v }
         if let v = pageZoom { c.pageZoom = min(3, max(0.3, v)) }

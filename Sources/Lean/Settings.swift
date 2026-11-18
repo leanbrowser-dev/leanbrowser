@@ -336,6 +336,9 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                                         selected: idle.firstIndex(of: c.autoSuspendMinutes) ?? 0) { [weak self] i in
                 self?.set("autoSuspendMinutes", idle[i])
             }),
+            ("", check("Videos go on where they were after a reload or restart", c.resumeMedia) { [weak self] v in
+                self?.set("resumeMedia", v)
+            }),
             ("Sidebar width", slider(Double(c.sidebarWidth), 150, 500, format: { "\(Int($0)) pt" }) { [weak self] v in
                 self?.set("sidebarWidth", Int(v))
             }),

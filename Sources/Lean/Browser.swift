@@ -29,6 +29,8 @@ final class Tab {
     var playingSince = Date.distantPast
     /// Frames that `playPause` stopped and can start again.
     var resumable: [WKFrameInfo] = []
+    /// Where a longer video in this tab was, so a reload or restart returns to it.
+    var mediaPosition: (url: String, time: Double, duration: Double)?
 
     init(url: String, title: String) {
         self.id = Tab.nextId
@@ -607,12 +609,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let name = saved.jiraStatus, let color = saved.jiraColor.flatMap({ NSColor(hex: $0) }) {
             tab.jiraStatus = (name, color)
         }
+        if let u = saved.mediaURL, let t = saved.mediaTime, let d = saved.mediaDuration { tab.mediaPosition = (u, t, d) }
         return tab
     }
 
     private func sessionTab(_ tab: Tab) -> SessionTab {
         SessionTab(url: tab.url, title: tab.title, jiraStatus: tab.jiraStatus?.name,
-                   jiraColor: tab.jiraStatus?.color.hex, group: tab.group)
+                   jiraColor: tab.jiraStatus?.color.hex, group: tab.group,
+                   mediaURL: tab.mediaPosition?.url, mediaTime: tab.mediaPosition?.time,
+                   mediaDuration: tab.mediaPosition?.duration)
     }
 
     private func scheduleSave() {
@@ -2643,6 +2648,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 tab.playing[frame] = nil
             }
             refresh()
+            return
+        }
+        if body["type"] as? String == "mediaPosition" || body["type"] as? String == "mediaAsk" {
+            guard config.resumeMedia, let url = body["url"] as? String, let duration = body["duration"] as? Double,
+                  let web = msg.webView, let tab = tab(for: web) else { return }
+            if let time = body["time"] as? Double {
+                // Near the start or the end there is nothing to return to.
+                let worth = time > 10 && time < duration - 10
+                if worth { tab.mediaPosition = (url, time, duration) }
+                else if tab.mediaPosition?.url == url { tab.mediaPosition = nil }
+                scheduleSave()
+            } else if let p = tab.mediaPosition, p.url == url, abs(p.duration - duration) < 2 {
+                web.evaluateJavaScript("window.__leanMedia && window.__leanMedia.seek(\(p.time), \(p.duration))",
+                                       in: msg.frameInfo, in: .defaultClient) { _ in }
+            }
             return
         }
         guard body["type"] as? String == "focus",

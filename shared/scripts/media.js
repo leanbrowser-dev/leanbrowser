@@ -30,11 +30,64 @@
     ["play", "playing", "pause", "ended", "emptied", "volumechange"].forEach(function (name) {
         document.addEventListener(name, update, true);
     });
-    window.addEventListener("pagehide", function () { playing.clear(); report(); });
+    window.addEventListener("pagehide", function () {
+        document.querySelectorAll("video, audio").forEach(position);
+        playing.clear();
+        report();
+    });
+
+    // Position of a longer video or recording, so Lean can return to it after a reload or a
+    // restart. Short clips, live streams and YouTube's ads are left alone.
+    function lasting(el) {
+        if (!isFinite(el.duration) || el.duration < 60) { return false; }
+        return !(el.closest && el.closest(".ad-showing, .ad-interrupting"));
+    }
+
+    function post(body) {
+        body.frame = frame;
+        body.url = location.href;
+        try { window.webkit.messageHandlers.lean.postMessage(body); } catch (e) {}
+    }
+
+    function position(el) {
+        if (lasting(el) && el.currentTime > 0) {
+            post({ type: "mediaPosition", time: el.currentTime, duration: el.duration });
+        }
+    }
+
+    // Asks once per loaded video whether Lean has a position for it.
+    var asked = new WeakMap();
+    function ask(event) {
+        var el = event.target;
+        if (!(el instanceof HTMLMediaElement) || !lasting(el)) { return; }
+        if (Math.abs((asked.get(el) || 0) - el.duration) < 2) { return; }
+        asked.set(el, el.duration);
+        post({ type: "mediaAsk", duration: el.duration });
+    }
+    ["loadedmetadata", "durationchange", "playing"].forEach(function (name) {
+        document.addEventListener(name, ask, true);
+    });
+    ["pause", "seeked", "ended"].forEach(function (name) {
+        document.addEventListener(name, function (event) {
+            if (event.target instanceof HTMLMediaElement) { position(event.target); }
+        }, true);
+    });
+    setInterval(function () {
+        document.querySelectorAll("video, audio").forEach(function (el) {
+            if (!el.paused && !el.ended) { position(el); }
+        });
+    }, 10000);
 
     window.__leanMedia = {
         resume: function () {
             last.forEach(function (el) { try { el.play(); } catch (e) {} });
+        },
+        seek: function (time, duration) {
+            document.querySelectorAll("video, audio").forEach(function (el) {
+                if (lasting(el) && Math.abs(el.duration - duration) < 2 && Math.abs(el.currentTime - time) > 5) {
+                    el.currentTime = time;
+                }
+            });
         }
     };
 })();

@@ -74,7 +74,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Jira status, environment marks | yes | not yet |
 | Paint mode, kittens | yes | not yet |
 | Clear cache of the current site (`gc`) | yes | not yet |
-| Sign for a tab that is playing, `gm` `gM` | yes | not yet |
+| Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | not yet |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
@@ -168,6 +168,7 @@ A config usually names internal hosts; think before putting it into a public rep
   0 to 12, default 3; 0 turns the frame off. Also in Settings, Style. macOS only.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
+- `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".
 - `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
 - `accentFromProject` -- selection and loading bar take the current project's colour.
@@ -346,6 +347,12 @@ sight, the status line names it (`♪ title`), so the source of a sound is never
   the number of live tabs over the limit. A tab paused with `gm` is kept alive as well, until
   the idle time is over.
 - `list_tabs` over MCP reports `playing` for such a tab.
+
+**Going on where it was.** A video or recording of a minute or more goes on at its last position
+after a reload (`r`), a restart of Lean, a wake from suspension and a reopened tab (`X`).
+Lean keeps the position with the tab in `session.json` and moves the player there once the same
+video is loaded again at the same address; YouTube's ads, live streams and short clips are left
+alone. The position is at most ten seconds old. `resumeMedia: false` turns it off.
 
 Lean learns about playback from the page's `<video>` and `<audio>` elements. Muted videos do not
 count. Sound a page makes without such an element (Web Audio, as in some games and meeting
