@@ -628,7 +628,7 @@ happen before the code is made public.
 
 ## Not implemented
 
-What Lean does not do, as of v0.094. Nothing on this list is being worked on at the moment.
+What Lean does not do, as of v0.105. Nothing on this list is being worked on at the moment.
 
 Left out of the browser so far:
 
