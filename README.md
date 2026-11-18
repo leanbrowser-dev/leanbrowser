@@ -201,6 +201,7 @@ Dragging a tab onto another group, or between its tabs, moves it there for good,
 address; the group is saved with the session. Dragging it back into its own group undoes that.
 | `o` | open (current tab) |
 | `O` `t` | openNewTab |
+| `gB` | blankTab (a new tab with an empty page, `about:blank`) |
 | `T` `<Space>` | tabSearch |
 | `f` `F` `yf` | hints, hintsNewTab, hintsCopy (copies the link's address) |
 | `i` | insertMode |
@@ -287,6 +288,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:w` `:write` | saveSession |
 | `:e` `:edit` `:o` `:open` | open; with an address or search text it goes there directly |
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
+| `:blank` | blankTab |
 | `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
 | `:b` `:ls` `:buffers` `:tabs` | tabSearch |
 | `:u` `:undo` | restoreTab |

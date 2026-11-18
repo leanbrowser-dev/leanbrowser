@@ -1040,6 +1040,7 @@ final class Browser {
             refresh()
         case .open: openPalette(text: "", newTab: false, placeholder: "Open in this tab")
         case .openNewTab: openPalette(text: "", newTab: true, placeholder: "Open in new tab")
+        case .blankTab: run(.openNewTab, argument: "about:blank")
         case .editUrl: openPalette(text: current?.url ?? "", newTab: false, placeholder: "Edit URL")
         case .tabSearch: tabPalette()
         case .command: commandPalette()

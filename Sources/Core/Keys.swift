@@ -5,7 +5,7 @@ enum Action: String, CaseIterable {
     case scrollDown, scrollUp, scrollHalfDown, scrollHalfUp, scrollTop, scrollBottom
     case back, forward, reload
     case nextTab, prevTab, lastTab, nextProject, prevProject, closeTab, restoreTab, moveTabUp, moveTabDown
-    case open, openNewTab, editUrl, tabSearch, urlUp, urlRoot, nextPage, prevPage
+    case open, openNewTab, blankTab, editUrl, tabSearch, urlUp, urlRoot, nextPage, prevPage
     case hints, hintsNewTab, hintsCopy
     case insertMode, visualMode, focusInput, copyUrl, reloadConfig
     case setMark, jumpMark

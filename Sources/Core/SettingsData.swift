@@ -9,7 +9,7 @@ enum SettingsData {
         "back": "Back", "forward": "Forward", "reload": "Reload", "nextTab": "Next tab", "prevTab": "Previous tab",
         "nextProject": "Next project", "prevProject": "Previous project", "closeTab": "Close tab",
         "restoreTab": "Reopen closed tab", "moveTabUp": "Move tab up in its group", "moveTabDown": "Move tab down in its group",
-        "open": "Open in this tab", "openNewTab": "Open in new tab",
+        "open": "Open in this tab", "openNewTab": "Open in new tab", "blankTab": "New empty tab",
         "editUrl": "Edit URL", "tabSearch": "Search tabs", "hints": "Link hints", "hintsNewTab": "Link hints, new tab",
         "hintsCopy": "Link hints, copy the link's address", "lastTab": "Tab used before this one",
         "urlUp": "One level up in the address", "urlRoot": "Start page of the site",

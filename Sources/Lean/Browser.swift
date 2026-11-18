@@ -1745,6 +1745,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             select(tab)
         case .open: showPalette(text: "", newTab: false, inputFirst: true, placeholder: "Open in this tab")
         case .openNewTab: showPalette(text: "", newTab: true, inputFirst: true, placeholder: "Open in new tab")
+        case .blankTab: run(.openNewTab, argument: "about:blank")
         case .editUrl: showPalette(text: current?.url ?? "", newTab: false, inputFirst: true, placeholder: "Edit URL")
         case .tabSearch: showPalette(text: "", newTab: true, inputFirst: false, placeholder: "Search tabs")
         case .hints, .hintsNewTab, .hintsCopy:
