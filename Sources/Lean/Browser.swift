@@ -734,6 +734,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.resumable = []
     }
 
+    /// Whether two addresses show the same video: same site and path, and the same `v` where
+    /// there is one. The rest of the query is ignored; YouTube adds and drops parameters while
+    /// it loads (a mix reloads itself once with `themeRefresh=1`). The length is compared too.
+    private func sameMedia(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        guard let x = URLComponents(string: a), let y = URLComponents(string: b),
+              x.host == y.host, x.path == y.path else { return false }
+        func video(_ c: URLComponents) -> String? { c.queryItems?.first { $0.name == "v" }?.value }
+        return video(x) == video(y)
+    }
+
     /// Tabs that play something with sound, the one that started last first.
     private var playingTabs: [Tab] {
         allTabs.filter { !$0.playing.isEmpty }.sorted { $0.playingSince > $1.playingSince }
@@ -2657,10 +2668,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 // Near the start or the end there is nothing to return to.
                 let worth = time > 10 && time < duration - 10
                 if worth { tab.mediaPosition = (url, time, duration) }
-                else if tab.mediaPosition?.url == url { tab.mediaPosition = nil }
+                else if let p = tab.mediaPosition, sameMedia(p.url, url) { tab.mediaPosition = nil }
                 scheduleSave()
-            } else if let p = tab.mediaPosition, p.url == url, abs(p.duration - duration) < 2 {
-                web.evaluateJavaScript("window.__leanMedia && window.__leanMedia.seek(\(p.time), \(p.duration))",
+            } else {
+                // Always answered, also with "nothing kept" (-1): the page reports positions only after it.
+                let kept = tab.mediaPosition.flatMap { sameMedia($0.url, url) && abs($0.duration - duration) < 2 ? $0.time : nil }
+                web.evaluateJavaScript("window.__leanMedia && window.__leanMedia.seek(\(kept ?? -1), \(duration))",
                                        in: msg.frameInfo, in: .defaultClient) { _ in }
             }
             return

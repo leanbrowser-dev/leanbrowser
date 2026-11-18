@@ -49,8 +49,12 @@
         try { window.webkit.messageHandlers.lean.postMessage(body); } catch (e) {}
     }
 
+    // Lean has answered for these (by their length). Before that nothing is reported: a video
+    // that starts at 0:00 would otherwise overwrite the position it is about to be moved to.
+    var answered = new WeakMap();
+
     function position(el) {
-        if (lasting(el) && el.currentTime > 0) {
+        if (lasting(el) && el.currentTime > 0 && Math.abs((answered.get(el) || 0) - el.duration) < 2) {
             post({ type: "mediaPosition", time: el.currentTime, duration: el.duration });
         }
     }
@@ -64,7 +68,9 @@
         asked.set(el, el.duration);
         post({ type: "mediaAsk", duration: el.duration });
     }
-    ["loadedmetadata", "durationchange", "playing"].forEach(function (name) {
+    // timeupdate as well: after an ad, YouTube puts the video into the same element, and the
+    // other events can pass while the player still counts as showing the ad.
+    ["loadedmetadata", "durationchange", "playing", "timeupdate"].forEach(function (name) {
         document.addEventListener(name, ask, true);
     });
     ["pause", "seeked", "ended"].forEach(function (name) {
@@ -82,11 +88,12 @@
         resume: function () {
             last.forEach(function (el) { try { el.play(); } catch (e) {} });
         },
+        // Lean's answer to a question: the position to go to, or -1 if it has none.
         seek: function (time, duration) {
             document.querySelectorAll("video, audio").forEach(function (el) {
-                if (lasting(el) && Math.abs(el.duration - duration) < 2 && Math.abs(el.currentTime - time) > 5) {
-                    el.currentTime = time;
-                }
+                if (!isFinite(el.duration) || Math.abs(el.duration - duration) >= 2) { return; }
+                answered.set(el, el.duration);
+                if (time >= 0 && lasting(el) && Math.abs(el.currentTime - time) > 5) { el.currentTime = time; }
             });
         }
     };
