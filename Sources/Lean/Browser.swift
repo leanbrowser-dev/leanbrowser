@@ -2001,7 +2001,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         guard query.count >= 2, var comps = URLComponents(string: config.address(for: config.jiraHost)), let host = comps.host else { return }
         let root = comps.string ?? ""
         comps.path = "/rest/api/2/issue/picker"
-        comps.queryItems = [URLQueryItem(name: "query", value: query)]
+        // Without `currentJQL` the picker only looks through the issues viewed lately; the empty
+        // one stands for all issues.
+        comps.queryItems = [URLQueryItem(name: "query", value: query), URLQueryItem(name: "currentJQL", value: ""),
+                            URLQueryItem(name: "showSubTasks", value: "true")]
         guard let url = comps.url else { return }
         // Not on every key: only once the typing pauses.
         jiraTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
@@ -2040,6 +2043,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                             return item
                         }
                         self.palette.replaceSource(base + rows)
+                        // Said in the status line, so an empty list is not taken for a search that did not run.
+                        if found.isEmpty { self.flash("Jira: no issue found for " + query) }
                     }
                 }
                 self.jiraTask?.resume()
