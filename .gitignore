@@ -13,6 +13,10 @@ linux/Lean/Version.generated.swift
 /linux/arch/*.pkg.tar.zst
 /linux/arch/src/
 /linux/arch/pkg/
+/linux/arch/aur/*.tar.gz
+/linux/arch/aur/*.pkg.tar.zst
+/linux/arch/aur/src/
+/linux/arch/aur/pkg/
 # written by site/changes.py at every deployment
 /site/public/changes.html
 /site/public/changes-latest.html

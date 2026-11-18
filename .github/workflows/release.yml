@@ -137,7 +137,7 @@ jobs:
           su builder -c 'cd pkg && makepkg --nodeps'
           pacman -U --noconfirm pkg/lean-browser-*.pkg.tar.zst   # installs, with its dependencies
           pacman -Ql lean-browser
-          ! ldd /usr/bin/lean | grep 'not found'
+          if ldd /usr/bin/lean | grep 'not found'; then exit 1; fi   # "! cmd" would not stop the step
           mv pkg/lean-browser-*.pkg.tar.zst out/
 
       - uses: actions/upload-artifact@v6
@@ -194,8 +194,8 @@ jobs:
               sed "s|^Exec=.*|Exec=\$HOME/.local/bin/lean %u|" dev.leanbrowser.Lean.desktop \\
                 | install -Dm644 /dev/stdin ~/.local/share/applications/dev.leanbrowser.Lean.desktop
 
-          Then start it with \`lean\`, or from the app launcher (Super+Space on Omarchy). To make it the
-          default browser: \`xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop\`.
+          Then start it with \`lean\`, or from the app launcher (Super+Space on Omarchy). It cannot be
+          the default browser yet: links from other programs do not open in it.
 
           **Linux: Debian and Ubuntu 24.04 or later**
 

@@ -11,7 +11,7 @@ let package = Package(
         .systemLibrary(name: "CGtk", path: "linux/CGtk", pkgConfig: "gtk4 webkitgtk-6.0",
                        providers: [.apt(["libgtk-4-dev", "libwebkitgtk-6.0-dev"]), .yum(["gtk4-devel", "webkitgtk6.0-devel"])]),
         .executableTarget(name: "Lean", dependencies: ["CGtk"], path: ".",
-                          exclude: ["Sources/Lean", "linux/CGtk", "linux/build.sh", "linux/lean.desktop", "linux/apparmor-lean", "shared",
+                          exclude: ["Sources/Lean", "linux/CGtk", "linux/build.sh", "linux/lean.desktop", "linux/apparmor-lean", "linux/arch", "shared",
                                     "scripts", "bench", "docs", "site", "Resources", "README.md", "build.sh"],
                           sources: ["Sources/Core", "linux/Lean"])
     ]

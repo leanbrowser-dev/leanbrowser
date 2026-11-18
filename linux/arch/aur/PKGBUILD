@@ -1,0 +1,27 @@
+# Maintainer: Lean <hello@leanbrowser.dev>
+#
+# AUR package of Lean's Linux build. It does not compile: it downloads the program the release
+# workflow builds and attaches to the GitHub release. linux/arch/update-aur.py sets pkgver and the
+# checksums for a release and writes .SRCINFO; this folder is what goes to the AUR repository.
+pkgname=lean-browser-bin
+_pkgname=lean-browser
+pkgver=0.108
+pkgrel=1
+pkgdesc='A small keyboard-driven browser with project groups and Vim keys (GTK 4, WebKitGTK)'
+arch=('x86_64' 'aarch64')
+url='https://www.leanbrowser.dev'
+license=('LicenseRef-none')   # no licence chosen yet, see docs/open-source.md
+depends=('gtk4' 'webkitgtk-6.0' 'glibc')
+provides=("$_pkgname=$pkgver")
+conflicts=("$_pkgname")
+options=('!strip' '!debug')
+source_x86_64=("https://github.com/leanbrowser-dev/leanbrowser/releases/download/v$pkgver/lean-v$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("https://github.com/leanbrowser-dev/leanbrowser/releases/download/v$pkgver/lean-v$pkgver-linux-aarch64.tar.gz")
+sha256sums_x86_64=('08305969bfc87068ea203bbd0ceb035acb9cb431003c4b227e189672608f4e5b')
+sha256sums_aarch64=('27591ca7de9d3596222376cf451acb68c68be1a64653cfc87124c2d4a347b722')
+
+package() {
+    cd "lean-v$pkgver-linux-$CARCH"
+    install -Dm755 lean "$pkgdir/usr/bin/lean"
+    install -Dm644 dev.leanbrowser.Lean.desktop "$pkgdir/usr/share/applications/dev.leanbrowser.Lean.desktop"
+}
