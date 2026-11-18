@@ -453,6 +453,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         palette.onPick = { [weak self] item, text in self?.picked(item, text: text) }
         palette.onClose = { [weak self] in
             self?.palette.onFilter = nil
+            self?.palette.onType = nil
+            self?.jiraTimer?.invalidate()
+            self?.jiraTask?.cancel()
             self?.focusPage()
         }
     }
@@ -732,6 +735,18 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.unresponsive = false
         tab.playing = [:]
         tab.resumable = []
+    }
+
+    /// Whether `extensionsOff` keeps extensions out of this address.
+    private func extensionsOff(_ url: String) -> Bool {
+        if config.extensionsOff.isEmpty { return false }
+        let project = placement(url).name
+        let marks = environments(url).map { $0.name.lowercased() }
+        return config.extensionsOff.contains { entry in
+            let e = entry.trimmingCharacters(in: .whitespaces).lowercased()
+            if e == "projects" { return project != "Other" }
+            return e == project.lowercased() && project != "Other" || marks.contains(e) || Config.site(e, covers: url)
+        }
     }
 
     /// Whether two addresses show the same video: same site and path, and the same `v` where
@@ -1965,7 +1980,71 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 }
             }
         }
+        // The tab search also asks Jira for issues; they are added below the tabs as they arrive.
+        let searchesJira = !inputFirst && config.jiraSearch && !config.jiraHost.isEmpty
+        palette.onType = searchesJira ? { [weak self] typed in self?.searchJira(typed, under: items) } : nil
         palette.show(source: items, text: text, placeholder: placeholder, inputFirst: inputFirst)
+    }
+
+    private var jiraTimer: Timer?
+    private var jiraTask: URLSessionDataTask?
+    /// For the Jira search only: no cache, no cookie store of its own.
+    private lazy var jiraSession = URLSession(configuration: .ephemeral)
+
+    /// Asks Jira's issue picker for `text` and lists what it finds under the rows of the tab
+    /// search. The request carries the Jira cookies of Lean's own store and goes to `jiraHost`
+    /// only; without a sign-in there it finds nothing and says nothing.
+    private func searchJira(_ text: String, under base: [PaletteItem]) {
+        jiraTimer?.invalidate()
+        jiraTask?.cancel()
+        let query = text.trimmingCharacters(in: .whitespaces)
+        guard query.count >= 2, var comps = URLComponents(string: config.address(for: config.jiraHost)), let host = comps.host else { return }
+        let root = comps.string ?? ""
+        comps.path = "/rest/api/2/issue/picker"
+        comps.queryItems = [URLQueryItem(name: "query", value: query)]
+        guard let url = comps.url else { return }
+        // Not on every key: only once the typing pauses.
+        jiraTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.webConfig.websiteDataStore.httpCookieStore.getAllCookies { [weak self] all in
+                guard let self, self.palette.isOpen else { return }
+                let cookies = all.filter { c in
+                    let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+                    return host == d || host.hasSuffix("." + d)
+                }
+                guard !cookies.isEmpty else { return }
+                var request = URLRequest(url: url, timeoutInterval: 8)
+                request.httpShouldHandleCookies = false
+                request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                self.jiraTask = self.jiraSession.dataTask(with: request) { [weak self] data, response, _ in
+                    guard let data, (response as? HTTPURLResponse)?.statusCode == 200,
+                          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                          let sections = json["sections"] as? [[String: Any]] else { return }
+                    var found: [(key: String, summary: String)] = []
+                    for issue in sections.flatMap({ $0["issues"] as? [[String: Any]] ?? [] }) {
+                        guard let key = issue["key"] as? String, !found.contains(where: { $0.key == key }) else { continue }
+                        found.append((key, issue["summaryText"] as? String ?? ""))
+                    }
+                    DispatchQueue.main.async {
+                        guard let self, self.palette.isOpen else { return }
+                        // An issue that is open as a tab is in the list already.
+                        let open = Set(self.allTabs.compactMap { $0.jiraKey })
+                        let rows = found.filter { !open.contains($0.key) }.prefix(12).map { hit -> PaletteItem in
+                            var item = PaletteItem(title: hit.key + "  " + hit.summary, detail: "Jira · " + root + "/browse/" + hit.key,
+                                                   color: self.theme.dim, target: .url(root + "/browse/" + hit.key))
+                            item.sign = "◇"
+                            item.late = true
+                            // Jira matches more loosely than the list filters; the query keeps its rows in.
+                            item.badgeName = query
+                            return item
+                        }
+                        self.palette.replaceSource(base + rows)
+                    }
+                }
+                self.jiraTask?.resume()
+            }
+        }
     }
 
     // MARK: kittens
@@ -2691,6 +2770,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // Before the page loads, so an extension that is off there never gets into it.
+        if action.targetFrame?.isMainFrame ?? true, let u = action.request.url { extensions { $0.navigating(to: u) } }
         if action.navigationType == .linkActivated, action.modifierFlags.contains(.command),
            let u = action.request.url {
             decisionHandler(.cancel)
@@ -2922,6 +3003,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             h.closeTab = { [weak self] t in self?.close(t) }
             h.loadURL = { [weak self] t, u in self?.navigate(t, to: u.absoluteString) }
             h.report = { [weak self] text in self?.flash(text) }
+            h.isOff = { [weak self] url in self?.extensionsOff(url) ?? false }
             h.start(paths: config.extensions)
         }
     }

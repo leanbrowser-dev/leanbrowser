@@ -154,6 +154,10 @@ A config usually names internal hosts; think before putting it into a public rep
   group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
   itself. `projects[].downloads` gives a group its own folder instead (`"~/Work/AUA/Downloads"`).
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
+- `jiraSearch` -- the tab search (`Space`, `T`, Cmd+K) also lists issues Jira finds for the typed text (on). From two
+  characters on, once the typing pauses, Lean asks the issue picker of `jiraHost` with the Jira cookies of its own store;
+  the request goes to that host only. The issues come under the tabs with a `◇`; Return opens one in a new tab. An issue
+  that is already open as a tab is not listed twice. Without a sign-in at Jira nothing is asked. macOS only for now.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
 - `clusterTabs` -- inside a sidebar group, tabs of one kind are listed together: Jira issues, and
@@ -178,6 +182,9 @@ A config usually names internal hosts; think before putting it into a public rep
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
 - `accentFromProject` -- selection and loading bar take the current project's colour.
 - `extensions` -- Safari web extensions to load, as paths to the app that contains one (see below).
+- `extensionsOff` -- where extensions get no access, so a password manager shows nothing there, such as
+  `["projects", "TEST", "LOCAL", "example.com"]`: `projects` (every address that belongs to a project), a project's
+  name, a mark from `environments`, a domain, or a part of an address with a slash in it.
 - `keys` -- key sequence to action. Notation: `j`, `gg`, `G`, `<C-d>`, `<Space>`, `<C-Tab>`, `<C-S-Tab>`.
   Entries are merged over the defaults; map a sequence to `"none"` to unbind it.
 - `commands` -- command typed after `:` to action, see "Command line". Merged over the defaults;
@@ -548,6 +555,10 @@ How it is set up, and what it means:
   session there and falls back without it. Lean holds no Proton session and no password.
 - The MCP server refuses `read_page` and `screenshot` for extension pages. A screenshot of an
   ordinary page shows whatever is on screen, Proton's in-page menu included if it is open.
+- `extensionsOff` keeps extensions out of chosen sites, for example a private password manager out of work
+  systems. Lean takes the access away before such a page loads, so the extension's scripts do not run there
+  and its icon does not appear in login fields. WebKit keeps access per host: if one host has addresses inside
+  and outside a project, the address loaded last decides for that host. A change applies to pages loaded after it.
 - Not on Linux: WebKitGTK has no extension support. Passkeys still do not work.
 
 ## Passbolt (hand-off, no vault access)

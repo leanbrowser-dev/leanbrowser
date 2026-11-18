@@ -397,6 +397,10 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 : c.extensions.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
                   + ". gl or Cmd+Shift+L opens the popup. Remove one in config.json; changes apply at the next start.")),
             ("", button("Add Safari extension…") { [weak self] in self?.addExtension(c.extensions) }),
+            ("Extensions off on", text(c.extensionsOff.joined(separator: ", ")) { [weak self] v in
+                self?.set("extensionsOff", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            }),
+            ("", note("Where extensions get no access, so Proton Pass shows nothing there, separated by commas: projects (every project), a project's name, a mark such as TEST or LOCAL, or a domain. Applies to pages loaded from then on.")),
             ("Passbolt address", text(c.passboltUrl) { [weak self] v in self?.set("passboltUrl", v) }),
             ("", note("gb or Cmd+Shift+P copies the site name and opens Passbolt in \(c.passboltApp). Lean never reads the vault; a password you copy there is wiped from the clipboard \(c.clipboardClearSeconds) s after you return.")),
             ("Hint characters", text(c.hintChars, width: 160) { [weak self] v in
@@ -429,6 +433,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 self?.set("sidebarWidth", Int(v))
             }),
             ("Jira host", text(c.jiraHost) { [weak self] v in self?.set("jiraHost", v) }),
+            ("", check("Tab search also finds issues in Jira", c.jiraSearch) { [weak self] v in self?.set("jiraSearch", v) }),
+            ("", note("From two typed characters on, Lean asks Jira with your sign-in there and lists the issues under the tabs.")),
             ("", check("Suspended tabs keep their Jira status", c.jiraStatusWhenSuspended) { [weak self] v in
                 self?.set("jiraStatusWhenSuspended", v)
             }),

@@ -15,6 +15,7 @@ protocol ExtensionEvents: AnyObject {
     func changed(_ t: Tab)
     func performAction(_ name: String) -> String?
     func configuration(for url: String) -> WKWebViewConfiguration?
+    func navigating(to url: URL)
 }
 
 /// Safari web extensions listed in `extensions`, run by WebKit's own extension support
@@ -39,6 +40,10 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
     var loadURL: (Tab, URL) -> Void = { _, _ in }
     var nsWindow: () -> NSWindow? = { nil }
     var report: (String) -> Void = { _ in }
+    /// Whether extensions are to stay out of this address (`extensionsOff`).
+    var isOff: (String) -> Bool = { _ in false }
+    /// Hosts the extensions are currently denied.
+    private var denied: Set<String> = []
 
     override init() {
         // Extension storage (and so a password manager's sign-in) lives in this store; a fixed
@@ -112,6 +117,8 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
                         controller.didOpenWindow(window)
                         controller.didFocusWindow(window)
                     }
+                    // Tabs that were loading before the extension was: their hosts are settled now.
+                    for t in allTabs() { if let u = URL(string: t.url) { navigating(to: u) } }
                     for t in allTabs() { ctx.didOpenTab(adapter(t)) }
                     if let a = activeTab() { ctx.didActivateTab(adapter(a), previousActiveTab: nil) }
                 } catch {
@@ -119,6 +126,16 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
                 }
             }
         }
+    }
+
+    /// Called before a tab loads an address: takes the extensions' access to its host away, or
+    /// gives it back. WebKit keeps access per host, so the newest address of a host decides.
+    func navigating(to url: URL) {
+        guard !contexts.isEmpty, let host = url.host?.lowercased(), url.scheme == "http" || url.scheme == "https" else { return }
+        let off = isOff(url.absoluteString)
+        if off == denied.contains(host) { return }
+        for ctx in contexts { ctx.setPermissionStatus(off ? .deniedExplicitly : .grantedExplicitly, for: url) }
+        if off { denied.insert(host) } else { denied.remove(host) }
     }
 
     /// The configuration a tab showing `url` needs: an extension's own pages only load in its.

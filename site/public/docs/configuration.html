@@ -94,6 +94,7 @@ runs with the default settings until the file is fixed; the file itself is left 
 <tr><td><code>noteFile</code></td><td>empty</td><td>file of the notepad. Empty: <code>notes.md</code> in the config folder. A path puts it elsewhere, for example into an Obsidian vault; date codes such as <code>%Y-%m-%d</code> make one note a day</td></tr>
 <tr><td><code>clusterTabs</code></td><td>on</td><td>tabs of one kind together inside a group</td></tr>
 <tr><td><code>jiraHost</code></td><td>empty</td><td>host whose issue tabs show their status</td></tr>
+<tr><td><code>jiraSearch</code></td><td><code>true</code></td><td>the tab search also lists issues that Jira finds for the typed text, under the tabs; uses your sign-in at <code>jiraHost</code>; macOS only</td></tr>
 <tr><td><code>groupIssuesByProject</code></td><td>on</td><td>issue tabs go into the group named like their key</td></tr>
 <tr><td><code>jiraStatusWhenSuspended</code></td><td>on</td><td>sleeping issue tabs keep their status</td></tr>
 <tr><td><code>projects</code>, <code>environments</code></td><td></td><td>see <a href='/docs/projects'>Projects and tabs</a></td></tr>
@@ -127,6 +128,7 @@ runs with the default settings until the file is fixed; the file itself is left 
 <th>Does</th>
 </tr></thead><tbody>
 <tr><td><code>extensions</code></td><td>none</td><td>Safari extensions to load, such as <code>["/Applications/Proton Pass for Safari.app"]</code>; read at start</td></tr>
+<tr><td><code>extensionsOff</code></td><td><code>[]</code></td><td>where extensions get no access, so a password manager shows nothing there: <code>projects</code>, a project's name, a mark such as <code>TEST</code>, or a domain</td></tr>
 <tr><td><code>passboltUrl</code>, <code>passboltApp</code>, <code>passboltProfile</code></td><td></td><td>where the Passbolt hand-off goes</td></tr>
 <tr><td><code>clipboardClearSeconds</code></td><td><code>30</code></td><td>wipes a copied password from the clipboard after you return</td></tr>
 </tbody></table></div>

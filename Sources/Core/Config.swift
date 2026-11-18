@@ -76,6 +76,8 @@ struct Config: Codable {
     var homepage: String = "about:blank"
     var searchUrl: String = "https://duckduckgo.com/?q=%s"
     var jiraHost: String = ""
+    /// The tab search also lists issues that Jira finds for the typed text.
+    var jiraSearch: Bool = true
     var hintChars: String = "asdfghjkl"
     /// Ghostty theme name (file in ~/.config/lean/themes, ~/.config/ghostty/themes, or Ghostty's own),
     /// `light:Name,dark:Name` to follow the macOS appearance, `ghostty` to use the theme of the
@@ -119,6 +121,10 @@ struct Config: Codable {
     var skipsYouTubeAds: Bool {
         adblock && adblockYouTube && !adblockAllow.contains { $0.lowercased().hasSuffix("youtube.com") }
     }
+    /// Where extensions get no access, so a password manager shows nothing there: `projects`
+    /// (every address that belongs to a project), the name of a project or of a mark from
+    /// `environments` (`TEST`, `LOCAL`), a domain, or a part of an address with a slash in it.
+    var extensionsOff: [String] = []
     /// Safari web extensions to load (macOS 15.4 and later): paths to an app that contains one,
     /// such as "/Applications/Proton Pass for Safari.app", or to the .appex itself. Read at start.
     var extensions: [String] = []
@@ -247,6 +253,7 @@ private struct PartialConfig: Codable {
     var homepage: String?
     var searchUrl: String?
     var jiraHost: String?
+    var jiraSearch: Bool?
     var hintChars: String?
     var theme: String?
     var mcpPort: Int?
@@ -269,6 +276,7 @@ private struct PartialConfig: Codable {
     var adblockAllow: [String]?
     var adblockYouTube: Bool?
     var extensions: [String]?
+    var extensionsOff: [String]?
     var passboltUrl: String?
     var passboltApp: String?
     var passboltProfile: String?
@@ -288,6 +296,7 @@ private struct PartialConfig: Codable {
         if let v = homepage { c.homepage = v }
         if let v = searchUrl { c.searchUrl = v }
         if let v = jiraHost { c.jiraHost = v }
+        if let v = jiraSearch { c.jiraSearch = v }
         if let v = hintChars, v.count >= 2 { c.hintChars = v }
         if let v = mcpPort { c.mcpPort = v }
         if let v = theme, !v.isEmpty { c.theme = v }
@@ -310,6 +319,7 @@ private struct PartialConfig: Codable {
         if let v = adblockAllow { c.adblockAllow = v }
         if let v = adblockYouTube { c.adblockYouTube = v }
         if let v = extensions { c.extensions = v }
+        if let v = extensionsOff { c.extensionsOff = v }
         if let v = passboltUrl { c.passboltUrl = v }
         if let v = passboltApp { c.passboltApp = v }
         if let v = passboltProfile { c.passboltProfile = v }
@@ -331,16 +341,19 @@ extension Config {
     /// name with https:// (http:// for localhost and IP addresses), anything else as a search.
     /// Whether `keepAlive` names the site of this address.
     func keepsAlive(_ url: String) -> Bool {
-        guard !keepAlive.isEmpty else { return false }
+        keepAlive.contains { Config.site($0, covers: url) }
+    }
+
+    /// Whether a site entry of a list setting covers an address: a domain covers itself and its
+    /// subdomains; an entry with a slash in it matches as a part of the address.
+    static func site(_ entry: String, covers url: String) -> Bool {
+        var e = entry.trimmingCharacters(in: .whitespaces).lowercased()
+        if e.isEmpty { return false }
         let address = url.lowercased()
+        if e.contains("/") { return address.contains(e) }
+        if e.hasPrefix("www.") { e.removeFirst(4) }
         let host = URLComponents(string: address)?.host ?? ""
-        return keepAlive.contains { entry in
-            var e = entry.trimmingCharacters(in: .whitespaces).lowercased()
-            if e.isEmpty { return false }
-            if e.contains("/") { return address.contains(e) }
-            if e.hasPrefix("www.") { e.removeFirst(4) }
-            return host == e || host.hasSuffix("." + e)
-        }
+        return host == e || host.hasSuffix("." + e)
     }
 
     func address(for text: String) -> String {

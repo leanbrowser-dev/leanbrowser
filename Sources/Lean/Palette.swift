@@ -19,6 +19,8 @@ struct PaletteItem {
     var badgeName = ""
     /// Sign in front of the row, drawn in `color`.
     var sign = "●"
+    /// Listed after everything else, whatever its kind: results that arrive from a search elsewhere.
+    var late = false
 }
 
 /// Overlay with a text field and a filtered list: open tabs, quick-launch entries, and "open what I typed".
@@ -39,6 +41,8 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
     var onClose: (() -> Void)?
     /// Called with the rows left after the user typed a filter; lets the caller fill in details for them.
     var onFilter: (([PaletteItem]) -> Void)?
+    /// Called with the text whenever the user changes it; for searches that run elsewhere.
+    var onType: ((String) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -180,7 +184,7 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
             // While filtering, a site's own address (the quick-launch entry) comes before the open
             // tabs of that site. The unfiltered list keeps the tabs on top.
             func isSite(_ item: PaletteItem) -> Bool { if case .url = item.target { return true } else { return false } }
-            out = out.filter(isSite) + out.filter { !isSite($0) }
+            out = out.filter { isSite($0) && !$0.late } + out.filter { !isSite($0) && !$0.late } + out.filter { $0.late }
         }
         if !text.isEmpty, allowInput {
             let input = PaletteItem(title: text, detail: "open or search", color: nil, target: .input)
@@ -192,7 +196,7 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
             table.selectRowIndexes([0], byExtendingSelection: false)
             table.scrollRowToVisible(0)
         }
-        if notify { onFilter?(items) }
+        if notify { onFilter?(items); onType?(text) }
     }
 
     private func pick() {
