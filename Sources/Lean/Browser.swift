@@ -49,6 +49,14 @@ final class Tab {
     }
 }
 
+/// Refuses every redirect: the answer to a request is taken as it comes, or not at all.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 /// Invisible strip on the sidebar's right edge; dragging it changes the sidebar width.
 final class SidebarHandle: NSView {
     var onDrag: ((CGFloat) -> Void)?
@@ -655,7 +663,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     // MARK: tabs
 
     @discardableResult
+    /// The tab that already has the site of `url`, if `singleTab` says the site is to be open once.
+    private func singleTab(for url: String, except: Tab? = nil) -> Tab? {
+        guard config.singleTabOn, let entry = config.singleTab.first(where: { Config.site($0, covers: url) }) else { return nil }
+        return allTabs.first { $0 !== except && Config.site(entry, covers: $0.url) }
+    }
+
+    /// Shows the tab that has a once-only site and says so. Returns it.
+    private func showSingle(_ tab: Tab) -> Tab {
+        reveal(tab)
+        flash((URLComponents(string: tab.url)?.host ?? "this site") + " is already open: switched to its tab")
+        return tab
+    }
+
     private func newTab(url: String, title: String? = nil) -> Tab {
+        // A once-only site that is open already: its tab, not a second one.
+        if let has = singleTab(for: url) { return showSingle(has) }
         let tab = Tab(url: url, title: title ?? url)
         if let cur = current, let i = tabs.firstIndex(where: { $0 === cur }) {
             tabs.insert(tab, at: i + 1)
@@ -1015,6 +1038,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func navigate(_ tab: Tab, to url: String) {
+        if let has = singleTab(for: url, except: tab) { _ = showSingle(has); return }
         tab.failedURL = nil
         if tab.webView != nil, isExtensionPage(url) != isExtensionPage(tab.url) {
             // An extension's pages load only in a web view made with its configuration.
@@ -1751,6 +1775,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .closeTab: if let c = current { close(c) }
         case .restoreTab:
             guard let c = closed.popLast() else { flash("no closed tab"); break }
+            // A once-only site that is open again by now: its tab is shown, and stays as it is.
+            if let has = singleTab(for: c.tab.url) { _ = showSingle(has); break }
             let tab = newTab(url: c.tab.url, title: c.tab.title)
             tab.group = c.tab.group
             tab.interactionState = c.state
@@ -1983,21 +2009,26 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // The tab search also asks Jira for issues; they are added below the tabs as they arrive.
         let searchesJira = !inputFirst && config.jiraSearch && !config.jiraHost.isEmpty
         palette.onType = searchesJira ? { [weak self] typed in self?.searchJira(typed, under: items) } : nil
-        palette.show(source: items, text: text, placeholder: placeholder, inputFirst: inputFirst)
+        palette.show(source: items, text: text, placeholder: searchesJira ? placeholder + "   ·   j text: search Jira" : placeholder,
+                     inputFirst: inputFirst)
     }
 
     private var jiraTimer: Timer?
     private var jiraTask: URLSessionDataTask?
-    /// For the Jira search only: no cache, no cookie store of its own.
-    private lazy var jiraSession = URLSession(configuration: .ephemeral)
+    /// For the Jira search only: no cache, no cookie store of its own, and no redirects, so the
+    /// Jira cookies never travel to another address than the one asked.
+    private lazy var jiraSession = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
 
-    /// Asks Jira's issue picker for `text` and lists what it finds under the rows of the tab
-    /// search. The request carries the Jira cookies of Lean's own store and goes to `jiraHost`
-    /// only; without a sign-in there it finds nothing and says nothing.
+    /// Asks Jira's issue picker for what follows the prefix `j ` and lists what it finds under
+    /// the rows of the tab search. Text without the prefix is never sent anywhere: a tab search
+    /// can be for something private. The request carries the Jira cookies of Lean's own store and
+    /// goes to `jiraHost` only; without a sign-in there nothing is asked.
     private func searchJira(_ text: String, under base: [PaletteItem]) {
         jiraTimer?.invalidate()
         jiraTask?.cancel()
-        let query = text.trimmingCharacters(in: .whitespaces)
+        let typed = text.trimmingCharacters(in: .whitespaces)
+        guard typed.lowercased().hasPrefix("j ") else { return }
+        let query = typed.dropFirst(2).trimmingCharacters(in: .whitespaces)
         guard query.count >= 2, var comps = URLComponents(string: config.address(for: config.jiraHost)), let host = comps.host else { return }
         let root = comps.string ?? ""
         comps.path = "/rest/api/2/issue/picker"
@@ -2011,9 +2042,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             guard let self else { return }
             self.webConfig.websiteDataStore.httpCookieStore.getAllCookies { [weak self] all in
                 guard let self, self.palette.isOpen else { return }
+                // What a browser would send to this address: the host's cookies, those marked
+                // Secure only over https, those bound to a path only below it.
                 let cookies = all.filter { c in
                     let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
-                    return host == d || host.hasSuffix("." + d)
+                    guard host == d || host.hasSuffix("." + d) else { return false }
+                    if c.isSecure, url.scheme != "https" { return false }
+                    return c.path.isEmpty || c.path == "/" || url.path.hasPrefix(c.path)
                 }
                 guard !cookies.isEmpty else { return }
                 var request = URLRequest(url: url, timeoutInterval: 8)
@@ -2038,8 +2073,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                                                    color: self.theme.dim, target: .url(root + "/browse/" + hit.key))
                             item.sign = "◇"
                             item.late = true
-                            // Jira matches more loosely than the list filters; the query keeps its rows in.
-                            item.badgeName = query
+                            // Jira matches more loosely than the list filters; the typed text keeps its rows in.
+                            item.badgeName = typed
                             return item
                         }
                         self.palette.replaceSource(base + rows)

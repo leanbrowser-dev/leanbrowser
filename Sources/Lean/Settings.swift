@@ -426,6 +426,11 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 self?.set("keepAlive", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             }),
             ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs.")),
+            ("Only once", text(c.singleTab.joined(separator: ", ")) { [weak self] v in
+                self?.set("singleTab", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            }),
+            ("", check("Open these sites in one tab only", c.singleTabOn) { [weak self] v in self?.set("singleTabOn", v) }),
+            ("", note("Sites separated by commas, such as web.whatsapp.com. Opening one that is open already shows its tab instead of making a second one.")),
             ("", check("Videos go on where they were after a reload or restart", c.resumeMedia) { [weak self] v in
                 self?.set("resumeMedia", v)
             }),
@@ -433,8 +438,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 self?.set("sidebarWidth", Int(v))
             }),
             ("Jira host", text(c.jiraHost) { [weak self] v in self?.set("jiraHost", v) }),
-            ("", check("Tab search also finds issues in Jira", c.jiraSearch) { [weak self] v in self?.set("jiraSearch", v) }),
-            ("", note("From two typed characters on, Lean asks Jira with your sign-in there and lists the issues under the tabs.")),
+            ("", check("Tab search finds issues in Jira after the prefix j", c.jiraSearch) { [weak self] v in self?.set("jiraSearch", v) }),
+            ("", note("Type j and a space, then a key or words (j checkout). Only what follows the prefix is sent to Jira, with your sign-in there; the issues are listed under the tabs.")),
             ("", check("Suspended tabs keep their Jira status", c.jiraStatusWhenSuspended) { [weak self] v in
                 self?.set("jiraStatusWhenSuspended", v)
             }),

@@ -154,10 +154,10 @@ A config usually names internal hosts; think before putting it into a public rep
   group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
   itself. `projects[].downloads` gives a group its own folder instead (`"~/Work/AUA/Downloads"`).
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
-- `jiraSearch` -- the tab search (`Space`, `T`, Cmd+K) also lists issues Jira finds for the typed text (on). From two
-  characters on, once the typing pauses, Lean asks the issue picker of `jiraHost` with the Jira cookies of its own store;
-  the request goes to that host only. The issues come under the tabs with a `◇`; Return opens one in a new tab. An issue
-  that is already open as a tab is not listed twice. Without a sign-in at Jira nothing is asked. macOS only for now.
+- `jiraSearch` -- in the tab search (`Space`, `T`, Cmd+K), text after the prefix `j ` is looked up in Jira: `j checkout`,
+  `j WEB-214` (off). Only what follows the prefix is sent, once the typing pauses, to the issue picker of `jiraHost`, with the
+  Jira cookies of Lean's own store; redirects are refused. Text without the prefix is never sent anywhere. The issues come
+  under the tabs with a `◇`; Return opens one in a new tab. Without a sign-in at Jira nothing is asked. macOS only for now.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
 - `clusterTabs` -- inside a sidebar group, tabs of one kind are listed together: Jira issues, and
@@ -174,6 +174,10 @@ A config usually names internal hosts; think before putting it into a public rep
   0 to 12, default 3; 0 turns the frame off. Also in Settings, Style. macOS only.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
+- `singleTab` -- sites that are to be open in one tab only, such as `["web.whatsapp.com"]`, written like `keepAlive`. Opening
+  one that is open already (`t`, `o`, a quick-launch entry, Cmd-click, `X`, Claude Code's `open_url`) shows its tab and says
+  so in the status line. A link the page itself follows and tabs restored at start are not checked. `singleTabOn: false`
+  turns the rule off and keeps the list. macOS only for now.
 - `keepAlive` -- sites whose tabs are never suspended, such as `["web.whatsapp.com", "youtube.com"]`. A domain covers its
   subdomains; an entry with a slash matches as part of the address (`"example.com/chat"`). Such tabs stay live once
   they were opened, in addition to `liveTabs`; each costs its memory. After a restart a tab loads when first selected.

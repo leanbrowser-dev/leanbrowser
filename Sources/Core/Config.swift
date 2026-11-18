@@ -76,8 +76,9 @@ struct Config: Codable {
     var homepage: String = "about:blank"
     var searchUrl: String = "https://duckduckgo.com/?q=%s"
     var jiraHost: String = ""
-    /// The tab search also lists issues that Jira finds for the typed text.
-    var jiraSearch: Bool = true
+    /// In the tab search, text after the prefix `j ` is looked up in Jira (`j checkout`). Off unless
+    /// turned on: what is typed after the prefix is sent to `jiraHost`.
+    var jiraSearch: Bool = false
     var hintChars: String = "asdfghjkl"
     /// Ghostty theme name (file in ~/.config/lean/themes, ~/.config/ghostty/themes, or Ghostty's own),
     /// `light:Name,dark:Name` to follow the macOS appearance, `ghostty` to use the theme of the
@@ -101,6 +102,10 @@ struct Config: Codable {
     /// a domain ("youtube.com", which covers its subdomains) or, with a slash in it, a part of
     /// the address ("example.com/chat").
     var keepAlive: [String] = []
+    /// Sites that are to be open in one tab only (written like `keepAlive`): opening one again
+    /// shows the tab that has it. `singleTabOn` turns the rule off without losing the list.
+    var singleTab: [String] = []
+    var singleTabOn: Bool = true
     /// Suspends tabs that were not shown for this many minutes; 0 turns it off.
     var autoSuspendMinutes: Int = 0
     /// Repaints pages in the theme colours (crude: overrides the page's own colours).
@@ -267,6 +272,8 @@ private struct PartialConfig: Codable {
     var pageZoom: Double?
     var autoSuspendMinutes: Int?
     var keepAlive: [String]?
+    var singleTab: [String]?
+    var singleTabOn: Bool?
     var paintPages: Bool?
     var accentFromProject: Bool?
     var groupIssuesByProject: Bool?
@@ -310,6 +317,8 @@ private struct PartialConfig: Codable {
         if let v = pageZoom { c.pageZoom = min(3, max(0.3, v)) }
         if let v = autoSuspendMinutes { c.autoSuspendMinutes = max(0, v) }
         if let v = keepAlive { c.keepAlive = v }
+        if let v = singleTab { c.singleTab = v }
+        if let v = singleTabOn { c.singleTabOn = v }
         if let v = paintPages { c.paintPages = v }
         if let v = accentFromProject { c.accentFromProject = v }
         if let v = groupIssuesByProject { c.groupIssuesByProject = v }
