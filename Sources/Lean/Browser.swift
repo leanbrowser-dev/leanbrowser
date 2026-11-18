@@ -170,6 +170,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         c.preferences.isElementFullscreenEnabled = true
         // A page may open a new tab only in answer to a click or key press, not by itself.
         c.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if background {
+            // A test instance nobody looks at: no video or sound starts by itself.
+            c.mediaTypesRequiringUserActionForPlayback = .all
+        }
         if ProcessInfo.processInfo.environment["LEAN_EPHEMERAL"] == "1" {
             // No cookies or cache on disk; used by the benchmark.
             c.websiteDataStore = .nonPersistent()
