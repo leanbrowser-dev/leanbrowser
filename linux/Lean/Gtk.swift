@@ -93,6 +93,19 @@ func onDestination(_ obj: OpaquePointer?, _ f: @escaping (String) -> Bool) {
     connect(obj, "decide-destination", f, unsafeBitCast(thunk, to: GCallback.self))
 }
 
+/// open of a GApplication: the files or addresses given on the command line (`lean <url>`) or
+/// passed on by a second start, as URIs.
+func onOpen(_ obj: OpaquePointer?, _ f: @escaping ([String]) -> Void) {
+    let thunk: @convention(c) (gpointer?, UnsafeMutablePointer<OpaquePointer?>?, Int32, UnsafePointer<CChar>?, gpointer?) -> Void = { _, files, n, _, d in
+        var uris: [String] = []
+        for i in 0..<Int(max(0, n)) {
+            if let file = files?[i], let uri = takeString(g_file_get_uri(file)) { uris.append(uri) }
+        }
+        (unbox(d) as ([String]) -> Void)(uris)
+    }
+    connect(obj, "open", f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
 /// Opens a file with its default application, or (`folder`) shows it in the file manager.
 func launchFile(_ path: String, folder: Bool, parent: Widget?) {
     let file = g_file_new_for_path(path)

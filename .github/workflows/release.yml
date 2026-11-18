@@ -194,8 +194,8 @@ jobs:
               sed "s|^Exec=.*|Exec=\$HOME/.local/bin/lean %u|" dev.leanbrowser.Lean.desktop \\
                 | install -Dm644 /dev/stdin ~/.local/share/applications/dev.leanbrowser.Lean.desktop
 
-          Then start it with \`lean\`, or from the app launcher (Super+Space on Omarchy). It cannot be
-          the default browser yet: links from other programs do not open in it.
+          Then start it with \`lean\`, or from the app launcher (Super+Space on Omarchy). To make it the
+          default browser: \`xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop\`.
 
           **Linux: Debian and Ubuntu 24.04 or later**
 

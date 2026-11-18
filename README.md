@@ -86,7 +86,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Search across the settings window | yes | yes |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
-| Opening links from other programs (`lean <url>`, default browser) | no | no: `lean <url>` stops with "This application can not open files" |
+| Opening links from other programs (`lean <url>`, default browser) | no | yes; a running Lean takes the address into a new tab |
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
 Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+Shift+P for Passbolt, Ctrl+, for the
@@ -693,14 +693,12 @@ Linux, behind the Mac (see the table under "Linux (early)"):
 
 | # | Topic | State |
 | --- | --- | --- |
-| 24 | Panes | done |
-| 25 | Workspaces | done |
-| 29 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
-| 30 | Flatpak or a distribution package | none; the release is a tar file |
+| 23 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
+| 24 | Flatpak, Debian package, AUR | none yet; each release has a tar file and a pacman package for Arch and Omarchy, and `linux/arch/aur` is ready for the AUR |
 
 Handing Lean out (see `docs/open-source.md`):
 
 | # | Topic | State |
 | --- | --- | --- |
-| 31 | Licence file and `SECURITY.md` | missing |
-| 32 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |
+| 25 | Licence file and `SECURITY.md` | missing |
+| 26 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |

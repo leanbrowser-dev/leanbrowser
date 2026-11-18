@@ -1896,6 +1896,21 @@ final class Browser {
 
     func present() { gtk_window_present(P(window)) }
 
+    /// An address from another program (`lean <url>`, a link with Lean as the default browser):
+    /// a new tab in the group its address belongs to, or the tab that has it already.
+    func openExternal(_ uri: String) {
+        guard let scheme = URLComponents(string: uri)?.scheme?.lowercased(), ["http", "https", "file"].contains(scheme) else {
+            flash("not opened: " + uri)
+            return
+        }
+        // Started for this address: it takes the place of the empty start tab.
+        if tabs.count == 1, let only = tabs.first, only === current, only.url == config.homepage {
+            navigate(only, to: uri)
+            return
+        }
+        select(newTab(url: uri))
+    }
+
     /// What a saved tab brings besides its address: the Jira status and where its video was.
     private func restoreExtras(_ tab: Tab, _ saved: SessionTab) {
         if let name = saved.jiraStatus, let color = saved.jiraColor { tab.jiraStatus = (name, color) }
