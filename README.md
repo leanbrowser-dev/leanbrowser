@@ -234,6 +234,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gn` | notes (the notepad, see below) |
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
 | `gc` | clearCache (removes the cache of the current site and reloads; you stay signed in) |
+| `gj` | jiraSearch (the tab search with the prefix `j ` set, so what you type is looked up in Jira; works with `jiraSearch` off) |
 | `gm` `gM` | playPause (pauses what is playing in any tab, or starts it again), goToPlaying (shows the tab that is playing) |
 | `gf` | downloads (see below) |
 | `gS` | save what the tab shows: an image, a PDF, the page itself |
@@ -303,6 +304,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:e` `:edit` `:o` `:open` | open; with an address or search text it goes there directly |
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
 | `:blank` | blankTab |
+| `:jira [text]` | jiraSearch |
 | `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
 | `:b` `:ls` `:buffers` `:tabs` | tabSearch |
 | `:u` `:undo` | restoreTab |

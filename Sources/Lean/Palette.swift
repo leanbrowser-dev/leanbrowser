@@ -130,6 +130,12 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         field.currentEditor()?.selectAll(nil)
     }
 
+    /// Puts the cursor behind the text instead of selecting it, so typing adds to it.
+    func cursorToEnd() {
+        let end = (field.stringValue as NSString).length
+        field.currentEditor()?.selectedRange = NSRange(location: end, length: 0)
+    }
+
     func close() {
         guard isOpen else { return }
         isHidden = true

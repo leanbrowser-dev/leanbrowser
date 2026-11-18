@@ -80,7 +80,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "moveToWorkspace": "Move the tab to a workspace (:wsmove name)",
         "devTools": "Developer tools", "devConsole": "JavaScript console", "restartTab": "Restart tab (kills a stuck page)",
         "command": "Command line (:q, :tabnew ...)", "quit": "Quit Lean", "saveSession": "Save the session now",
-        "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
+        "jiraSearch": "Search issues in Jira", "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
         "kittens": "Kittens, for 5 seconds"
     ]
     private static let fixedKeys: [(String, String)] = [

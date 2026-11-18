@@ -1825,6 +1825,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .notes: showNote()
         case .adblockSite: toggleAdblockSite()
         case .clearCache: clearCache(everything: argument.lowercased() == "all")
+        case .jiraSearch:
+            if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
+            showPalette(text: argument.isEmpty ? "j " : "j " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", jira: true)
         case .playPause: playPause()
         case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
@@ -1977,7 +1980,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     // MARK: palette
 
-    private func showPalette(text: String, newTab: Bool, inputFirst: Bool, placeholder: String) {
+    private func showPalette(text: String, newTab: Bool, inputFirst: Bool, placeholder: String, jira: Bool = false) {
         paletteNewTab = newTab
         func row(_ tab: Tab, _ place: String) -> PaletteItem {
             // Same dot as the sidebar: the Jira status colour where there is one.
@@ -2007,10 +2010,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
         }
         // The tab search also asks Jira for issues; they are added below the tabs as they arrive.
-        let searchesJira = !inputFirst && config.jiraSearch && !config.jiraHost.isEmpty
+        // `jira`: asked for by its own key, which counts for this one search even with the setting off.
+        let searchesJira = !inputFirst && (config.jiraSearch || jira) && !config.jiraHost.isEmpty
         palette.onType = searchesJira ? { [weak self] typed in self?.searchJira(typed, under: items) } : nil
         palette.show(source: items, text: text, placeholder: searchesJira ? placeholder + "   ·   j text: search Jira" : placeholder,
                      inputFirst: inputFirst)
+        // The prefix stays; what is typed goes behind it.
+        if jira { palette.cursorToEnd() }
     }
 
     private var jiraTimer: Timer?
