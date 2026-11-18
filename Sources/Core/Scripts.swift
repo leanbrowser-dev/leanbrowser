@@ -15,6 +15,9 @@ enum Scripts {
     /// Skips YouTube's video ads; does nothing on other sites. All frames, for embedded players.
     static let youtube = Shared.youtube
 
+    /// Reports whether a frame plays something with sound, and starts it again on request. All frames.
+    static let media = Shared.media
+
     /// `text` as a JavaScript string literal, for putting a typed key into a script call.
     static func literal(_ text: String) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: [text]),

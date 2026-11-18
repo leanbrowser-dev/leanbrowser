@@ -73,6 +73,8 @@ What each version has. A feature is finished when both have it; until then it ge
 | Menu shortcuts | Cmd | Ctrl, see below; no menu bar |
 | Jira status, environment marks | yes | not yet |
 | Paint mode, kittens | yes | not yet |
+| Clear cache of the current site (`gc`) | yes | not yet |
+| Sign for a tab that is playing, `gm` `gM` | yes | not yet |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
@@ -214,6 +216,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gn` | notes (the notepad, see below) |
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
 | `gc` | clearCache (removes the cache of the current site and reloads; you stay signed in) |
+| `gm` `gM` | playPause (pauses what is playing in any tab, or starts it again), goToPlaying (shows the tab that is playing) |
 | `gf` | downloads (see below) |
 | `gS` | save what the tab shows: an image, a PDF, the page itself |
 | `g,` | settings |
@@ -292,6 +295,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:h` `:help` `:keys` | showKeys |
 | `:note` `:notes` | notes |
 | `:ads` `:adblock` | adblockSite |
+| `:pause` `:play` / `:playing` | playPause, goToPlaying |
 | `:cc` `:clearcache` | clearCache; `:cc all` also removes the site's cookies and storage, which signs you out there |
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
@@ -329,6 +333,23 @@ A new pane shows the most recently used tab that is not on screen, or a new tab.
 that is already on screen moves the focus to its pane. Clicking into a pane focuses it; dividers
 can be dragged. At most 6 panes. The layout, including the divider positions and the focused
 pane, is saved with the session and restored on start.
+
+## Tabs that play something
+
+A tab that plays sound has a `♪` in front of its title in the sidebar. While such a tab is out of
+sight, the status line names it (`♪ title`), so the source of a sound is never a search.
+
+- `gm` (or `:pause`, `:play`) pauses what is playing, in whatever tab it is; pressed again, it
+  starts the same thing again.
+- `gM` (or `:playing`) shows the tab that is playing, or the one `gm` paused.
+- A playing tab is not suspended, neither by `liveTabs` nor by `autoSuspendMinutes`; it may put
+  the number of live tabs over the limit. A tab paused with `gm` is kept alive as well, until
+  the idle time is over.
+- `list_tabs` over MCP reports `playing` for such a tab.
+
+Lean learns about playback from the page's `<video>` and `<audio>` elements. Muted videos do not
+count. Sound a page makes without such an element (Web Audio, as in some games and meeting
+tools) is not seen. macOS only for now.
 
 ## Workspaces
 
@@ -567,6 +588,58 @@ happen before the code is made public.
 
 ## Not implemented
 
-Passkeys, Chrome extensions (including Passbolt), history, bookmarks,
-private windows, a second window, a toolbar or address bar, sync and accounts, automatic updates,
-printing and saving as PDF, reader mode, translation, built-in AI, self-signed certificate override.
+What Lean does not do, as of v0.094. Nothing on this list is being worked on at the moment.
+
+Left out of the browser so far:
+
+| # | Topic | State |
+| --- | --- | --- |
+| 1 | Passkeys | web views get them only with a permission Apple grants to few browsers |
+| 2 | Chrome extensions (including Passbolt's) | cannot be loaded; Safari extensions can |
+| 3 | History | none; `X` reopens the last 25 closed tabs |
+| 4 | Bookmarks | none; quick-launch entries in the config take their place |
+| 5 | Private windows | one window, one profile |
+| 6 | A second window | none; panes and workspaces instead |
+| 7 | Toolbar and address bar | none; the status line shows the address, `ge` edits it |
+| 8 | Sync and accounts | none; the config is one file for your dotfiles |
+| 9 | Automatic updates | none; a new version is a new download |
+| 10 | Printing and saving as PDF | not built in; `gS` saves the page itself |
+| 11 | Reader mode, translation | not built in |
+| 12 | Built-in AI | none; Claude Code reads tabs through the MCP server |
+| 13 | Override for self-signed certificates | such a site cannot be opened |
+| 14 | Windows version | not planned: Windows has no system WebKit |
+
+Lean's own features, discussed and not started:
+
+| # | Topic | State |
+| --- | --- | --- |
+| 15 | Separate logins per workspace (profiles) | workspaces share all logins |
+| 16 | Passbolt inside Lean | only the hand-off to another browser (`gb`) |
+| 17 | Terminal tab | open: a native terminal view or a web terminal |
+| 18 | More than six panes, zoom of one pane | six is the limit |
+| 19 | MCP tools that click, type or run scripts | left out on purpose; the tools read and navigate |
+| 20 | Asking where to save a download | downloads start at once, into the group's folder |
+| 21 | Showing what an extension asks for | a listed extension gets every permission it requests |
+| 22 | Watch on WebKit security advisories | `scripts/security-check.sh` only reports pending macOS updates |
+
+Linux, behind the Mac (see the table under "Linux (early)"):
+
+| # | Topic | State |
+| --- | --- | --- |
+| 23 | Ad blocking by lists | not yet; YouTube's video ads are skipped |
+| 24 | Panes | not yet |
+| 25 | Workspaces | not yet |
+| 26 | MCP server for Claude Code | not yet |
+| 27 | Passbolt hand-off | not yet |
+| 28 | Jira status, marks and page frame for test and production systems | not yet |
+| 29 | Paint mode, kittens | not yet |
+| 30 | Clear cache (`gc`), the sign for a playing tab with `gm` `gM` | not yet |
+| 31 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
+| 32 | Flatpak or a distribution package | none; the release is a tar file |
+
+Handing Lean out (see `docs/open-source.md`):
+
+| # | Topic | State |
+| --- | --- | --- |
+| 33 | Licence file and `SECURITY.md` | missing |
+| 34 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |

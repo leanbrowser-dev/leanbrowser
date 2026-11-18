@@ -23,6 +23,12 @@ final class Tab {
     /// reports "about:blank" then; this is what the user typed and wants to edit or retry.
     var failedURL: String?
     var observers: [NSKeyValueObservation] = []
+    /// Frames of the page that play something with sound, by the id their script reports.
+    var playing: [String: WKFrameInfo] = [:]
+    /// When the tab last started playing; the newest one is "the" playing tab.
+    var playingSince = Date.distantPast
+    /// Frames that `playPause` stopped and can start again.
+    var resumable: [WKFrameInfo] = []
 
     init(url: String, title: String) {
         self.id = Tab.nextId
@@ -230,6 +236,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                                        forMainFrameOnly: false, in: .defaultClient))
         ucc.addUserScript(WKUserScript(source: Scripts.page, injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true, in: .defaultClient))
+        ucc.addUserScript(WKUserScript(source: Scripts.media, injectionTime: .atDocumentStart,
+                                       forMainFrameOnly: false, in: .defaultClient))
         if config.skipsYouTubeAds {
             ucc.addUserScript(WKUserScript(source: Scripts.youtube, injectionTime: .atDocumentStart,
                                            forMainFrameOnly: false, in: .defaultClient))
@@ -541,7 +549,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in allTabs where !isVisible(t) && t.lastUsed < limit {
+        for t in allTabs where !isVisible(t) && t.lastUsed < limit && t.playing.isEmpty {
             if let wv = t.webView, !wv.isLoading { suspend(t); changed = true }
         }
         if changed { refresh() }
@@ -717,11 +725,50 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.webView = nil
         tab.waitingSince = nil
         tab.unresponsive = false
+        tab.playing = [:]
+        tab.resumable = []
+    }
+
+    /// Tabs that play something with sound, the one that started last first.
+    private var playingTabs: [Tab] {
+        allTabs.filter { !$0.playing.isEmpty }.sorted { $0.playingSince > $1.playingSince }
+    }
+
+    /// Pauses every playing tab, or starts again what this last paused.
+    private func playPause() {
+        let now = playingTabs
+        if !now.isEmpty {
+            for t in now {
+                t.resumable = Array(t.playing.values)
+                t.webView?.pauseAllMediaPlayback(completionHandler: nil)
+            }
+            flash("Paused: " + displayTitle(now[0]))
+            return
+        }
+        let paused = allTabs.filter { !$0.resumable.isEmpty && $0.webView != nil }
+        guard !paused.isEmpty else { flash("Nothing is playing"); return }
+        for t in paused {
+            for frame in t.resumable {
+                t.webView?.evaluateJavaScript("window.__leanMedia && window.__leanMedia.resume()", in: frame, in: .defaultClient) { _ in }
+            }
+            t.resumable = []
+        }
+        flash("Playing: " + displayTitle(paused[0]))
+    }
+
+    /// Shows the tab that is playing (not the one in front), or the one `playPause` stopped.
+    private func goToPlaying() {
+        let target = playingTabs.first { $0 !== current }
+            ?? allTabs.first { !$0.resumable.isEmpty && $0 !== current }
+        guard let target else { flash(playingTabs.isEmpty ? "Nothing is playing" : "This tab is the one playing"); return }
+        reveal(target)
     }
 
     /// Keeps at most `liveTabs` web views; the least recently used ones are suspended.
     private func enforceLimit() {
-        var live = allTabs.filter { $0.webView != nil && !isVisible($0) }.sorted { $0.lastUsed < $1.lastUsed }
+        // A tab that is playing stays alive, even over the limit: suspending it would stop the music.
+        // So does one that `playPause` stopped, or it could not start again.
+        var live = allTabs.filter { $0.webView != nil && !isVisible($0) && $0.playing.isEmpty && $0.resumable.isEmpty }.sorted { $0.lastUsed < $1.lastUsed }
         while live.count + panes.count > config.liveTabs, !live.isEmpty {
             suspend(live.removeFirst())
         }
@@ -1176,6 +1223,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if !keys.pending.isEmpty { parts.append(keys.pending) }
         parts.append("\(tabs.count) tabs, \(live) live")
         if workspaces.count > 1, strip.isHidden { parts.append("[" + workspaces[workspaceIndex].name + "]") }
+        // What plays out of sight, so the source of a sound is never a search.
+        if let t = playingTabs.first(where: { !isVisible($0) }) {
+            let title = displayTitle(t)
+            parts.append("♪ " + (title.count > 40 ? String(title.prefix(39)) + "…" : title))
+        }
         if let message { parts.append(message) }
         parts.append(current?.url ?? "")
         let head = "   " + parts.dropLast().joined(separator: "   ") + "   "
@@ -1241,6 +1293,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             if let m = marks(tab.url, on: theme.sidebar, dimmed: !live, lineFont: tabFont, compact: true) {
                 s.append(m)
                 s.append(NSAttributedString(string: " ", attributes: [.font: tabFont]))
+            }
+            if !tab.playing.isEmpty {
+                s.append(NSAttributedString(string: "♪ ", attributes: [.foregroundColor: theme.accent, .font: tabFont]))
             }
             s.append(NSAttributedString(string: displayTitle(tab), attributes: [
                 .foregroundColor: live ? theme.foreground : theme.dim,
@@ -1712,6 +1767,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .notes: showNote()
         case .adblockSite: toggleAdblockSite()
         case .clearCache: clearCache(everything: argument.lowercased() == "all")
+        case .playPause: playPause()
+        case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
         case .save: saveCurrent()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }
@@ -2574,7 +2631,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     // MARK: page messages
 
     func userContentController(_ ucc: WKUserContentController, didReceive msg: WKScriptMessage) {
-        guard let body = msg.body as? [String: Any], body["type"] as? String == "focus",
+        guard let body = msg.body as? [String: Any] else { return }
+        if body["type"] as? String == "media" {
+            guard let frame = body["frame"] as? String, let on = body["playing"] as? Bool,
+                  let tab = msg.webView.flatMap({ tab(for: $0) }) else { return }
+            if on {
+                if tab.playing.isEmpty { tab.playingSince = Date() }
+                tab.playing[frame] = msg.frameInfo
+                tab.resumable = []
+            } else {
+                tab.playing[frame] = nil
+            }
+            refresh()
+            return
+        }
+        guard body["type"] as? String == "focus",
               let editable = body["editable"] as? Bool,
               msg.webView === current?.webView, mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findActive else { return }
         setMode(editable ? .insert : .normal)
@@ -2853,6 +2924,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         if let st = tab.jiraStatus { d["jiraStatus"] = st.name }
         if let key = tab.jiraKey { d["jiraKey"] = key }
+        if !tab.playing.isEmpty { d["playing"] = true }
         return d
     }
 
