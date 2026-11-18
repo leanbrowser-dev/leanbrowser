@@ -60,26 +60,26 @@ What each version has. A feature is finished when both have it; until then it ge
 | Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
-| Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, Passbolt, MCP, paint mode) |
+| Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, MCP) |
 | Panes (splits) | yes | not yet |
 | Workspaces | yes | not yet |
 | MCP server for Claude Code | yes | not yet |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
-| Passbolt hand-off | yes | not yet |
+| Passbolt hand-off | yes | yes; `passboltApp` is an application name, a .desktop id or a command |
 | Tab clusters (`clusterTabs`), issue groups (`groupIssuesByProject`), timed suspension (`autoSuspendMinutes`) | yes | yes |
 | Load progress bar, `↻` and `✕` in the sidebar | yes | yes |
 | `accentFromProject`, `opacity` | yes | yes; `opacity` needs a compositor (Hyprland), which also does the blur |
 | Mouse: dragging tabs and the sidebar edge, folding a group or editing the URL by click | yes | yes |
 | Menu shortcuts | Cmd | Ctrl, see below; no menu bar |
 | Jira status, environment marks | yes | not yet |
-| Paint mode, kittens | yes | not yet |
+| Paint mode, kittens | yes | yes |
 | Clear cache of the current site (`gc`) | yes | not yet |
 | Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | not yet |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
-Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+, for the settings, and Ctrl+Shift+I for
-the developer tools.
+Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+Shift+P for Passbolt, Ctrl+, for the
+settings, and Ctrl+Shift+I for the developer tools.
 They also work in insert mode; a sequence bound in `keys` wins. Ctrl+W is not one of them: it
 starts the pane keys, and in a text field a Vim hand types it to delete a word.
 
@@ -119,7 +119,7 @@ the title of the settings window. Rebuild after a pull or a commit to see the ne
 Cmd+, (or `g,`) opens the settings window (`x` or `Esc` closes it; on the Keys page `/` goes to the
 search field; in a text field `x` is typed and the first `Esc` only ends the edit); every change is written to `config.json` and applies at
 once. The search field at the top looks through all pages: it dims what does not match, shows the
-first page with a match, and Return goes to the next one (`/` puts the cursor there; macOS only for now).
+first page with a match, and Return goes to the next one (`/` puts the cursor there).
 Its Keys page lists every shortcut and lets you rebind the normal-mode keys. Projects and URL
 rules are edited in the file itself (Cmd+Opt+, opens it).
 On Linux it is Ctrl+, or `g,`; the Style page there also offers the current Omarchy theme, and themes
@@ -584,6 +584,11 @@ extension lives. Paste the name into Passbolt's search, copy the password, retur
 paste. Lean wipes the clipboard `clipboardClearSeconds` (default 30) after you return, unless it
 has changed again. Lean holds no Passbolt key and cannot read the vault.
 
+On Linux it is `gb` or Ctrl+Shift+P, and `passboltApp` is an application's name as the launcher shows
+it (the default `Microsoft Edge` works when Edge is installed), a .desktop id such as
+`chromium.desktop`, or a command such as `flatpak run com.brave.Browser`. A clipboard manager may
+keep its own copy of the password; Lean cannot wipe that.
+
 ## Benchmark
 
     python3 bench/bench.py --live     # memory of the browsers running right now; opens nothing
@@ -670,9 +675,7 @@ Linux, behind the Mac (see the table under "Linux (early)"):
 | 24 | Panes | not yet |
 | 25 | Workspaces | not yet |
 | 26 | MCP server for Claude Code | not yet |
-| 27 | Passbolt hand-off | not yet |
 | 28 | Jira status, marks and page frame for test and production systems | not yet |
-| 29 | Paint mode, kittens | not yet |
 | 30 | Clear cache (`gc`), the sign for a playing tab with `gm` `gM` | not yet |
 | 31 | Safari extensions, Proton Pass | not possible: WebKitGTK has no extension support |
 | 32 | Flatpak or a distribution package | none; the release is a tar file |

@@ -262,22 +262,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
     }
 
-    /// Script that adds or removes a stylesheet with the theme colours. A constructed stylesheet is
-    /// used because a page's content security policy can block injected <style> elements.
+    /// Script that adds or removes a stylesheet with the theme colours (shared with Linux).
     private func paintScript(on: Bool) -> String {
-        let bg = theme.background.hex, fg = theme.foreground.hex, dim = theme.dim.hex
-        let css = "html,body,body *:not(img):not(video):not(canvas):not(svg):not(svg *){"
-            + "background-color:\(bg)!important;color:\(fg)!important;border-color:\(dim)!important}"
-            // :not(#leanx) only raises the specificity above the rule before.
-            + "a:not(#leanx),a:not(#leanx) *{color:\(theme.accent.hex)!important}"
-            + ":is(input,textarea,select,button):not(#leanx){background-color:\(theme.sidebar.hex)!important}"
-        return """
-        (function(){try{var d=document,old=window.__leanPaintSheet;
-        var list=Array.from(d.adoptedStyleSheets).filter(function(s){return s!==old;});
-        window.__leanPaintSheet=null;
-        if(\(on)){var s=new CSSStyleSheet();s.replaceSync('\(css)');window.__leanPaintSheet=s;list.push(s);}
-        d.adoptedStyleSheets=list;}catch(e){}})()
-        """
+        Scripts.paint(on: on, background: theme.background.hex, foreground: theme.foreground.hex,
+                      dim: theme.dim.hex, accent: theme.accent.hex, field: theme.sidebar.hex)
     }
 
     // MARK: setup
