@@ -121,8 +121,9 @@ def upload(tag=None):
                 part.unlink()
             files.append({"name": path.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "parts": parts})
             print(f"  {path.name}  {len(data) / 1e6:.1f} MB in {parts} part(s)")
-    # Order: Mac, Linux x86_64, Linux arm64, checksums.
-    rank = lambda f: (0 if "macos" in f["name"] else 1 if "x86_64" in f["name"] else 2 if "aarch64" in f["name"] else 3)
+    # Order: Mac, Arch package, Linux x86_64, Linux arm64, checksums.
+    rank = lambda f: (0 if "macos" in f["name"] else 1 if f["name"].endswith(".pkg.tar.zst") else
+                      2 if "x86_64" in f["name"] else 3 if "aarch64" in f["name"] else 4)
     put("build:latest", {"version": tag, "date": now()[:10], "files": sorted(files, key=rank)})
     print(f"\nAll links now lead to {tag}.")
     if old and old.get("version") != tag:

@@ -31,6 +31,7 @@ const mb = (n) => (n / 1e6).toFixed(1) + " MB";
 
 function label(name) {
   if (name.endsWith("-macos.zip")) return "macOS 13 or later, Apple silicon and Intel";
+  if (name.endsWith(".pkg.tar.zst")) return "Arch and Omarchy package, x86_64 (pacman)";
   if (name.includes("linux-x86_64")) return "Linux, x86_64 (Omarchy, Arch, Ubuntu 24.04+)";
   if (name.includes("linux-aarch64")) return "Linux, arm64";
   if (name === "SHA256SUMS") return "Checksums of the files above";
@@ -44,6 +45,14 @@ function page(code, tester, build) {
     .join("\n");
   const linux = (build.files.find((f) => f.name.includes("linux-x86_64")) || {}).name || "lean-VERSION-linux-x86_64.tar.gz";
   const dir = esc(linux.replace(/\.tar\.gz$/, ""));
+  const pkg = (build.files.find((f) => f.name.endsWith(".pkg.tar.zst")) || {}).name;
+  const arch = pkg
+    ? `<h2>Arch and Omarchy</h2>
+<p>The package installs Lean with its launcher entry; pacman pulls in GTK 4 and WebKitGTK and can remove it all again:</p>
+<pre>sudo pacman -U ${esc(pkg)}
+sudo pacman -R lean-browser     # to remove it</pre>
+`
+    : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Lean ${v} for ${esc(tester.name)}</title>
@@ -67,7 +76,7 @@ pre{background:var(--code);padding:.8rem 1rem;border-radius:6px;overflow-x:auto;
 <p>Unzip, move Lean to Applications, then run this once. The app is not notarised by Apple yet, so macOS blocks a copy that came through a browser:</p>
 <pre>xattr -dr com.apple.quarantine /Applications/Lean.app</pre>
 
-<h2>Linux</h2>
+${arch}<h2>${pkg ? "Other Linux" : "Linux"}</h2>
 <p>Needs GTK 4 and WebKitGTK 6: <code>sudo pacman -S --needed gtk4 webkitgtk-6.0</code> on Omarchy and Arch,
 <code>sudo apt install libgtk-4-1 libwebkitgtk-6.0-4</code> on Ubuntu and Debian.</p>
 <pre>tar xzf ${esc(linux)} &amp;&amp; cd ${dir}
