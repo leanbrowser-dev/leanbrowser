@@ -7,3 +7,8 @@ pages_build_output_dir = "public"
 [[kv_namespaces]]
 binding = "ALPHA"
 id = "1c38d9299d5a423d8116238ba8a47956"
+
+# Tester download links and the builds behind them (see README, "Downloads for testers").
+[[kv_namespaces]]
+binding = "DOWNLOADS"
+id = "c73657c462cf460da1cba5f35389a072"

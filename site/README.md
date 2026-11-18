@@ -228,6 +228,32 @@ To stop the mails: `npx wrangler pages secret delete RESEND_API_KEY`. Resend's f
 The privacy page promises: the data is used for the invitation only, is deleted on request, and
 all of it is deleted when the alpha ends. Keep those promises or change the page first.
 
+## Downloads for testers
+
+The repository is private, so testers cannot download GitHub releases. Each tester gets a link
+of their own instead, `https://www.leanbrowser.dev/get/<code>`: a page with the newest build, the
+install steps for macOS and Linux, and the checksums. No GitHub account, no source.
+
+    python3 site/testers.py add "Name"      # a new link; send it to the tester
+    python3 site/testers.py list            # who has a link, downloads, last download
+    python3 site/testers.py revoke CODE     # the link stops working (restore CODE undoes it)
+    python3 site/testers.py upload [TAG]    # put a release (default: the newest) behind all links
+    python3 site/testers.py build           # which build the links lead to
+
+The usual round: `gh workflow run release.yml`, wait for the release, `testers.py upload`. Every
+link then leads to it; testers do not need a new link.
+
+Everything is in the KV namespace `DOWNLOADS` (binding in `wrangler.toml`): `code:<code>` per
+tester, `use:<code>` with the download count, `build:latest`, and the files in parts of 20 MiB
+(`file:<tag>/<name>:<i>`; KV takes at most 25 MiB per value, R2 is not enabled on the account).
+`functions/get/[[path]].js` serves them. A code is 130 random bits, so it cannot be guessed; a wrong
+or revoked one gets a plain 404. The page sends `Referrer-Policy: no-referrer` and `noindex`, and
+`robots.txt` keeps `/get/` out of search engines.
+
+A file download costs one KV write (`use:`); the free plan allows 1000 writes a day. An upload of
+a release is about seven writes. After an upload the parts of the previous build stay stored;
+`upload` prints the commands that remove them, to be run by hand.
+
 ## Email: hello@leanbrowser.dev
 
 The address is on the page, on the privacy page and in the form's error message. It must exist

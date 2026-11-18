@@ -98,6 +98,7 @@ jobs:
           mkdir -p "$DIR" out
           cp linux/out/lean "$DIR/lean"
           cp linux/lean.desktop "$DIR/dev.leanbrowser.Lean.desktop"
+          cp linux/apparmor-lean "$DIR/apparmor-lean"
           tar czf "out/$DIR.tar.gz" "$DIR"
 
       - uses: actions/upload-artifact@v4
