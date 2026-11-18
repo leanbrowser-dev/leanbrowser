@@ -30,13 +30,23 @@ final class Settings {
     private var keySearch: Widget?
     private var allKeyRows: [SettingsData.KeyRow] = []
 
+    /// Search over all pages: settings that do not match are dimmed, the first page with a match is shown.
+    private var settingSearch: Widget?
+    private var searchHint: Widget?
+    /// One setting each: its page, its text in lower case, and the widgets that show it.
+    private var settingRows: [(page: Int, text: String, views: [Widget])] = []
+    private var buildingPage = 0
+    private var foundPages: [Int] = []
+    /// Notes made by `note`; in a form they belong to the setting above them.
+    private var notes: Set<OpaquePointer> = []
+
     /// The Mac's menu shortcuts, on Ctrl here; shown read-only at the end of the Keys page.
     private static let fixedKeys: [(String, String)] = [
         ("New tab", "Ctrl+T"), ("Edit URL", "Ctrl+L"), ("Search tabs", "Ctrl+K"),
         ("Reload", "Ctrl+R"), ("Find, next, previous", "Ctrl+F  Ctrl+G  Ctrl+Shift+G"),
         ("Show or hide sidebar", "Ctrl+Shift+S"), ("Settings", "Ctrl+,"),
         ("Developer tools, restart tab", "Ctrl+Shift+I  Ctrl+Shift+R"),
-        ("Reopen closed tab", "Ctrl+Shift+T"),
+        ("Reopen closed tab", "Ctrl+Shift+T"), ("Look up in Passbolt", "Ctrl+Shift+P"),
         ("Leave insert mode, close overlay", "Esc"),
         ("Repeat a key with a count", "5j  3J  2x  2H"),
         ("Marks: this page, any page, before the last jump", "ma 'a   mA 'A   ''"),
@@ -143,6 +153,7 @@ final class Settings {
         gtk_label_set_max_width_chars(OpaquePointer(l), 64)
         gtk_widget_add_css_class(P(l), "dim-label")
         gtk_widget_add_css_class(P(l), "small")
+        notes.insert(l)
         return l
     }
 
@@ -187,6 +198,13 @@ final class Settings {
             gtk_widget_set_valign(P(label), GTK_ALIGN_CENTER)
             gtk_grid_attach(P(grid), P(label), 0, Int32(i), 1, 1)
             gtk_grid_attach(P(grid), P(r.1), 1, Int32(i), 1, 1)
+            // For the search: a row with a label or a control starts a setting; a note under it belongs to it.
+            if r.0.isEmpty, notes.contains(r.1), let last = settingRows.indices.last, settingRows[last].page == buildingPage {
+                settingRows[last].text += " " + words(in: [r.1])
+                settingRows[last].views.append(r.1)
+            } else {
+                settingRows.append((buildingPage, words(in: [label, r.1]), [label, r.1]))
+            }
         }
         let s = O(gtk_scrolled_window_new())!
         gtk_scrolled_window_set_child(P(s), P(grid))
@@ -201,7 +219,7 @@ final class Settings {
         let w = O(gtk_window_new())!
         window = w
         gtk_window_set_title(P(w), "Lean Settings — \(leanVersion)")
-        gtk_window_set_default_size(P(w), 680, 620)
+        gtk_window_set_default_size(P(w), 680, 660)
         gtk_widget_add_css_class(P(w), "settings")
         if let p = parent() {
             gtk_window_set_transient_for(P(w), P(p))
@@ -209,13 +227,43 @@ final class Settings {
         }
         let nb = O(gtk_notebook_new())!
         pages = nb
-        for (title, view) in zip(Settings.pageNames, [general(c), tabsPage(c), style(c), keysPage(), odd(c)]) {
-            gtk_notebook_append_page(P(nb), P(view), gtk_label_new(title))
+        settingRows = []
+        let makers: [() -> Widget] = [{ self.general(c) }, { self.tabsPage(c) }, { self.style(c) }, { self.keysPage() }, { self.odd(c) }]
+        for (i, make) in makers.enumerated() {
+            buildingPage = i
+            gtk_notebook_append_page(P(nb), P(make()), gtk_label_new(Settings.pageNames[i]))
         }
-        gtk_window_set_child(P(w), P(nb))
+        settingRows.append((3, "keys shortcuts bindings key sequence", []))
+        let search = O(gtk_search_entry_new())!
+        settingSearch = search
+        gtk_search_entry_set_placeholder_text(P(search), "Search settings")
+        gtk_widget_set_size_request(P(search), 260, -1)
+        on(search, "search-changed") { [weak self] in self?.searchSettings() }
+        on(search, "activate") { [weak self] in self?.nextFoundPage() }
+        let hint = O(gtk_label_new(nil))!
+        searchHint = hint
+        gtk_label_set_ellipsize(OpaquePointer(hint), PANGO_ELLIPSIZE_END)
+        gtk_widget_add_css_class(P(hint), "dim-label")
+        gtk_widget_add_css_class(P(hint), "small")
+        let top = row([search, hint], spacing: 10)
+        gtk_widget_set_margin_top(P(top), 10)
+        gtk_widget_set_margin_start(P(top), 16)
+        gtk_widget_set_margin_end(P(top), 16)
+        gtk_widget_set_margin_bottom(P(top), 6)
+        gtk_widget_set_vexpand(P(nb), 1)
+        let body = O(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0))!
+        gtk_box_append(P(body), P(top))
+        gtk_box_append(P(body), P(nb))
+        gtk_window_set_child(P(w), P(body))
         // A page that comes up must not put the cursor into its first field: x and / are keys then.
+        // The search field keeps it while it shows the pages it found.
         on1(nb, "notify::page") { [weak self] _ in
-            _ = after(0) { [weak self] in if let w = self?.window { gtk_window_set_focus(P(w), nil) } }
+            _ = after(0) { [weak self] in
+                guard let self, let w = self.window else { return }
+                if let f = gtk_window_get_focus(P(w)), let s = self.settingSearch,
+                   OpaquePointer(f) == s || gtk_widget_is_ancestor(f, P(s)) != 0 { return }
+                gtk_window_set_focus(P(w), nil)
+            }
         }
 
         let keys = gtk_event_controller_key_new()
@@ -231,6 +279,10 @@ final class Settings {
             self?.themeLabel = nil
             self?.keyList = nil
             self?.keySearch = nil
+            self?.settingSearch = nil
+            self?.searchHint = nil
+            self?.settingRows = []
+            self?.notes = []
             return false
         }
     }
@@ -250,11 +302,73 @@ final class Settings {
         }
         let plain = state & (GDK_CONTROL_MASK.rawValue | GDK_ALT_MASK.rawValue | GDK_SUPER_MASK.rawValue) == 0
         if keyval == 0xff1b || (plain && keyval == 0x78) { gtk_window_close(P(w)); return true }
-        if plain, keyval == 0x2f, gtk_notebook_get_current_page(P(pages)) == 3, let keySearch {
-            gtk_widget_grab_focus(P(keySearch))
+        if plain, keyval == 0x2f, let field = gtk_notebook_get_current_page(P(pages)) == 3 ? keySearch : settingSearch {
+            gtk_widget_grab_focus(P(field))
             return true
         }
         return false
+    }
+
+    // MARK: search
+
+    /// Every text the widgets show (labels, check box and button titles, drop-down entries), in lower case.
+    private func words(in views: [Widget]) -> String {
+        var out: [String] = []
+        func collect(_ w: Widget) {
+            if Settings.isA(w, gtk_label_get_type()) {
+                out.append(String(cString: gtk_label_get_text(OpaquePointer(w))))
+            } else if Settings.isA(w, gtk_drop_down_get_type()) {
+                if let model = gtk_drop_down_get_model(P(w)), Settings.isA(OpaquePointer(model), gtk_string_list_get_type()) {
+                    for i in 0..<g_list_model_get_n_items(model) {
+                        if let s = gtk_string_list_get_string(OpaquePointer(model), i) { out.append(String(cString: s)) }
+                    }
+                }
+                return
+            } else if Settings.isA(w, gtk_editable_get_type()) {
+                return  // what a field holds is a value, not the setting's name
+            }
+            var child = gtk_widget_get_first_child(P(w))
+            while let c = child {
+                collect(OpaquePointer(c))
+                child = gtk_widget_get_next_sibling(c)
+            }
+        }
+        views.forEach(collect)
+        return out.joined(separator: " ").lowercased()
+    }
+
+    /// Dims what does not match the search and shows the first page that has a match.
+    private func searchSettings() {
+        guard let settingSearch, let pages else { return }
+        let tokens = String(cString: gtk_editable_get_text(OpaquePointer(settingSearch))).lowercased()
+            .split(separator: " ").map(String.init)
+        foundPages = []
+        for r in settingRows {
+            let hit = tokens.allSatisfy { r.text.contains($0) }
+            for v in r.views { gtk_widget_set_opacity(P(v), hit ? 1 : 0.25) }
+            if hit, !tokens.isEmpty, !foundPages.contains(r.page) { foundPages.append(r.page) }
+        }
+        if let searchHint {
+            gtk_label_set_text(OpaquePointer(searchHint), tokens.isEmpty ? "" : foundPages.isEmpty ? "nothing found"
+                : "on: " + foundPages.map { Settings.pageNames[$0] }.joined(separator: ", "))
+        }
+        if let first = foundPages.first, !foundPages.contains(Int(gtk_notebook_get_current_page(P(pages)))) {
+            gtk_notebook_set_current_page(P(pages), Int32(first))
+        }
+    }
+
+    /// Return in the search field: the next page that has a match.
+    private func nextFoundPage() {
+        guard let pages, !foundPages.isEmpty else { return }
+        let at = foundPages.firstIndex(of: Int(gtk_notebook_get_current_page(P(pages)))) ?? -1
+        gtk_notebook_set_current_page(P(pages), Int32(foundPages[(at + 1) % foundPages.count]))
+    }
+
+    private static func isA(_ object: OpaquePointer?, _ type: GType) -> Bool {
+        guard let object else { return false }
+        return UnsafeMutableRawPointer(object).withMemoryRebound(to: GTypeInstance.self, capacity: 1) {
+            g_type_check_instance_is_a($0, type) != 0
+        }
     }
 
     // MARK: pages
@@ -289,6 +403,9 @@ final class Settings {
             ("", note("EasyList and EasyPrivacy, downloaded once a week from easylist.to and applied by WebKit itself. ga turns it off and on for the current site\(c.adblockAllow.isEmpty ? "" : " (off now on " + c.adblockAllow.joined(separator: ", ") + ")").")),
             ("", check("Skip YouTube's video ads", c.adblockYouTube) { [weak self] v in self?.set("adblockYouTube", v) }),
             ("", note("YouTube sends its ads from the same servers as its videos, so they cannot be blocked. Lean mutes an ad, jumps to its end and presses Skip; it may show for a moment. Applies to pages loaded after the change.")),
+            ("Passbolt address", text(c.passboltUrl) { [weak self] v in self?.set("passboltUrl", v) }),
+            ("Passbolt browser", text(c.passboltApp, width: 220) { [weak self] v in self?.set("passboltApp", v) }),
+            ("", note("gb or Ctrl+Shift+P copies the site name and opens Passbolt in this browser, where its extension is: an application's name (Microsoft Edge), a .desktop id (chromium.desktop) or a command. Lean never reads the vault; a password you copy there is wiped from the clipboard \(c.clipboardClearSeconds) s after you return.")),
             ("Hint characters", text(c.hintChars, width: 160) { [weak self] v in
                 if v.count >= 2 { self?.set("hintChars", v) }
             }),
@@ -335,6 +452,10 @@ final class Settings {
 
     private func odd(_ c: Config) -> Widget {
         form([
+            ("Pages", check("Paint pages in the theme colours", c.paintPages) { [weak self] v in
+                self?.set("paintPages", v)
+            }),
+            ("", note("Every page gets the theme's background, text and link colours. Crude on purpose: it overrides the page's own colours, so some sites look broken. Toggle with gp.")),
             ("Projects", check("Selection and loading bar take the project's colour", c.accentFromProject) { [weak self] v in
                 self?.set("accentFromProject", v)
             }),
@@ -485,10 +606,15 @@ final class Settings {
             gtk_label_set_xalign(OpaquePointer(l), 1)
             gtk_grid_attach(P(grid), P(l), 0, Int32(i), 1, 1)
             gtk_grid_attach(P(grid), P(r.1), 1, Int32(i), 1, 1)
+            settingRows.append((buildingPage, words(in: [l, r.1]), [l, r.1]))
         }
         filter("")
         syncTheme()
-        return column([source, search, scrolled(list, height: 220), sides, grid])
+        let themes = scrolled(list, height: 220)
+        // For the settings search: the theme part is one setting.
+        settingRows.append((buildingPage, "theme themes colours colors ghostty omarchy random dark light appearance "
+                            + words(in: [source, sides]), [source, search, themes, sides]))
+        return column([source, search, themes, sides, grid])
     }
 
     /// Row of colour blocks: background, foreground, palette 1 to 6.

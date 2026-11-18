@@ -18,6 +18,25 @@ enum Scripts {
     /// Reports whether a frame plays something with sound, and starts it again on request. All frames.
     static let media = Shared.media
 
+    /// Adds (`on`) or removes a stylesheet with the theme colours (`paintPages`). A constructed
+    /// stylesheet is used because a page's content security policy can block injected <style>
+    /// elements. Colours are "#rrggbb"; `field` is the background of inputs and buttons.
+    static func paint(on: Bool, background bg: String, foreground fg: String, dim: String,
+                      accent: String, field: String) -> String {
+        let css = "html,body,body *:not(img):not(video):not(canvas):not(svg):not(svg *){"
+            + "background-color:\(bg)!important;color:\(fg)!important;border-color:\(dim)!important}"
+            // :not(#leanx) only raises the specificity above the rule before.
+            + "a:not(#leanx),a:not(#leanx) *{color:\(accent)!important}"
+            + ":is(input,textarea,select,button):not(#leanx){background-color:\(field)!important}"
+        return """
+        (function(){try{var d=document,old=window.__leanPaintSheet;
+        var list=Array.from(d.adoptedStyleSheets).filter(function(s){return s!==old;});
+        window.__leanPaintSheet=null;
+        if(\(on)){var s=new CSSStyleSheet();s.replaceSync('\(css)');window.__leanPaintSheet=s;list.push(s);}
+        d.adoptedStyleSheets=list;}catch(e){}})()
+        """
+    }
+
     /// `text` as a JavaScript string literal, for putting a typed key into a script call.
     static func literal(_ text: String) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: [text]),

@@ -73,6 +73,11 @@ final class Browser {
     private let note = NotePanel()
     private lazy var settings = Settings(parent: { [weak self] in self?.window },
                                          onChange: { [weak self] in self?.loadConfig() })
+    /// Passbolt hand-off (`gb`) and the kitten rain; made when first used.
+    private lazy var passbolt = Passbolt(window: window) { [weak self] in self?.flash($0) }
+    private lazy var kittens = Kittens()
+    /// The paint script last run in the open tabs, so a config reload repaints only on a change.
+    private var paintSource = ""
     private let css = gtk_css_provider_new()
     /// Selection and loading bar colour; changes with the tab when `accentFromProject` is on.
     private let accentCss = gtk_css_provider_new()
@@ -241,6 +246,7 @@ final class Browser {
                        ("window.__leanKey = \(Scripts.literal(mediaKey));", WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES),
                        (Scripts.media, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)]
         if config.skipsYouTubeAds { scripts.append((Scripts.youtube, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)) }
+        if config.paintPages { scripts.append((paint(on: true), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)) }
         for (source, frames) in scripts {
             let script = webkit_user_script_new_for_world(source, frames, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START,
                                                           leanWorld, nil, nil)
@@ -252,10 +258,11 @@ final class Browser {
     private func loadConfig() {
         let (c, error) = Config.load()
         config = c
-        installScripts()
         adBlock.apply(enabled: c.adblock, allow: c.adblockAllow)
         let (colors, themeError) = ThemeFile.load(c.theme, systemIsDark: Browser.systemIsDark)
         theme = colors
+        installScripts()
+        applyPaint()
         let bad = keys.setBindings(c.keys)
         places = [:]
         pageKeys = [:]
@@ -272,6 +279,20 @@ final class Browser {
     }
 
     private var theme = ThemeColors.fallback
+
+    /// Paint mode (`gp`): the theme colours over every page, as on the Mac.
+    private func paint(on: Bool) -> String {
+        Scripts.paint(on: on, background: theme.background.hex, foreground: theme.foreground.hex,
+                      dim: theme.dim.hex, accent: theme.accent.hex, field: theme.sidebar.hex)
+    }
+
+    /// Paints or unpaints the pages that are open, when the script has changed.
+    private func applyPaint() {
+        let source = paint(on: config.paintPages)
+        guard source != paintSource else { return }
+        paintSource = source
+        for t in tabs { if let v = t.view { evaluate(v, source) } }
+    }
 
     /// True on window managers that tile and have no use for a title bar.
     static var tilingWindowManager: Bool {
@@ -1210,6 +1231,7 @@ final class Browser {
         case ("g", true): return .findPrev
         case ("s", true): return .toggleSidebar
         case ("i", true): return .devTools
+        case ("p", true): return .passbolt
         case (",", false): return .settings
         default: return nil
         }
@@ -1474,11 +1496,16 @@ final class Browser {
         case .jiraSearch:
             if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
             tabPalette(text: argument.isEmpty ? "j " : "j " + argument, jira: true)
+        case .togglePaint:
+            Config.set("paintPages", !config.paintPages)
+            loadConfig()
+            flash(config.paintPages ? "pages painted in theme colours" : "pages in their own colours")
+        case .passbolt: passbolt.lookup(pageUrl: current?.url, config: config)
+        case .kittens: if !kittens.show(over: window) { flash("kittens need the window's overlay") }
         case .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane, .closeOtherPanes,
              .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace:
             _ = runPanes(action, argument: argument)
-        case .togglePaint, .extensionPopup, .passbolt,
-             .kittens, .adblockSite:
+        case .extensionPopup:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
