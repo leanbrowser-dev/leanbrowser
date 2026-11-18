@@ -22,7 +22,7 @@ jobs:
   macos:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # build.sh counts the commits
 
@@ -40,7 +40,7 @@ jobs:
           ditto -c -k --keepParent Lean.app "$ZIP"
           echo "$VERSION" > out/version
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: macos
           path: out/
@@ -57,7 +57,7 @@ jobs:
             swift: ubuntu24.04-aarch64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # linux/build.sh counts the commits
 
@@ -101,7 +101,7 @@ jobs:
           cp linux/apparmor-lean "$DIR/apparmor-lean"
           tar czf "out/$DIR.tar.gz" "$DIR"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: linux-${{ matrix.arch }}
           path: out/
@@ -110,7 +110,7 @@ jobs:
     needs: [macos, linux]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: artifacts
 
