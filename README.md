@@ -171,7 +171,7 @@ A config usually names internal hosts; think before putting it into a public rep
 - `jiraSearch` -- in the tab search (`Space`, `T`, Cmd+K), text after the prefix `j ` is looked up in Jira: `j checkout`,
   `j WEB-214` (off). Only what follows the prefix is sent, once the typing pauses, to the issue picker of `jiraHost`, with the
   Jira cookies of Lean's own store; redirects are refused. Text without the prefix is never sent anywhere. The issues come
-  under the tabs with a `◇`; Return opens one in a new tab. Without a sign-in at Jira nothing is asked. macOS only for now.
+  under the tabs with a `◇`; Return opens one in a new tab. Without a sign-in at Jira nothing is asked.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
 - `clusterTabs` -- inside a sidebar group, tabs of one kind are listed together: Jira issues, and
@@ -185,7 +185,7 @@ A config usually names internal hosts; think before putting it into a public rep
 - `fontFamily`, `fontSize` -- font of sidebar and status line; `ghostty` uses Ghostty's `font-family`.
 - `opacity` -- 0.3 to 1; below 1 the sidebar and status line show the blurred desktop.
 - `frameWidth` -- width in points of the frame around a page on a test or production system,
-  0 to 12, default 3; 0 turns the frame off. Also in Settings, Style. macOS only.
+  0 to 12, default 3; 0 turns the frame off. Also in Settings, Style.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
 - `noDuplicates` -- opening a page that is open already shows its tab instead of making a second one (off). The same page
@@ -195,11 +195,11 @@ A config usually names internal hosts; think before putting it into a public rep
   second tab. Not covered: a link followed inside a tab, and tabs restored at start.
   With or without the setting, tabs that show a page twice carry a `⧉` in the sidebar (`duplicate` in `list_tabs`), and
   `:dedupe` closes the extra ones: of each page the tab on screen stays, else a live one, else the one used last; `X`
-  brings a closed one back. macOS only for now.
+  brings a closed one back. On Linux the sign is `◫`, as `⧉` is missing from common Linux fonts.
 - `singleTab` -- sites that are to be open in one tab only, such as `["web.whatsapp.com"]`, written like `keepAlive`. Opening
   one that is open already (`t`, `o`, a quick-launch entry, Cmd-click, `X`, Claude Code's `open_url`) shows its tab and says
   so in the status line. A link the page itself follows and tabs restored at start are not checked. `singleTabOn: false`
-  turns the rule off and keeps the list. macOS only for now.
+  turns the rule off and keeps the list.
 - `keepAlive` -- sites whose tabs are never suspended, such as `["web.whatsapp.com", "youtube.com"]`. A domain covers its
   subdomains; an entry with a slash matches as part of the address (`"example.com/chat"`). Such tabs stay live once
   they were opened, in addition to `liveTabs`; each costs its memory. After a restart a tab loads when first selected.
@@ -400,7 +400,7 @@ alone. The position is at most ten seconds old. `resumeMedia: false` turns it of
 
 Lean learns about playback from the page's `<video>` and `<audio>` elements. Muted videos do not
 count. Sound a page makes without such an element (Web Audio, as in some games and meeting
-tools) is not seen. macOS only for now.
+tools) is not seen.
 
 ## Workspaces
 
@@ -467,8 +467,6 @@ Which host gets which tag is set in `environments` in `config.json`. A tag appli
 - **`frameWidth`** (top level of the config, not per mark): width of the frame in points, 0 to
   12, default 3; 0 turns all frames off. Settings, Style has a slider for it.
 - An `environments` list in the config replaces the defaults, so keep the entries you still want.
-
-macOS only for now.
 
 ## Claude Code (MCP)
 

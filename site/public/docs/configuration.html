@@ -83,9 +83,9 @@ runs with the default settings until the file is fixed; the file itself is left 
 <tr><td><code>liveTabs</code></td><td><code>8</code></td><td>tabs that stay awake</td></tr>
 <tr><td><code>autoSuspendMinutes</code></td><td><code>0</code></td><td>puts tabs to sleep after this time; 0 is off</td></tr>
 <tr><td><code>keepAlive</code></td><td><code>[]</code></td><td>sites whose tabs are never put to sleep, such as <code>["web.whatsapp.com", "youtube.com"]</code>; a domain covers its subdomains</td></tr>
-<tr><td><code>noDuplicates</code></td><td><code>false</code></td><td>opening a page that is open already (the same Jira issue, or the same address) shows its tab; opening it again right away makes the second tab; macOS only</td></tr>
-<tr><td><code>singleTab</code>, <code>singleTabOn</code></td><td><code>[]</code>, <code>true</code></td><td>sites that are to be open in one tab only, such as <code>["web.whatsapp.com"]</code>; opening one again shows its tab; macOS only</td></tr>
-<tr><td><code>resumeMedia</code></td><td><code>true</code></td><td>a video of a minute or more goes on where it was after a reload, a restart or a wake from suspension; macOS only</td></tr>
+<tr><td><code>noDuplicates</code></td><td><code>false</code></td><td>opening a page that is open already (the same Jira issue, or the same address) shows its tab; opening it again right away makes the second tab</td></tr>
+<tr><td><code>singleTab</code>, <code>singleTabOn</code></td><td><code>[]</code>, <code>true</code></td><td>sites that are to be open in one tab only, such as <code>["web.whatsapp.com"]</code>; opening one again shows its tab</td></tr>
+<tr><td><code>resumeMedia</code></td><td><code>true</code></td><td>a video of a minute or more goes on where it was after a reload, a restart or a wake from suspension</td></tr>
 <tr><td><code>sidebarWidth</code></td><td><code>270</code></td><td>in points; dragging the sidebar's edge sets it</td></tr>
 <tr><td><code>adblock</code></td><td>on</td><td>block ads and trackers with EasyList and EasyPrivacy</td></tr>
 <tr><td><code>adblockYouTube</code></td><td>on</td><td>skip YouTube's video ads; needs <code>adblock</code></td></tr>
@@ -96,7 +96,7 @@ runs with the default settings until the file is fixed; the file itself is left 
 <tr><td><code>noteFile</code></td><td>empty</td><td>file of the notepad. Empty: <code>notes.md</code> in the config folder. A path puts it elsewhere, for example into an Obsidian vault; date codes such as <code>%Y-%m-%d</code> make one note a day</td></tr>
 <tr><td><code>clusterTabs</code></td><td>on</td><td>tabs of one kind together inside a group</td></tr>
 <tr><td><code>jiraHost</code></td><td>empty</td><td>host whose issue tabs show their status</td></tr>
-<tr><td><code>jiraSearch</code></td><td><code>false</code></td><td>in the tab search, text after the prefix <code>j </code> is looked up in Jira (<code>j checkout</code>); only that text is sent, to <code>jiraHost</code>, with your sign-in there; macOS only</td></tr>
+<tr><td><code>jiraSearch</code></td><td><code>false</code></td><td>in the tab search, text after the prefix <code>j </code> is looked up in Jira (<code>j checkout</code>); only that text is sent, to <code>jiraHost</code>, with your sign-in there</td></tr>
 <tr><td><code>groupIssuesByProject</code></td><td>on</td><td>issue tabs go into the group named like their key</td></tr>
 <tr><td><code>jiraStatusWhenSuspended</code></td><td>on</td><td>sleeping issue tabs keep their status</td></tr>
 <tr><td><code>projects</code>, <code>environments</code></td><td></td><td>see <a href='/docs/projects'>Projects and tabs</a></td></tr>
