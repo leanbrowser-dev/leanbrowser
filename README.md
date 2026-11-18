@@ -64,8 +64,8 @@ What each version has. A feature is finished when both have it; until then it ge
 | Session, Web Inspector | yes | yes |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
 | Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions, Passbolt, MCP, paint mode) |
-| Panes (splits) | yes | not yet |
-| Workspaces | yes | not yet |
+| Panes (splits) | yes | yes; with the `<C-w>` keys only, no menu shortcuts |
+| Workspaces | yes | yes; a right click on a chip offers rename, close and new in the palette |
 | MCP server for Claude Code | yes | not yet |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
 | Passbolt hand-off | yes | not yet |
@@ -370,7 +370,8 @@ coloured outline, and the sidebar, keys and palette act on it.
 A new pane shows the most recently used tab that is not on screen, or a new tab. Selecting a tab
 that is already on screen moves the focus to its pane. Clicking into a pane focuses it; dividers
 can be dragged. At most 6 panes. The layout, including the divider positions and the focused
-pane, is saved with the session and restored on start.
+pane, is saved with the session and restored on start. On Linux the panes have the `<C-w>` keys
+and the commands; the menu shortcuts are the Mac's.
 
 ## Tabs that play something
 
@@ -414,7 +415,8 @@ Tabs of a workspace that is not on screen stay as they are, live or suspended, a
 `liveTabs`. The tab search (`T`) also lists them, with the workspace's name in brackets; picking one
 switches there. With the sidebar hidden, the status line names the workspace. The MCP tool
 `list_tabs` lists the tabs of all workspaces with a `workspace` field. A build from before
-workspaces keeps only the workspace on screen when it saves the session.
+workspaces keeps only the workspace on screen when it saves the session. On Linux, which has no
+menu bar, a right click on a chip offers rename, close and a new workspace in the palette.
 
 ## Sidebar
 
@@ -675,8 +677,8 @@ Linux, behind the Mac (see the table under "Linux (early)"):
 | # | Topic | State |
 | --- | --- | --- |
 | 23 | Ad blocking by lists | not yet; YouTube's video ads are skipped |
-| 24 | Panes | not yet |
-| 25 | Workspaces | not yet |
+| 24 | Panes | done |
+| 25 | Workspaces | done |
 | 26 | MCP server for Claude Code | not yet |
 | 27 | Passbolt hand-off | not yet |
 | 28 | Paint mode, kittens | not yet |

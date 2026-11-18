@@ -39,16 +39,16 @@ final class Tab {
 final class Browser {
     private let app: OpaquePointer
     private var window: Widget!
-    private var config = Config.defaults()
-    private var tabs: [Tab] = []
-    private var current: Tab?
+    var config = Config.defaults()
+    var tabs: [Tab] = []
+    var current: Tab?
     /// The tab that was current before this one, for `^`.
     private weak var lastTab: Tab?
     private let marks = Marks()
     /// The count of the key being run (`5j`, `2H`), for actions that take it into one call.
-    private var times = 1
+    var times = 1
     private var closed: [SessionTab] = []
-    private var collapsed: Set<String> = []
+    var collapsed: Set<String> = []
     private var mode: Mode = .normal
     private var insertForced = false
     private lazy var keys = KeyMapper { seconds, fire in after(seconds, fire) }
@@ -59,10 +59,16 @@ final class Browser {
     private let mediaKey = (0..<4).map { _ in String(UInt64.random(in: 0...UInt64.max), radix: 36) }.joined()
     private var sidebar: Widget!
     private var sidebarScroll: Widget!
-    private var stack: Widget!
+    /// The page area: one pane, or several after splits (Panes.swift).
+    let panes = Panes()
+    /// Workspace chips above the sidebar, and the workspaces (Workspaces.swift).
+    let strip = WorkspaceStrip()
+    var spaces = WorkspaceList<Tab>()
+    /// The sidebar: the chips and the tab list.
+    var sideColumn: Widget!
     private var status: Widget!
     private var findEntry: Widget!
-    private let palette = Palette()
+    let palette = Palette()
     /// The notepad at the right edge; hidden until gn.
     private let note = NotePanel()
     private lazy var settings = Settings(parent: { [weak self] in self?.window },
@@ -79,7 +85,7 @@ final class Browser {
     private var rowTabs: [Tab?] = []
     /// Group of each sidebar row.
     private var rowGroups: [String] = []
-    private weak var draggedTab: Tab?
+    weak var draggedTab: Tab?
     private let dragContent = lean_drag_content()
     private var refreshing = false
     private var flashText: String?
@@ -134,10 +140,6 @@ final class Browser {
         gtk_widget_add_css_class(P(sidebarScroll), "sidebar")
         gtk_widget_set_size_request(P(sidebarScroll), 120, -1)
 
-        stack = O(gtk_stack_new())!
-        gtk_widget_add_css_class(P(stack), "page")
-        gtk_widget_set_hexpand(P(stack), 1)
-        gtk_widget_set_vexpand(P(stack), 1)
         // A thin bar over the top of the page shows the load progress, as on the Mac.
         progress = O(gtk_progress_bar_new())!
         gtk_widget_add_css_class(P(progress), "load")
@@ -147,7 +149,7 @@ final class Browser {
         let pageOverlay = gtk_overlay_new()
         gtk_widget_set_hexpand(pageOverlay, 1)
         gtk_widget_add_css_class(pageOverlay, "page-frame")
-        gtk_overlay_set_child(OpaquePointer(pageOverlay), P(stack))
+        gtk_overlay_set_child(OpaquePointer(pageOverlay), P(panes.root))
         gtk_overlay_add_overlay(OpaquePointer(pageOverlay), P(progress))
 
         status = O(gtk_label_new(nil))!
@@ -179,7 +181,8 @@ final class Browser {
         // The sidebar's right edge can be dragged; the width goes into the config, as on the Mac.
         let column = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL)
         paned = O(column)!
-        gtk_paned_set_start_child(P(paned), P(sidebarScroll))
+        sideColumn = makeSideColumn(sidebarScroll)
+        gtk_paned_set_start_child(P(paned), P(sideColumn))
         gtk_paned_set_end_child(P(paned), pageColumn)
         gtk_paned_set_resize_start_child(P(paned), 0)
         gtk_paned_set_shrink_start_child(P(paned), 0)
@@ -220,7 +223,7 @@ final class Browser {
 
     /// (Re)installs the injected scripts of every live tab; the YouTube one depends on the config.
     private func installScripts() {
-        for t in tabs { if let u = t.ucm { configure(u) } }
+        for t in allTabs { if let u = t.ucm { configure(u) } }
     }
 
     /// A tab's content manager: Lean's scripts, all in Lean's own world, where the page cannot see
@@ -255,7 +258,7 @@ final class Browser {
         applyTheme()
         frameKey = "-"
         updateFrame()
-        for t in tabs { if let v = t.view { webkit_web_view_set_zoom_level(P(v), c.pageZoom) } }
+        for t in allTabs { if let v = t.view { webkit_web_view_set_zoom_level(P(v), c.pageZoom) } }
         refresh()
         scheduleIdle()
         if let error { flash(error) } else if let themeError { flash(themeError) } else if !bad.isEmpty { flash("unknown actions in keys: " + bad.joined(separator: ", ")) }
@@ -334,6 +337,12 @@ final class Browser {
         .palette list { background: none; margin-top: 6px; }
         .palette row { background: none; color: \(t.foreground.hex); padding: 5px 10px; border-radius: 5px; font-size: \(size + 1)px; }
         .palette row:selected { background: \(t.selection.hex); }
+        .pane-frame { border: 2px solid \(t.accent.hex); }
+        paned.panes > separator { min-width: 1px; min-height: 1px; background: \(t.sidebar.hex); }
+        .workspaces { padding: 6px 6px 0 6px; background: \(chrome(t.sidebar)); }
+        .workspaces .chip { padding: 2px 8px; border-radius: 5px; color: \(t.dim.hex); font-size: \(max(9, size - 1.5))px; font-weight: bold; }
+        .workspaces .chip.active { background: \(t.accent.hex); color: \(t.background.hex); }
+        .workspaces .chip:drop(active) { box-shadow: inset 0 0 0 1px \(t.accent.hex); }
         .note { background: \(t.sidebar.hex); }
         .note-label { padding: 7px 8px 4px 10px; font-family: monospace; font-size: \(max(9, size - 1.5))px; }
         .note textview, .note textview text { background: \(t.sidebar.hex); color: \(t.foreground.hex);
@@ -369,7 +378,7 @@ final class Browser {
 
     /// The dragged sidebar edge: remembered at once, written to the config when the drag rests.
     private func sidebarDragged() {
-        guard gtk_widget_get_visible(P(sidebarScroll)) != 0 else { return }
+        guard gtk_widget_get_visible(P(sideColumn)) != 0 else { return }
         let width = Int(gtk_paned_get_position(P(paned)))
         guard width >= 120, width != config.sidebarWidth else { return }
         config.sidebarWidth = width
@@ -380,7 +389,7 @@ final class Browser {
     // MARK: tabs
 
     @discardableResult
-    private func newTab(url: String, title: String? = nil) -> Tab {
+    func newTab(url: String, title: String? = nil) -> Tab {
         // A once-only site or a page that is open already: its tab, not a second one.
         if let has = singleTab(for: url) { return showSingle(has) }
         if let has = duplicate(of: url) { return showDuplicate(has) }
@@ -394,12 +403,12 @@ final class Browser {
         return tab
     }
 
-    private func select(_ tab: Tab) {
+    func select(_ tab: Tab) {
         if current !== tab { lastTab = current }
         current = tab
         tab.shown = Date()
         let view = liveView(tab)
-        gtk_stack_set_visible_child(P(stack), P(view))
+        panes.show(tab, view: view)
         suspendOld()
         updateJira(tab, force: true)
         updateAccent()
@@ -411,7 +420,7 @@ final class Browser {
     }
 
     /// The tab's web view, made on first use.
-    private func liveView(_ tab: Tab) -> Widget {
+    func liveView(_ tab: Tab) -> Widget {
         if let v = tab.view { return v }
         let ucm = O(webkit_user_content_manager_new())!
         tab.ucm = ucm
@@ -485,7 +494,7 @@ final class Browser {
             self.newTab(url: String(cString: uri))
             return true
         }
-        gtk_stack_add_child(P(stack), P(v))
+        panes.add(v)
         webkit_web_view_load_uri(P(v), tab.url)
         return v
     }
@@ -493,10 +502,11 @@ final class Browser {
     /// Keeps at most `liveTabs` web views; the ones not seen longest go first. The tab on screen stays.
     private func suspendOld() {
         // The sites in `keepAlive` are not counted and not suspended.
+        // Tabs on screen in a pane are not suspended either; tabs of other workspaces count.
         // So are tabs that play something, or that playPause stopped: suspending them would end it.
-        let live = tabs.filter { $0.view != nil && !config.keepsAlive($0.url) && $0.playing.isEmpty && !$0.paused }
+        let live = allTabs.filter { $0.view != nil && !config.keepsAlive($0.url) && $0.playing.isEmpty && !$0.paused }
         guard live.count > max(1, config.liveTabs) else { return }
-        for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(live.count - max(1, config.liveTabs)) where tab !== current {
+        for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(live.count - max(1, config.liveTabs)) where tab !== current && !panes.isVisible(tab) {
             suspend(tab)
         }
     }
@@ -508,7 +518,7 @@ final class Browser {
         tab.unresponsive = false
         tab.playing = []
         tab.paused = false
-        gtk_stack_remove(P(stack), P(v))
+        panes.remove(v)
         if let u = tab.ucm {
             webkit_user_content_manager_unregister_script_message_handler(P(u), "lean", leanWorld)
             g_object_unref(raw(u))
@@ -532,8 +542,8 @@ final class Browser {
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in tabs where t !== current && t.view != nil && !t.loading && t.shown < limit && !config.keepsAlive(t.url)
-            && t.playing.isEmpty && !t.paused {
+        for t in allTabs where t !== current && !panes.isVisible(t) && t.view != nil && !t.loading && t.shown < limit
+            && !config.keepsAlive(t.url) && t.playing.isEmpty && !t.paused {
             suspend(t)
             changed = true
         }
@@ -554,17 +564,18 @@ final class Browser {
         guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
         closed.append(sessionTab(tab))
         if closed.count > 30 { closed.removeFirst() }
-        let order = visibleOrder()
-        let pos = order.firstIndex { $0 === tab } ?? 0
+        // A tab shown in another pane takes that pane with it.
+        if let pane = panes.pane(showing: tab), pane !== panes.focused { closePane(pane) }
+        let next = neighbour(of: tab)
         suspend(tab)
         tabs.remove(at: i)
         if tab === current {
             current = nil
-            let rest = order.filter { $0 !== tab }
-            if rest.isEmpty {
-                select(newTab(url: config.homepage))
+            panes.focused.tab = nil
+            if next == nil, panes.count > 1 {
+                closePane(panes.focused)
             } else {
-                select(rest[min(pos, rest.count - 1)])
+                select(next ?? newTab(url: config.homepage))
             }
         } else {
             refresh()
@@ -575,7 +586,7 @@ final class Browser {
     // MARK: sidebar
 
     /// Group of a tab: where it was moved, else the first project with a matching rule, else "Other".
-    private func group(of tab: Tab) -> String {
+    func group(of tab: Tab) -> String {
         tab.group ?? group(ofURL: tab.url)
     }
 
@@ -701,7 +712,7 @@ final class Browser {
         }
     }
 
-    private func label(of tab: Tab) -> String {
+    func label(of tab: Tab) -> String {
         if let l = place(tab.url).label { return l + "  " + tab.title }
         return tab.title.isEmpty ? tab.url : tab.title
     }
@@ -761,11 +772,11 @@ final class Browser {
     }
 
     /// Tabs in the order the sidebar shows them; next and previous tab follow it.
-    private func visibleOrder() -> [Tab] {
+    func visibleOrder() -> [Tab] {
         groupOrder().flatMap { members($0) }
     }
 
-    private func refresh() {
+    func refresh() {
         guard sidebar != nil else { return }
         refreshing = true
         gtk_list_box_remove_all(P(sidebar))
@@ -838,13 +849,14 @@ final class Browser {
         updateStatus()
     }
 
-    private func updateStatus() {
+    func updateStatus() {
         guard status != nil else { return }
         let fill = mode == .normal ? theme.insert : mode == .insert ? theme.accent : theme.hint
         // While the notepad has the keys it shows its own mode above its text; a second mode
         // block down here would only disagree with it.
         var text = note.mode != nil ? " " : " <span background=\"\(fill.hex)\" foreground=\"\(theme.background.hex)\"><b> \(mode.rawValue) </b></span>   "
         let live = tabs.filter { $0.view != nil }.count
+        if let w = workspaceTag { text += escape(w) }
         if current?.loading ?? false { text += "loading   " }
         text += "\(tabs.count) \(tabs.count == 1 ? "tab" : "tabs"), \(live) live   "
         // What plays out of sight, so the source of a sound is never a search.
@@ -863,7 +875,7 @@ final class Browser {
     }
 
     /// A short message in the status line.
-    private func flash(_ s: String) {
+    func flash(_ s: String) {
         flashText = s
         cancelFlash?()
         cancelFlash = after(3) { [weak self] in self?.flashText = nil; self?.updateStatus() }
@@ -942,7 +954,7 @@ final class Browser {
 
     /// Tabs that play something with sound, the one that started last first.
     private var playingTabs: [Tab] {
-        tabs.filter { !$0.playing.isEmpty }.sorted { $0.playingSince > $1.playingSince }
+        allTabs.filter { !$0.playing.isEmpty }.sorted { $0.playingSince > $1.playingSince }
     }
 
     private func title(_ t: Tab) -> String { t.title.isEmpty ? t.url : t.title }
@@ -958,7 +970,7 @@ final class Browser {
             flash("Paused: " + title(now[0]))
             return
         }
-        let paused = tabs.filter { $0.paused && $0.view != nil }
+        let paused = allTabs.filter { $0.paused && $0.view != nil }
         guard !paused.isEmpty else { flash("Nothing is playing"); return }
         for t in paused {
             evaluate(t.view, "window.__leanMedia && window.__leanMedia.all('resume')")
@@ -969,9 +981,9 @@ final class Browser {
 
     /// gM: shows the tab that is playing (not the one in front), or the one `playPause` stopped.
     private func goToPlaying() {
-        let target = playingTabs.first { $0 !== current } ?? tabs.first { $0.paused && $0 !== current }
+        let target = playingTabs.first { $0 !== current } ?? allTabs.first { $0.paused && $0 !== current }
         guard let target else { flash(playingTabs.isEmpty ? "Nothing is playing" : "This tab is the one playing"); return }
-        select(target)
+        reveal(target)
     }
 
     // MARK: duplicates and once-only sites
@@ -995,7 +1007,7 @@ final class Browser {
     /// page a second time within a few seconds returns nil: then the second tab is wanted.
     private func duplicate(of url: String, except: Tab? = nil) -> Tab? {
         guard config.noDuplicates, let key = pageKey(url),
-              let has = tabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
+              let has = allTabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
         if let r = refusedDuplicate, r.key == key, Date().timeIntervalSince(r.at) < 6 {
             refusedDuplicate = nil
             return nil
@@ -1005,7 +1017,7 @@ final class Browser {
     }
 
     private func showDuplicate(_ tab: Tab) -> Tab {
-        select(tab)
+        reveal(tab)
         flash("already open: switched to its tab (open it again for a second one)")
         return tab
     }
@@ -1013,11 +1025,11 @@ final class Browser {
     /// The tab of a once-only site (`singleTab`) that is open already.
     private func singleTab(for url: String, except: Tab? = nil) -> Tab? {
         guard config.singleTabOn, let entry = config.singleTab.first(where: { Config.site($0, covers: url) }) else { return nil }
-        return tabs.first { $0 !== except && Config.site(entry, covers: $0.url) }
+        return allTabs.first { $0 !== except && Config.site(entry, covers: $0.url) }
     }
 
     private func showSingle(_ tab: Tab) -> Tab {
-        select(tab)
+        reveal(tab)
         flash((URLComponents(string: tab.url)?.host ?? "this site") + " is already open: switched to its tab")
         return tab
     }
@@ -1362,7 +1374,7 @@ final class Browser {
             guard let c = closed.popLast() else { flash("no closed tab"); break }
             // A once-only site or a page that is open again by now: its tab is shown instead.
             if let has = singleTab(for: c.url) { _ = showSingle(has); break }
-            if config.noDuplicates, let key = pageKey(c.url), let has = tabs.first(where: { pageKey($0.url) == key }) {
+            if config.noDuplicates, let key = pageKey(c.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
                 closed.append(c)
                 _ = showDuplicate(has)
                 break
@@ -1412,7 +1424,8 @@ final class Browser {
             loadConfig()
             flash("config reloaded")
         case .toggleSidebar:
-            gtk_widget_set_visible(P(sidebarScroll), gtk_widget_get_visible(P(sidebarScroll)) == 0 ? 1 : 0)
+            gtk_widget_set_visible(P(sideColumn), gtk_widget_get_visible(P(sideColumn)) == 0 ? 1 : 0)
+            updateStatus()
         case .toggleGroup:
             if let c = current { toggleGroup(group(of: c)) }
         case .foldAll:
@@ -1451,10 +1464,11 @@ final class Browser {
         case .jiraSearch:
             if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
             tabPalette(text: argument.isEmpty ? "j " : "j " + argument, jira: true)
-        case .togglePaint, .extensionPopup, .passbolt,
-             .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane,
-             .closeOtherPanes, .kittens, .adblockSite,
+        case .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane, .closeOtherPanes,
              .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace:
+            _ = runPanes(action, argument: argument)
+        case .togglePaint, .extensionPopup, .passbolt,
+             .kittens, .adblockSite:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
@@ -1522,7 +1536,7 @@ final class Browser {
                 let detail = self.group(of: tab) + (jira.map { "  " + $0.name } ?? "")
                 return PaletteItem(title: self.label(of: tab), detail: detail) { [weak self] in self?.select(tab) }
             }
-            return rows + (searchesJira && typed.lowercased().hasPrefix("j ") ? self.jiraRows : [])
+            return rows + self.otherWorkspaceItems(q) + (searchesJira && typed.lowercased().hasPrefix("j ") ? self.jiraRows : [])
         }, fallback: nil)
     }
 
@@ -1667,7 +1681,7 @@ final class Browser {
             guard let self else { return false }
             // The tab is known by now; a download that has none is placed by its own address.
             let view = webkit_download_get_web_view(P(download)).map { OpaquePointer($0) }
-            let tab = view.flatMap { v in self.tabs.first { $0.view == v } }
+            let tab = view.flatMap { v in self.allTabs.first { $0.view == v } }
             let address = webkit_download_get_request(P(download)).flatMap { webkit_uri_request_get_uri($0) }
                 .map { String(cString: $0) } ?? ""
             let page = tab.map { $0.url }.flatMap { $0.isEmpty ? nil : $0 }
@@ -1742,7 +1756,7 @@ final class Browser {
 
     // MARK: find
 
-    private var findOpen: Bool { findEntry != nil && gtk_widget_get_visible(P(findEntry)) != 0 }
+    var findOpen: Bool { findEntry != nil && gtk_widget_get_visible(P(findEntry)) != 0 }
 
     private func startFind() {
         gtk_widget_set_visible(P(findEntry), 1)
@@ -1764,7 +1778,7 @@ final class Browser {
     }
 
     /// Return keeps the matches for n and N; Esc clears them.
-    private func endFind(keep: Bool) {
+    func endFind(keep: Bool) {
         gtk_widget_set_visible(P(findEntry), 0)
         if !keep, let v = current?.view, let fc = webkit_web_view_get_find_controller(P(v)) {
             webkit_find_controller_search_finish(fc)
@@ -1783,13 +1797,18 @@ final class Browser {
               let s = try? JSONDecoder().decode(Session.self, from: data) else { return }
         collapsed = Set(s.collapsed ?? [])
         closed = s.closed ?? []
-        for st in s.tabs {
+        func tab(_ st: SessionTab) -> Tab {
             let t = Tab(url: st.url, title: st.title)
             t.group = st.group
             restoreExtras(t, st)
-            tabs.append(t)
+            return t
         }
-        if !tabs.isEmpty { select(tabs[max(0, min(s.current, tabs.count - 1))]) }
+        tabs = s.tabs.map(tab)
+        guard !tabs.isEmpty else { return }
+        spaces = WorkspaceList(session: s, tab: tab)
+        updateStrip()
+        if let layout = s.layout, restoreLayout(layout) { return }
+        select(tabs[max(0, min(s.current, tabs.count - 1))])
     }
 
     func present() { gtk_window_present(P(window)) }
@@ -1808,9 +1827,11 @@ final class Browser {
     /// Saves the tabs and the notepad's text.
     func saveSession() {
         note.flush()
-        let s = Session(tabs: tabs.map { sessionTab($0) },
+        let saved = { (t: Tab) in self.sessionTab(t) }
+        var s = Session(tabs: tabs.map(saved),
                         current: tabs.firstIndex { $0 === current } ?? 0,
-                        collapsed: collapsed.sorted(), closed: closed, layout: nil)
+                        collapsed: collapsed.sorted(), closed: closed, layout: savedLayout())
+        spaces.save(into: &s, tab: saved)
         do {
             try FileManager.default.createDirectory(at: Config.dir, withIntermediateDirectories: true)
             try JSONEncoder().encode(s).write(to: Browser.sessionFile, options: .atomic)
