@@ -106,8 +106,47 @@ jobs:
           name: linux-${{ matrix.arch }}
           path: out/
 
+  # The x86_64 build as a pacman package for Arch and Omarchy (linux/arch/PKGBUILD): same program,
+  # but pacman pulls in GTK 4 and WebKitGTK and can remove it again.
+  arch:
+    needs: linux
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-x86_64
+          path: in
+
+      - name: Package
+        run: |
+          # pacman's download sandbox fails in some containers; this one is thrown away.
+          sed -i 's/^#DisableSandbox/DisableSandbox/' /etc/pacman.conf
+          grep -q '^DisableSandbox' /etc/pacman.conf || sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel
+          useradd -m builder   # makepkg does not run as root
+          TAR=$(ls in/lean-v*-linux-x86_64.tar.gz)
+          VERSION=${TAR#in/lean-v}
+          VERSION=${VERSION%-linux-x86_64.tar.gz}
+          mkdir pkg out
+          cp linux/arch/PKGBUILD "$TAR" pkg/
+          sed -i "s/^pkgver=.*/pkgver=$VERSION/" pkg/PKGBUILD
+          chown -R builder pkg
+          su builder -c 'cd pkg && makepkg --nodeps'
+          pacman -U --noconfirm pkg/lean-browser-*.pkg.tar.zst   # installs, with its dependencies
+          pacman -Ql lean-browser
+          ! ldd /usr/bin/lean | grep 'not found'
+          mv pkg/lean-browser-*.pkg.tar.zst out/
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: arch
+          path: out/
+
   publish:
-    needs: [macos, linux]
+    needs: [macos, linux, arch]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v7
@@ -120,7 +159,7 @@ jobs:
         run: |
           VERSION=$(cat artifacts/macos/version)
           mkdir release
-          find artifacts -name '*.zip' -o -name '*.tar.gz' | xargs -I{} cp {} release/
+          find artifacts -name '*.zip' -o -name '*.tar.gz' -o -name '*.pkg.tar.zst' | xargs -I{} cp {} release/
           cd release
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
@@ -139,7 +178,14 @@ jobs:
 
               xattr -dr com.apple.quarantine /Applications/Lean.app
 
-          **Linux: Omarchy and Arch**
+          **Linux: Omarchy and Arch (x86_64)**
+
+              gh release download $VERSION -R $GITHUB_REPOSITORY -p '*.pkg.tar.zst'
+              sudo pacman -U lean-browser-*.pkg.tar.zst
+
+          pacman installs GTK 4 and WebKitGTK with it, puts \`lean\` in /usr/bin and adds it to the app
+          launcher (Super+Space on Omarchy); \`sudo pacman -R lean-browser\` removes it. Without pacman's
+          help, by hand into your home folder:
 
               sudo pacman -S --needed gtk4 webkitgtk-6.0
               gh release download $VERSION -R $GITHUB_REPOSITORY -p '*linux-x86_64.tar.gz'

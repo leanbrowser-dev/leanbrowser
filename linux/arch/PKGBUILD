@@ -1,0 +1,23 @@
+# Packages a Linux build of Lean for Arch and Omarchy (pacman -U). It does not compile: it takes
+# the tarball the release workflow builds (lean-v<version>-linux-<arch>.tar.gz), which must lie next
+# to this file. The workflow sets pkgver and runs makepkg; by hand:
+#   cp lean-v0.108-linux-x86_64.tar.gz linux/arch/ && cd linux/arch && makepkg -f
+pkgname=lean-browser
+pkgver=0.108
+pkgrel=1
+pkgdesc='A small keyboard-driven browser with project groups and Vim keys (GTK 4, WebKitGTK)'
+arch=('x86_64' 'aarch64')
+url='https://www.leanbrowser.dev'
+license=('unknown')   # no licence chosen yet, see docs/open-source.md
+depends=('gtk4' 'webkitgtk-6.0' 'glibc')
+options=('!strip' '!debug')
+source_x86_64=("lean-v$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("lean-v$pkgver-linux-aarch64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+    cd "lean-v$pkgver-linux-$CARCH"
+    install -Dm755 lean "$pkgdir/usr/bin/lean"
+    install -Dm644 dev.leanbrowser.Lean.desktop "$pkgdir/usr/share/applications/dev.leanbrowser.Lean.desktop"
+}

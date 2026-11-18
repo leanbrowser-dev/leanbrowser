@@ -8,6 +8,11 @@ Sources/Core/Shared.generated.swift
 # Linux build output, and the version linux/build.sh writes
 /linux/out/
 linux/Lean/Version.generated.swift
+# makepkg's input and output when the Arch package is built by hand
+/linux/arch/*.tar.gz
+/linux/arch/*.pkg.tar.zst
+/linux/arch/src/
+/linux/arch/pkg/
 # written by site/changes.py at every deployment
 /site/public/changes.html
 /site/public/changes-latest.html

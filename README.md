@@ -26,6 +26,9 @@ Behaviour goes into `shared/` or `Sources/Core`; the platform folders only talk 
     ./linux/build.sh            # builds linux/out/lean
     ./linux/build.sh install    # copies it to ~/.local/bin and adds a launcher entry
 
+On Arch and Omarchy each release also has a pacman package, `lean-browser-<version>-1-x86_64.pkg.tar.zst`:
+`sudo pacman -U` on it installs `lean` in `/usr/bin` with its launcher entry and dependencies.
+
 Needs the Swift toolchain (from swift.org, or `swiftly`) and the GTK 4 and WebKitGTK 6 headers:
 `sudo pacman -S gtk4 webkitgtk-6.0` on Arch and Omarchy, `sudo apt install libgtk-4-dev
 libwebkitgtk-6.0-dev` on Debian and Ubuntu. The Swift runtime is linked into the program, so
@@ -75,6 +78,9 @@ What each version has. A feature is finished when both have it; until then it ge
 | Paint mode, kittens | yes | not yet |
 | Clear cache of the current site (`gc`) | yes | not yet |
 | Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | not yet |
+| Closing duplicate tabs (`noDuplicates`), once-only sites | yes | not yet |
+| Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | not yet |
+| Search across the settings window | yes | only on the Keys page |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
@@ -89,7 +95,9 @@ A downloadable build is made on GitHub, not on a developer's Mac: Actions -> Rel
 workflow, or `gh workflow run release.yml` (`--ref <branch>` for another branch). It builds one
 Mac app for Apple silicon and Intel (`LEAN_UNIVERSAL=1 ./build.sh`, which needs Xcode) and the
 Linux program for x86_64 and arm64 (`linux/build.sh` on Ubuntu 24.04, Swift from swift.org checked
-against its signature), and publishes them as one pre-release named after the version, with a
+against its signature), packs the x86_64 program for Arch and Omarchy (`linux/arch/PKGBUILD`, made
+with makepkg in an Arch container and installed there as a test; `sudo pacman -U` installs it with
+GTK 4 and WebKitGTK), and publishes them as one pre-release named after the version, with a
 `SHA256SUMS` file. The notes carry the install steps for macOS, Omarchy and Arch, and Debian/Ubuntu. One commit gives one release; a second run on the same commit
 fails because the tag exists. The release notes carry the install steps.
 
