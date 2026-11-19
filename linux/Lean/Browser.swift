@@ -303,7 +303,7 @@ final class Browser {
         if let error { flash(error) } else if let themeError { flash(themeError) } else if !bad.isEmpty { flash("unknown actions in keys: " + bad.joined(separator: ", ")) }
     }
 
-    private var theme = ThemeColors.fallback
+    var theme = ThemeColors.fallback
 
     /// Paint mode (`gp`): the theme colours over every page, as on the Mac.
     private func paint(on: Bool) -> String {
@@ -410,6 +410,8 @@ final class Browser {
         settings.accent = t.accent.hex
         note.theme = t
         if note.isVisible { note.updateLabel() }
+        // The active workspace chip's text takes the new background colour.
+        updateStrip()
     }
 
     /// Selection and loading bar: the theme's colours, or with `accentFromProject` the current group's.
@@ -1802,17 +1804,26 @@ final class Browser {
     }
 
     /// gf: past downloads, newest first. Return opens the file, Ctrl+Return shows it in the file
-    /// manager, Shift+Return opens the page it came from, Alt+Return copies the path.
+    /// manager, Shift+Return opens the page it came from, Alt+Return copies the path. After the
+    /// newest download come the Downloads folder and each project's folder; Return opens one.
     private func downloadsPalette() {
         downloadChoices = Downloads.load()
         pickingDownloads = true
         let now = Date()
         // An empty list still opens, so gf visibly answers; its one line does nothing.
-        let rows = downloadChoices.isEmpty ? [PaletteItem(title: "No downloads yet", detail: "gS saves what the tab shows", run: {})]
+        var rows = downloadChoices.isEmpty ? [PaletteItem(title: "No downloads yet", detail: "gS saves what the tab shows", run: {})]
             : downloadChoices.enumerated().map { i, e in
             PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
                         run: { [weak self] in self?.useDownload(e, .open) }, tag: i)
         }
+        // Right after the newest download: Return still opens that one, the folder is one Ctrl+J
+        // away, and the list's 40 lines never cut the folders off.
+        let folders = Downloads.folders(base: Browser.downloadsDir, config: config).enumerated().map { k, f in
+            PaletteItem(title: "📁 " + (k == 0 ? "Downloads folder" : f.name + " folder"), detail: Downloads.shortPath(f.url)) { [weak self] in
+                launchFile(f.url.path, folder: false, parent: self?.window)
+            }
+        }
+        rows.insert(contentsOf: folders, at: min(1, rows.count))
         palette.show(placeholder: "Downloads   Return open  Ctrl+Return folder  Shift+Return page  Alt+Return copy path", items: { typed in
             let words = typed.lowercased().split(separator: " ").map(String.init)
             return rows.filter { r in words.allSatisfy { (r.title + " " + r.detail).lowercased().contains($0) } }

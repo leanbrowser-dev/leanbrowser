@@ -69,7 +69,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
 | Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions) |
 | Panes (splits) | yes | yes; with the `<C-w>` keys only, no menu shortcuts |
-| Workspaces | yes | yes; a right click on a chip offers rename, close and new in the palette |
+| Workspaces, each in its own colour | yes | yes; a right click on a chip offers rename, close and new in the palette; the tab search names other workspaces without colour |
 | MCP server for Claude Code | yes | yes; `screenshot` gives PNG |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
 | Passbolt hand-off | yes | yes; `passboltApp` is an application name, a .desktop id or a command |
@@ -576,7 +576,9 @@ the tab shows, with the tab's cookies, into the same folder and list.
 `gf` (or `:downloads`) lists past downloads, newest first, with group, age and site; typing
 filters; with no downloads yet it says so. Return opens the file. Cmd+Return (Linux: Ctrl+Return) shows it in Finder or the file
 manager, Shift+Return opens the page it came from in a new tab, Option+Return (Linux:
-Alt+Return) copies its path. The list is `~/.config/lean/downloads.json` (mode 600, the last 300
+Alt+Return) copies its path. Right after the newest download come the folders: `📁 Downloads
+folder` and the folder of each project that has received downloads; Return opens one in Finder or
+the file manager (typing `folder` lists only them). The list is `~/.config/lean/downloads.json` (mode 600, the last 300
 downloads); deleting it empties the list, not the folders. Nothing of this runs at start.
 
 ## Extensions and Proton Pass

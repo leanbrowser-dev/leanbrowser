@@ -12,22 +12,37 @@ final class WorkspaceStrip {
     private var shown: [String] = []
     private var active = -1
 
+    /// The chips' own colours; above the theme's stylesheet, so they win over its chip colours.
+    private let css = gtk_css_provider_new()
+
     init() {
+        gtk_style_context_add_provider_for_display(gdk_display_get_default(), OpaquePointer(css),
+                                                   guint(GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1))
         root = O(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4))!
         gtk_widget_add_css_class(P(root), "workspaces")
         gtk_widget_set_visible(P(root), 0)
     }
 
-    func set(names: [String], active: Int) {
+    /// `background` is the text colour of the active chip, which is filled with its own colour.
+    func set(names: [String], active: Int, background: String) {
         gtk_widget_set_visible(P(root), names.count > 1 ? 1 : 0)
-        guard names != shown || active != self.active else { return }
-        shown = names
+        let key = names + [background]
+        guard key != shown || active != self.active else { return }
+        shown = key
         self.active = active
         while let c = gtk_widget_get_first_child(P(root)) { gtk_box_remove(P(root), c) }
+        // Each workspace has its own colour, as on the Mac: the active chip is filled with it,
+        // the others have their name in it.
+        let colors = Grouping.distinctColors(names)
+        gtk_css_provider_load_from_string(css, colors.enumerated().map { i, c in
+            ".workspaces .chip.ws\(i) { color: \(c); } .workspaces .chip.ws\(i).active { background: \(c); color: \(background); } "
+                + ".workspaces .chip.ws\(i):drop(active) { box-shadow: inset 0 0 0 1px \(c); }"
+        }.joined(separator: "\n"))
         for (i, name) in names.enumerated() {
             let chip = gtk_label_new(name)
             gtk_label_set_ellipsize(OpaquePointer(chip), PANGO_ELLIPSIZE_END)
             gtk_widget_add_css_class(chip, "chip")
+            gtk_widget_add_css_class(chip, "ws\(i)")
             if i == active { gtk_widget_add_css_class(chip, "active") }
             gtk_widget_set_tooltip_text(chip, "\(i + 1) \(name)")
             let click = gtk_gesture_click_new()
@@ -173,7 +188,7 @@ extension Browser {
     }
 
     func updateStrip() {
-        strip.set(names: spaces.names, active: spaces.index)
+        strip.set(names: spaces.names, active: spaces.index, background: theme.background.hex)
     }
 
     /// The workspace's name for the status line, while the chips are hidden with the sidebar.

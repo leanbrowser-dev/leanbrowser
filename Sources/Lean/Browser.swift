@@ -2549,15 +2549,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         let folders = Downloads.folders(base: Browser.downloadsDir, config: config)
         downloadFolders = folders.map { $0.url }
-        // The Downloads folder comes right after the newest download, so it is one Ctrl+J away;
-        // the project folders go to the end, where typing "folder" finds them.
+        // The folders come right after the newest download: Return still opens that download,
+        // and the Downloads folder is one Ctrl+J away. Typing "folder" finds them too.
         let folderItems = folders.enumerated().map { k, f in
             PaletteItem(title: "📁 " + (k == 0 ? "Downloads folder" : f.name + " folder"), detail: Downloads.shortPath(f.url),
                         color: k == 0 ? nil : config.projects.first { $0.name == f.name }.flatMap { NSColor(hex: $0.color) },
                         target: .pick(-k - 1))
         }
-        items.insert(folderItems[0], at: min(1, items.count))
-        items += folderItems.dropFirst()
+        items.insert(contentsOf: folderItems, at: min(1, items.count))
         palette.show(source: items, text: "", placeholder: "Downloads   ⏎ open  ⌘⏎ Finder  ⇧⏎ page  ⌥⏎ copy path",
                      inputFirst: false, input: false)
     }
