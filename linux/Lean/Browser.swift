@@ -1040,8 +1040,13 @@ final class Browser {
         if let c = current { gtk_window_set_title(P(window), (c.title.isEmpty ? c.url : c.title) + " · " + leanVersion) }
     }
 
+    /// The last messages of the status line, oldest first, for `messages` (g<).
+    private var messageLog: [(at: Date, text: String)] = []
+
     /// A short message in the status line.
     func flash(_ s: String) {
+        messageLog.append((Date(), s))
+        if messageLog.count > 100 { messageLog.removeFirst() }
         flashText = s
         cancelFlash?()
         cancelFlash = after(3) { [weak self] in self?.flashText = nil; self?.updateStatus() }
@@ -1665,6 +1670,7 @@ final class Browser {
         case .zoomIn: changeZoom(1)
         case .zoomOut: changeZoom(-1)
         case .zoomReset: changeZoom(0)
+        case .messages: messagesPalette()
         case .moveGroupUp: moveCurrentGroup(-1)
         case .moveGroupDown: moveCurrentGroup(1)
         case .resetGroupOrder:
@@ -1672,7 +1678,7 @@ final class Browser {
             refresh()
             saveSession()
             flash("groups in their usual order")
-        case .extensionPopup, .messages, .defaultBrowser, .refreshJira:
+        case .extensionPopup, .defaultBrowser, .refreshJira:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
@@ -1874,6 +1880,24 @@ final class Browser {
         case .run(let action, let argument): run(action, argument: argument)
         case .failed(let message): flash(message)
         }
+    }
+
+    // MARK: messages
+
+    /// g<: the messages the status line showed, newest first, since each is gone after a few
+    /// seconds. Return copies one.
+    private func messagesPalette() {
+        pickingDownloads = false
+        let time = DateFormatter()
+        time.dateFormat = "HH:mm:ss"
+        let rows = messageLog.isEmpty ? [PaletteItem(title: "No messages yet", detail: "", run: {})]
+            : messageLog.reversed().map { m in
+            PaletteItem(title: m.text, detail: time.string(from: m.at)) { [weak self] in self?.copy(m.text, flash: "copied message") }
+        }
+        palette.show(placeholder: "Messages of the status line   Return copy", items: { typed in
+            let words = typed.lowercased().split(separator: " ").map(String.init)
+            return rows.filter { r in words.allSatisfy { (r.title + " " + r.detail).lowercased().contains($0) } }
+        }, fallback: nil)
     }
 
     // MARK: downloads

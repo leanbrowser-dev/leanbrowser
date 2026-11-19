@@ -88,6 +88,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes; compiled since v0.136, not yet tried on Linux |
 | Search across the settings window | yes | yes |
+| Past messages of the status line (`g<`, `:messages`) | yes | yes |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 | Opening links from other programs (default browser; on Linux also `lean <url>`) | yes; `:defaultbrowser` or the Lean menu asks macOS to make Lean the default | yes; a running Lean takes the address into a new tab |
 
@@ -263,7 +264,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `ge` | editUrl |
 | `gs` | toggleSidebar |
 | `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
-| `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after two seconds; Return copies one; kept until Lean quits; macOS only) |
+| `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after a few seconds; Return copies one; kept until Lean quits) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces) |
 | `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config) |
