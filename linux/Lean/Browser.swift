@@ -1677,6 +1677,7 @@ final class Browser {
         case .zoomReset: changeZoom(0)
         case .messages: messagesPalette()
         case .refreshJira: refreshJira()
+        case .defaultBrowser: makeDefaultBrowser()
         case .moveGroupUp: moveCurrentGroup(-1)
         case .moveGroupDown: moveCurrentGroup(1)
         case .resetGroupOrder:
@@ -1684,7 +1685,7 @@ final class Browser {
             refresh()
             saveSession()
             flash("groups in their usual order")
-        case .extensionPopup, .defaultBrowser:
+        case .extensionPopup:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
@@ -2128,6 +2129,39 @@ final class Browser {
     }
 
     func present() { gtk_window_present(P(window)) }
+
+    /// :defaultbrowser: asks xdg-settings to give web links to Lean's launcher entry (the one
+    /// `linux/build.sh install` and the Arch package install). Runs off the main loop, since
+    /// xdg-settings can take a moment; links then reach the running Lean as `lean <url>`.
+    private func makeDefaultBrowser() {
+        let desktop = "dev.leanbrowser.Lean.desktop"
+        flash("making Lean the default browser…")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            p.arguments = ["xdg-settings", "set", "default-web-browser", desktop]
+            let errors = Pipe()
+            p.standardError = errors
+            p.standardOutput = FileHandle.nullDevice
+            var result: String
+            do {
+                try p.run()
+                let said = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                p.waitUntilExit()
+                if p.terminationStatus == 0 {
+                    result = "Lean is the default browser now"
+                } else if p.terminationStatus == 127 {
+                    result = "default browser: xdg-settings is missing (package xdg-utils)"
+                } else {
+                    result = "default browser not set" + (said.isEmpty ? " (is \(desktop) installed? linux/build.sh install)" : ": " + said)
+                }
+            } catch {
+                result = "default browser not set: " + error.localizedDescription
+            }
+            _ = after(0) { self?.flash(result) }
+        }
+    }
 
     /// An address from another program (`lean <url>`, a link with Lean as the default browser):
     /// a new tab in the group its address belongs to, or the tab that has it already.
