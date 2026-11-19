@@ -17,6 +17,9 @@ struct PaletteItem {
     /// Drawn tag shown in front of the title (TEST, PROD), and its name so typing it filters.
     var badge: NSAttributedString?
     var badgeName = ""
+    /// Drawn tag at the right end of the row: the workspace a tab is in. Its name goes into
+    /// `badgeName` too, so typing it filters.
+    var tag: NSAttributedString?
     /// Sign in front of the row, drawn in `color`.
     var sign = "●"
     /// Listed after everything else, whatever its kind: results that arrive from a search elsewhere.
@@ -300,9 +303,23 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         label.cell?.usesSingleLineMode = true
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         cell.addSubview(label)
+        var trailing = label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8)
+        if let tag = item.tag {
+            // The tag keeps its width at the right end; the text in front of it is what gets cut.
+            let end = NSTextField(labelWithAttributedString: tag)
+            end.translatesAutoresizingMaskIntoConstraints = false
+            end.setContentCompressionResistancePriority(.required, for: .horizontal)
+            end.setContentHuggingPriority(.required, for: .horizontal)
+            cell.addSubview(end)
+            NSLayoutConstraint.activate([
+                end.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -10),
+                end.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            ])
+            trailing = label.trailingAnchor.constraint(lessThanOrEqualTo: end.leadingAnchor, constant: -10)
+        }
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
+            trailing,
             label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
         ])
         return cell

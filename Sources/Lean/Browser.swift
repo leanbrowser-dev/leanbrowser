@@ -2227,20 +2227,26 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // Same dot as the sidebar: the Jira status colour where there is one.
             let jira = tab.webView != nil || config.jiraStatusWhenSuspended ? tab.jiraStatus : nil
             let look = jira.map { self.jiraLook($0) }
-            var item = PaletteItem(title: displayTitle(tab), detail: place + (jira.map { $0.name + " · " } ?? "") + tab.url,
+            var item = PaletteItem(title: displayTitle(tab), detail: (jira.map { $0.name + " · " } ?? "") + tab.url,
                                    color: look?.color ?? color(of: tab), target: .tab(tab))
             if let look { item.sign = look.sign }
             item.badge = marks(tab.url, on: theme.sidebar, dimmed: false, lineFont: paletteFont, compact: true)
             item.badgeName = markNames(tab.url)
+            if !place.isEmpty {
+                // The workspace as a tag at the end of the row, each in its own colour.
+                item.tag = badge(place, NSColor(hex: Grouping.autoColor(place)) ?? theme.accent, on: theme.sidebar,
+                                 dimmed: false, lineFont: paletteFont)
+                item.badgeName += " " + place
+            }
             return item
         }
         // With several workspaces every row says where its tab is, the one on screen too:
         // the same page can be open in more than one.
-        let here = workspaces.count > 1 ? "[" + workspaces[workspaceIndex].name + "] " : ""
+        let here = workspaces.count > 1 ? workspaces[workspaceIndex].name : ""
         var items = groups.flatMap { $0 }.map { row($0, here) }
         // Tabs of the other workspaces can be found too; picking one switches there.
         for (i, w) in workspaces.enumerated() where i != workspaceIndex {
-            items.append(contentsOf: w.tabs.map { row($0, "[" + w.name + "] ") })
+            items.append(contentsOf: w.tabs.map { row($0, w.name) })
         }
         for p in config.projects {
             for r in p.rules {

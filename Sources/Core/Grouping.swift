@@ -20,6 +20,12 @@ enum Grouping {
         guard var comps = URLComponents(string: url), let scheme = comps.scheme?.lowercased(),
               scheme == "http" || scheme == "https", let host = comps.host else { return nil }
         if let f = comps.fragment, !(f.hasPrefix("/") || f.hasPrefix("!")) { comps.fragment = nil }
+        // Parts of the query that name no other page: a number against caching (`_dc` of ExtJS and
+        // with it Pimcore, `_` of jQuery) and a parameter without a value (`perspective=`).
+        if let items = comps.queryItems {
+            let kept = items.filter { !["_dc", "_"].contains($0.name) && !($0.value ?? "").isEmpty }
+            comps.queryItems = kept.isEmpty ? nil : kept
+        }
         var path = comps.path
         while path.hasSuffix("/") { path.removeLast() }
         comps.path = path

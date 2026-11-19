@@ -199,7 +199,8 @@ A config usually names internal hosts; think before putting it into a public rep
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
 - `noDuplicates` -- opening a page that is open already in the same workspace shows its tab instead of making a second one (off). The same page
   means the same Jira issue, whatever the address looks like, or the same address without a trailing slash and without the
-  part after `#` (a route such as `#/list` counts). It covers `t`, `o`, quick-launch entries, clicked links that open a tab,
+  part after `#` (a route such as `#/list` counts). In the part after `?`, a number against caching (`_dc`, `_`) and
+  a parameter without a value do not count either, so `/admin/` and `/admin/?_dc=17&perspective=` are one page. It covers `t`, `o`, quick-launch entries, clicked links that open a tab,
   Cmd-click, `X` and Claude Code's `open_url`. Each workspace counts for itself: the same page may be open in two
   workspaces, and `:dedupe` and the `⧉` look at the workspace on screen only. Opening the page again within a few seconds makes the
   second tab. Not covered: a link followed inside a tab, and tabs restored at start.
