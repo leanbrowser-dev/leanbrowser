@@ -86,7 +86,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Moving sidebar groups (`zk` `zj`, dragging a header, `:grouporder`) | yes | no |
 | Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | no |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
-| Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes, not yet compiled |
+| Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes; compiled since v0.136, not yet tried on Linux |
 | Search across the settings window | yes | yes |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 | Opening links from other programs (default browser; on Linux also `lean <url>`) | yes; `:defaultbrowser` or the Lean menu asks macOS to make Lean the default | yes; a running Lean takes the address into a new tab |
