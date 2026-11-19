@@ -29,6 +29,8 @@ struct Session: Codable {
     var workspaceIndex: Int?
     /// The workspaces that were not on screen, in order.
     var workspaces: [SessionSpace]?
+    /// Order of the sidebar groups after groups were moved by hand; nil for the usual order.
+    var groupOrder: [String]?
 }
 
 /// A workspace that was not on screen when the session was saved.

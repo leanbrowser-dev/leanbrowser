@@ -143,6 +143,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var closed: [(tab: SessionTab, state: Any?)] = []
     private static let closedLimit = 25
     private var collapsed: Set<String> = []
+    /// Order of the sidebar groups after groups were moved by hand; empty for the usual order.
+    /// One order for all workspaces.
+    private var groupOrder: [String] = []
     private var suppressSelection = false
     private var refreshQueued = false
     private var saveTimer: Timer?
@@ -639,6 +642,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
            let s = try? JSONDecoder().decode(Session.self, from: data), !s.tabs.isEmpty {
             tabs = s.tabs.map { tab(from: $0) }
             collapsed = Set(s.collapsed ?? [])
+            groupOrder = s.groupOrder ?? []
             closed = (s.closed ?? []).map { ($0, nil) }
             var list = (s.workspaces ?? []).filter { !$0.tabs.isEmpty }.map { w in
                 Workspace(name: w.name, tabs: w.tabs.map { tab(from: $0) }, current: w.current,
@@ -693,7 +697,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                         layout: currentLayout(),
                         workspace: others.isEmpty && name == Browser.firstWorkspace ? nil : name,
                         workspaceIndex: others.isEmpty ? nil : workspaceIndex,
-                        workspaces: others.isEmpty ? nil : others)
+                        workspaces: others.isEmpty ? nil : others,
+                        groupOrder: groupOrder.isEmpty ? nil : groupOrder)
         do {
             try FileManager.default.createDirectory(at: Config.dir, withIntermediateDirectories: true)
             try JSONEncoder().encode(s).write(to: Browser.sessionFile, options: .atomic)
@@ -1069,10 +1074,65 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private static let tabDragType = NSPasteboard.PasteboardType("local.lean.tab")
     private weak var draggedTab: Tab?
+    /// The group whose header is being dragged.
+    private var draggedGroup: String?
+
+    /// The names of the groups in the sidebar, top to bottom, each with the row of its header.
+    private var headerRows: [(name: String, row: Int)] {
+        rows.enumerated().compactMap { i, r in if case .header(let name, _, _, _) = r { return (name, i) } else { return nil } }
+    }
+
+    /// Puts `group` in front of the group `before` (nil: at the end) and keeps that order.
+    private func moveGroup(_ group: String, before: String?) {
+        var order = headerRows.map { $0.name }
+        guard group != before, let from = order.firstIndex(of: group) else { return }
+        order.remove(at: from)
+        order.insert(group, at: before.flatMap { order.firstIndex(of: $0) } ?? order.count)
+        // Groups without a tab at the moment keep their place among the others.
+        groupOrder = mergedOrder(order)
+        refresh()
+    }
+
+    /// `order` (the groups on screen) with the moved groups that have no tab right now put back
+    /// behind the neighbour they had.
+    private func mergedOrder(_ order: [String]) -> [String] {
+        var out = order
+        for (i, name) in groupOrder.enumerated() where !out.contains(name) {
+            let before = groupOrder[..<i].last { out.contains($0) }
+            out.insert(name, at: before.flatMap { out.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+        }
+        return out
+    }
+
+    /// Moves the group of the current tab one place up (-1) or down (1).
+    private func moveCurrentGroup(_ delta: Int) {
+        let names = headerRows.map { $0.name }
+        guard let cur = current, let i = names.firstIndex(of: placement(of: cur).name), names.indices.contains(i + delta) else { return }
+        // Down: in front of the group after the next one.
+        let before = delta < 0 ? names[i - 1] : (i + 2 < names.count ? names[i + 2] : nil)
+        moveGroup(names[i], before: before)
+    }
+
+    /// Where a dragged group would land for a drop at `row`: in front of this group (nil: at the
+    /// end), with the row the drop line belongs on.
+    private func groupDrop(_ row: Int) -> (before: String?, line: Int) {
+        // Dropped inside a group's upper half of rows it lands before that group, else after it.
+        let heads = headerRows
+        for (i, h) in heads.enumerated() {
+            let end = i + 1 < heads.count ? heads[i + 1].row : rows.count
+            if row <= h.row + (end - h.row) / 2 { return (h.name, h.row) }
+        }
+        return (nil, rows.count)
+    }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard row < rows.count, case .tab(let tab) = rows[row] else { return nil }
-        draggedTab = tab
+        guard row < rows.count else { return nil }
+        draggedTab = nil
+        draggedGroup = nil
+        switch rows[row] {
+        case .tab(let tab): draggedTab = tab
+        case .header(let name, _, _, _): draggedGroup = name
+        }
         let item = NSPasteboardItem()
         item.setString("tab", forType: Browser.tabDragType)
         return item
@@ -1097,6 +1157,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation op: NSTableView.DropOperation) -> NSDragOperation {
+        if let group = draggedGroup {
+            let target = groupDrop(row)
+            tableView.setDropRow(target.line, dropOperation: .above)
+            return target.before == group ? [] : .move
+        }
         if op == .on {
             // On a header: into that group. On a tab: treat as "before that tab".
             if row < rows.count, case .header = rows[row] { return dropTarget(row, onHeader: true) != nil ? .move : [] }
@@ -1107,6 +1172,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
                    dropOperation op: NSTableView.DropOperation) -> Bool {
+        if let group = draggedGroup {
+            draggedGroup = nil
+            moveGroup(group, before: groupDrop(row).before)
+            return true
+        }
         guard let tab = draggedTab, let target = dropTarget(row, onHeader: op == .on), target.before !== tab,
               let from = tabs.firstIndex(where: { $0 === tab }) else { return false }
         // Dropped into another group, the tab stays there whatever its address; dropped back into the
@@ -1347,6 +1417,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             lists[p.name, default: []].append(t)
         }
         found.sort { ($0.order, $0.name) < ($1.order, $1.name) }
+        if !groupOrder.isEmpty {
+            let order = Grouping.ordered(found.map { $0.name }, moved: groupOrder)
+            found.sort { (order.firstIndex(of: $0.name) ?? 0) < (order.firstIndex(of: $1.name) ?? 0) }
+        }
         if config.clusterTabs {
             // Inside a group, tabs of one kind (Jira issues, one system) stay together.
             for (name, list) in lists where list.count > 2 {
@@ -1879,6 +1953,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 if value as? Bool == true { self?.setMode(.visual) } else { self?.flash("no text on screen to select") }
             }
         case .setMark, .jumpMark: flash(action == .setMark ? "m needs a letter: ma" : "' needs a letter: 'a")
+        case .moveGroupUp: moveCurrentGroup(-1)
+        case .moveGroupDown: moveCurrentGroup(1)
+        case .resetGroupOrder:
+            groupOrder = []
+            refresh()
+            flash("groups in their usual order")
         case .moveTabUp: moveCurrent(-1)
         case .moveTabDown: moveCurrent(1)
         case .nextProject: stepProject(1)

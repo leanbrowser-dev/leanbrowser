@@ -28,6 +28,24 @@ enum Grouping {
         return comps.string
     }
 
+    /// The groups of the sidebar in the order the user gave them. `names` is the usual order
+    /// (projects as in the config, then issue groups, then "Other"); `moved` is the order after
+    /// groups were moved by hand. A group `moved` does not know keeps its usual neighbour: it
+    /// comes after the nearest group before it that `moved` knows.
+    static func ordered(_ names: [String], moved: [String]) -> [String] {
+        guard !moved.isEmpty else { return names }
+        var out = moved.filter { names.contains($0) }
+        var last: String?
+        for name in names {
+            if !out.contains(name) {
+                let at = last.flatMap { out.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+                out.insert(name, at: at)
+            }
+            last = name
+        }
+        return out
+    }
+
     /// The Jira issue an address on `jiraHost` shows (`WEB-214`), if any.
     static func issueKey(_ url: String, jiraHost: String) -> String? {
         guard !jiraHost.isEmpty, let comps = URLComponents(string: url), comps.host == jiraHost else { return nil }

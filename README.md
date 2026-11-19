@@ -83,6 +83,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Clear cache of the current site (`gc`) | yes | yes |
 | Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | yes, also in embedded players |
 | Closing duplicate tabs (`noDuplicates`), once-only sites | yes | yes; the duplicate sign is `◫` |
+| Moving sidebar groups (`zk` `zj`, dragging a header, `:grouporder`) | yes | no |
 | Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | no |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes, not yet compiled |
@@ -260,6 +261,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gs` | toggleSidebar |
 | `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
+| `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces; macOS only) |
 | `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config; macOS only) |
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
@@ -337,6 +339,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
 | `:blank` | blankTab |
 | `:jira [text]` | jiraSearch |
+| `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice) |
 | `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
