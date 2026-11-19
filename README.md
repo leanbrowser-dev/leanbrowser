@@ -83,6 +83,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Clear cache of the current site (`gc`) | yes | yes |
 | Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | yes, also in embedded players |
 | Closing duplicate tabs (`noDuplicates`), once-only sites | yes | yes; the duplicate sign is `◫` |
+| Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | no |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes, not yet compiled |
 | Search across the settings window | yes | yes |
@@ -259,6 +260,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gs` | toggleSidebar |
 | `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
+| `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config; macOS only) |
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
@@ -311,7 +313,7 @@ failed, so it can be edited (`ge`, or right arrow in the palette), and `r` loads
 In the palette: `<C-j>`/`<C-k>` or `<C-n>`/`<C-p>` move, `Enter` picks, `Esc` closes. Right arrow
 at the end of the text, or `<C-y>`, puts the highlighted row's address into the field for editing.
 Clicking a group header folds it. Clicking the status line opens the URL for editing.
-Menu shortcuts: Cmd+T, Cmd+L, Cmd+K, Cmd+W, Cmd+R, Cmd+F, Cmd+G, Cmd+Shift+G (find, next, previous), Cmd+Shift+S (sidebar), Cmd+, (settings), Cmd+Opt+, (config file),
+Menu shortcuts: Cmd+T, Cmd+L, Cmd+K, Cmd+W, Cmd+R, Cmd++ or Cmd+=, Cmd+- and Cmd+0 (zoom of the current site; Cmd with the scroll wheel does the same), Cmd+F, Cmd+G, Cmd+Shift+G (find, next, previous), Cmd+Shift+S (sidebar), Cmd+, (settings), Cmd+Opt+, (config file),
 Cmd+Opt+I (developer tools), Cmd+Opt+C (console), Cmd+Shift+R (restart tab),
 Cmd+Shift+T (reopen closed tab; the last 25 are kept, also across restarts).
 

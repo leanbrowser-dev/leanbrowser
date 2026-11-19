@@ -153,6 +153,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
     private var mode: Mode = .normal
     private var insertForced = false
+    /// The frame whose text field has the focus, as the page reported it.
+    private var insertFrame: (id: String, info: WKFrameInfo)?
     private var paletteNewTab = false
     private var message: String?
     private var mcp: McpServer?
@@ -218,6 +220,50 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// Removes what WebKit cached for the current tab's site and loads the page anew.
     /// - Parameter everything: also removes cookies and storage, which signs the site out.
+    // MARK: zoom
+
+    private static let zoomFile = Config.dir.appendingPathComponent("zoom.json")
+    /// The zoom steps of Cmd-plus and Cmd-minus, as shares of `pageZoom`.
+    private static let zoomSteps: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    /// Zoom of a site, by host, on top of `pageZoom`; sites at 100 % are not listed. Kept in zoom.json.
+    private lazy var siteZoom: [String: Double] = (try? Data(contentsOf: Self.zoomFile))
+        .flatMap { try? JSONDecoder().decode([String: Double].self, from: $0) } ?? [:]
+    /// What is left of a Cmd-scroll that was not yet a whole zoom step.
+    private var zoomScroll: CGFloat = 0
+
+    private func applyZoom(_ tab: Tab) {
+        guard let wv = tab.webView else { return }
+        let site = URL(string: tab.url)?.host.flatMap { siteZoom[$0.lowercased()] } ?? 1
+        let zoom = CGFloat(config.pageZoom * site)
+        if abs(wv.pageZoom - zoom) > 0.001 { wv.pageZoom = zoom }
+    }
+
+    /// One step larger (1) or smaller (-1) for the site of the current tab, or back to 100 % (0).
+    private func changeZoom(_ step: Int) {
+        guard let tab = current, let host = URL(string: tab.url)?.host?.lowercased() else { flash("Zoom: no site in this tab"); return }
+        let now = siteZoom[host] ?? 1
+        var next = 1.0
+        if step > 0 { next = Self.zoomSteps.first { $0 > now + 0.001 } ?? now }
+        if step < 0 { next = Self.zoomSteps.last { $0 < now - 0.001 } ?? now }
+        if abs(next - 1) < 0.001 { siteZoom[host] = nil } else { siteZoom[host] = next }
+        if let data = try? JSONEncoder().encode(siteZoom) { try? data.write(to: Self.zoomFile, options: .atomic) }
+        for t in allTabs where URL(string: t.url)?.host?.lowercased() == host { applyZoom(t) }
+        flash("zoom \(Int((next * 100).rounded())) % on \(host)")
+    }
+
+    /// Cmd with the scroll wheel zooms; returns whether the event was taken.
+    private func zoomScrolled(_ e: NSEvent) -> Bool {
+        guard e.modifierFlags.contains(.command), e.window === window, e.momentumPhase == [] else { return false }
+        zoomScroll += e.scrollingDeltaY
+        // A wheel sends whole notches, a trackpad many small amounts.
+        let notch: CGFloat = e.hasPreciseScrollingDeltas ? 40 : 1
+        while abs(zoomScroll) >= notch {
+            changeZoom(zoomScroll > 0 ? 1 : -1)
+            zoomScroll -= zoomScroll > 0 ? notch : -notch
+        }
+        return true
+    }
+
     private func clearCache(everything: Bool) {
         guard let tab = current, let web = tab.webView, let host = URL(string: tab.url)?.host?.lowercased() else {
             flash("Clear cache: no site in this tab")
@@ -299,6 +345,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         startExtensions()
         // After the first paint: one small file, read and written once per launch.
         DispatchQueue.main.async { [weak self] in self?.markNew() }
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+            self?.zoomScrolled(e) == true ? nil : e
+        }
         // Mouse buttons 4 and 5 go back and forward, as in other browsers.
         NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { [weak self] e in
             guard let self, e.window === self.window, e.buttonNumber == 3 || e.buttonNumber == 4 else { return e }
@@ -457,6 +506,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             self?.remoteTimer?.invalidate()
             self?.remoteTask?.cancel()
             self?.focusPage()
+            // Focus reports are not taken while the palette is open; ask for the state now.
+            self?.js("window.__leanReport && window.__leanReport()")
         }
     }
 
@@ -532,7 +583,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         updateAccent()
         for t in allTabs {
             t.webView?.underPageBackgroundColor = theme.background
-            t.webView?.pageZoom = CGFloat(config.pageZoom)
+            applyZoom(t)
         }
         installScripts()
         applyPaint()
@@ -760,6 +811,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             wv.observe(\.url) { [weak self, weak tab] view, _ in
                 guard let self, let tab else { return }
                 if let u = view.url?.absoluteString { tab.took(u) }
+                self.applyZoom(tab)
                 self.updateJira(tab, force: false)
                 self.extensions { $0.changed(tab) }
                 self.refresh()
@@ -1594,6 +1646,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             if key == "<Esc>" {
                 insertForced = false
                 js("window.__lean && window.__lean.blur()")
+                // The field can be in a frame, where the page's own script does not reach.
+                if let f = insertFrame, let web = current?.webView {
+                    web.evaluateJavaScript("window.__leanBlur && window.__leanBlur()", in: f.info, in: .defaultClient) { _ in }
+                }
+                insertFrame = nil
                 setMode(.normal)
                 return nil
             }
@@ -1883,6 +1940,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .toggleSidebar: toggleSidebar()
         case .notes: showNote()
         case .adblockSite: toggleAdblockSite()
+        case .zoomIn: changeZoom(1)
+        case .zoomOut: changeZoom(-1)
+        case .zoomReset: changeZoom(0)
         case .clearCache: clearCache(everything: argument.lowercased() == "all")
         case .jiraSearch:
             if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
@@ -2813,6 +2873,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     @objc func menuRestoreTab() { run(.restoreTab) }
     @objc func menuOpenLocation() { run(.editUrl) }
     @objc func menuReload() { run(.reload) }
+    @objc func menuZoomIn() { run(.zoomIn) }
+    @objc func menuZoomOut() { run(.zoomOut) }
+    @objc func menuZoomReset() { run(.zoomReset) }
     @objc func menuFind() { run(.find) }
     @objc func menuFindNext() { run(.findNext) }
     @objc func menuFindPrev() { run(.findPrev) }
@@ -2859,7 +2922,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         guard body["type"] as? String == "focus",
               let editable = body["editable"] as? Bool,
               msg.webView === current?.webView, mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findActive else { return }
-        setMode(editable ? .insert : .normal)
+        let frame = body["frame"] as? String ?? ""
+        if editable {
+            insertFrame = (frame, msg.frameInfo)
+            setMode(.insert)
+        } else if body["top"] as? Bool ?? true || insertFrame == nil || insertFrame?.id == frame {
+            // "No field" counts from the page itself or from the frame that had the field; from
+            // another frame it can arrive after the field's own report and would undo it.
+            insertFrame = nil
+            setMode(.normal)
+        }
     }
 
     // MARK: navigation

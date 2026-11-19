@@ -103,7 +103,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         edit.addItem(item("Find Next", #selector(Browser.menuFindNext), "g", target: browser))
         edit.addItem(item("Find Previous", #selector(Browser.menuFindPrev), "G", target: browser))
 
-        for (title, menu) in [("Lean", app), ("File", file), ("Edit", edit), ("Panes", panes), ("Develop", develop)] {
+        // Zoom of the current site. The plus key differs by keyboard: its own key on a German
+        // one, Shift and = on an American one, where Cmd and = alone is the habit.
+        let view = NSMenu(title: "View")
+        view.addItem(item("Zoom In", #selector(Browser.menuZoomIn), "+", target: browser))
+        let zoomInToo = item("Zoom In", #selector(Browser.menuZoomIn), "=", target: browser)
+        zoomInToo.isHidden = true
+        zoomInToo.allowsKeyEquivalentWhenHidden = true
+        view.addItem(zoomInToo)
+        view.addItem(item("Zoom Out", #selector(Browser.menuZoomOut), "-", target: browser))
+        view.addItem(item("Actual Size", #selector(Browser.menuZoomReset), "0", target: browser))
+
+        for (title, menu) in [("Lean", app), ("File", file), ("Edit", edit), ("View", view), ("Panes", panes), ("Develop", develop)] {
             let top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             top.submenu = menu
             main.addItem(top)

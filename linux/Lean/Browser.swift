@@ -961,13 +961,27 @@ final class Browser {
         evaluate(current?.view, source, done)
     }
 
+    /// The frame whose text field has the focus, as the page reported it.
+    private var insertFrame: String?
+
     /// Messages from the page scripts of `tab`: focus, and what plays where.
     private func message(_ value: OpaquePointer?, from tab: Tab) {
         switch jsProperty(value, "type").string {
         case "focus":
             guard tab === current, case .bool(let editable) = jsProperty(value, "editable"),
                   mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findOpen else { return }
-            setMode(editable ? .insert : .normal)
+            let frame = jsProperty(value, "frame").string ?? ""
+            var top = true
+            if case .bool(let t) = jsProperty(value, "top") { top = t }
+            if editable {
+                insertFrame = frame
+                setMode(.insert)
+            } else if top || insertFrame == nil || insertFrame == frame {
+                // "No field" counts from the page itself or from the frame that had the field; from
+                // another frame it can arrive after the field's own report and would undo it.
+                insertFrame = nil
+                setMode(.normal)
+            }
         case "media":
             guard let frame = jsProperty(value, "frame").string, case .bool(let on) = jsProperty(value, "playing") else { return }
             if on {
@@ -1533,7 +1547,7 @@ final class Browser {
         case .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane, .closeOtherPanes,
              .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace:
             _ = runPanes(action, argument: argument)
-        case .extensionPopup:
+        case .extensionPopup, .zoomIn, .zoomOut, .zoomReset:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }

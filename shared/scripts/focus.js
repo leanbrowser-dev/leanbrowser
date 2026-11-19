@@ -11,14 +11,30 @@
         }
         return !!el.isContentEditable;
     }
-    function report() {
+    // Names this frame in its reports, so a late "no field" from one frame does not undo the
+    // "field" another frame reported after it.
+    var frame = Math.random().toString(36).slice(2);
+    var top = window === window.top;
+    function active() {
         var el = document.activeElement;
         while (el && el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; }
+        return el;
+    }
+    function report() {
+        var el = active();
+        // Focus that went into a frame is that frame's to report.
+        if (el && (el.tagName === "IFRAME" || el.tagName === "FRAME")) { return; }
+        // A frame that lost the focus still names its field as the active element.
+        var on = editable(el) && (top || document.hasFocus());
         try {
-            window.webkit.messageHandlers.lean.postMessage({ type: "focus", editable: editable(el) });
+            window.webkit.messageHandlers.lean.postMessage({ type: "focus", editable: on, frame: frame, top: top });
         } catch (e) {}
     }
     window.__leanReport = report;
+    window.__leanBlur = function () { var el = active(); if (el && el.blur) { el.blur(); } };
     document.addEventListener("focusin", report, true);
     document.addEventListener("focusout", function () { setTimeout(report, 0); }, true);
+    // A click into a field that has the focus already moves no focus, so it is reported too:
+    // this gets typing back when Lean and the page disagree about where the focus is.
+    document.addEventListener("mousedown", function () { setTimeout(report, 0); }, true);
 })();
