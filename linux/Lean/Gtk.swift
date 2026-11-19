@@ -69,6 +69,14 @@ func onBool(_ obj: OpaquePointer?, _ signal: String, _ f: @escaping () -> Bool) 
     connect(obj, signal, f, unsafeBitCast(thunk, to: GCallback.self))
 }
 
+/// scroll of a GtkEventControllerScroll: (dx, dy) -> handled.
+func onScroll(_ obj: OpaquePointer?, _ f: @escaping (Double, Double) -> Bool) {
+    let thunk: @convention(c) (gpointer?, Double, Double, gpointer?) -> gboolean = { _, dx, dy, d in
+        (unbox(d) as (Double, Double) -> Bool)(dx, dy) ? 1 : 0
+    }
+    connect(obj, "scroll", f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
 /// decide-policy: (decision, type) -> handled.
 func onPolicy(_ obj: OpaquePointer?, _ f: @escaping (OpaquePointer?, UInt32) -> Bool) {
     let thunk: @convention(c) (gpointer?, OpaquePointer?, UInt32, gpointer?) -> gboolean = { _, decision, type, d in

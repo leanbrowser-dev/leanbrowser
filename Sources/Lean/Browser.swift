@@ -1745,7 +1745,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // Downloads palette: Cmd+Return shows the file in Finder, Shift+Return opens the page it
             // came from, Option+Return copies its path.
             if pickingDownloads, e.keyCode == 36 || e.keyCode == 76,
-               case .pick(let i)? = palette.selectedItem?.target, i < downloadChoices.count {
+               case .pick(let i)? = palette.selectedItem?.target, i >= 0, i < downloadChoices.count {
                 let f = e.modifierFlags
                 let use: DownloadUse? = f.contains(.command) ? .reveal : f.contains(.shift) ? .source : f.contains(.option) ? .copyPath : nil
                 if let use {
@@ -2489,7 +2489,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 return
             }
             if pickingDownloads {
-                if i < downloadChoices.count { useDownload(downloadChoices[i], .open) }
+                if i >= 0, i < downloadChoices.count { useDownload(downloadChoices[i], .open) }
+                // Folder rows count down from -1.
+                if i < 0, -i - 1 < downloadFolders.count { NSWorkspace.shared.open(downloadFolders[-i - 1]) }
                 return
             }
             return
@@ -2521,8 +2523,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private enum DownloadUse { case open, reveal, source, copyPath }
 
+    /// The folders the downloads palette offers, as it was opened last.
+    private var downloadFolders: [URL] = []
+
+    private static var downloadsDir: URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+    }
+
     /// gf: past downloads, newest first. Return opens the file, Cmd+Return shows it in Finder,
-    /// Shift+Return opens the page it came from, Option+Return copies the path.
+    /// Shift+Return opens the page it came from, Option+Return copies the path. Below them the
+    /// Downloads folder and each project's folder; Return opens one in Finder.
     private func downloadsPalette() {
         downloadChoices = Downloads.load()
         pickingDownloads = true
@@ -2531,11 +2542,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let now = Date()
         // An empty list still opens, so gf visibly answers; its one line does nothing.
         let empty = PaletteItem(title: "No downloads yet", detail: "gS saves what the tab shows", color: nil, target: .pick(Int.max))
-        let items = downloadChoices.isEmpty ? [empty] : downloadChoices.enumerated().map { i, e in
+        var items = downloadChoices.isEmpty ? [empty] : downloadChoices.enumerated().map { i, e in
             let color = e.group.flatMap { g in config.projects.first { $0.name == g } }.flatMap { NSColor(hex: $0.color) }
             return PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
                                color: color, target: .pick(i))
         }
+        let folders = Downloads.folders(base: Browser.downloadsDir, config: config)
+        downloadFolders = folders.map { $0.url }
+        // The Downloads folder comes right after the newest download, so it is one Ctrl+J away;
+        // the project folders go to the end, where typing "folder" finds them.
+        let folderItems = folders.enumerated().map { k, f in
+            PaletteItem(title: "📁 " + (k == 0 ? "Downloads folder" : f.name + " folder"), detail: Downloads.shortPath(f.url),
+                        color: k == 0 ? nil : config.projects.first { $0.name == f.name }.flatMap { NSColor(hex: $0.color) },
+                        target: .pick(-k - 1))
+        }
+        items.insert(folderItems[0], at: min(1, items.count))
+        items += folderItems.dropFirst()
         palette.show(source: items, text: "", placeholder: "Downloads   ⏎ open  ⌘⏎ Finder  ⇧⏎ page  ⌥⏎ copy path",
                      inputFirst: false, input: false)
     }

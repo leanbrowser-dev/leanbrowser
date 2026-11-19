@@ -29,6 +29,26 @@ enum Downloads {
         return name.isEmpty ? base : base.appendingPathComponent(name, isDirectory: true)
     }
 
+    /// The folders gf offers to open: the Downloads folder itself, then the folder of each project
+    /// that has received a download (only folders that exist). Read when gf opens, never at start.
+    static func folders(base: URL, config: Config) -> [(name: String, url: URL)] {
+        var out: [(name: String, url: URL)] = [("Downloads", base)]
+        for p in config.projects {
+            let dir = folder(base: base, group: p.name, config: config)
+            var isDir: ObjCBool = false
+            guard dir.standardizedFileURL != base.standardizedFileURL, !out.contains(where: { $0.url == dir }),
+                  FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            out.append((p.name, dir))
+        }
+        return out
+    }
+
+    /// A path with the home folder as `~`, for the palette.
+    static func shortPath(_ url: URL) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
+    }
+
     /// A free file name in `dir` for what the server suggested: "report.pdf", then "report 1.pdf".
     /// Creates `dir` if needed; falls back to `fallback` (the Downloads folder) if it cannot.
     static func target(in dir: URL, suggested: String, fallback: URL) -> URL {
