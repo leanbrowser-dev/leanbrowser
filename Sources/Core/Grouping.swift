@@ -74,6 +74,13 @@ enum Grouping {
         if let m = issuePattern?.firstMatch(in: url, range: range), let r = Range(m.range(at: 1), in: url) {
             return String(url[r])
         }
+        // An issue opened inside a list: a service desk queue (`…/queues/custom/12/WEB-214`) or
+        // the issue search (`/issues/WEB-214`). The wiki of the same site has its own addresses.
+        let path = comps.path
+        if !path.hasPrefix("/wiki"), let last = path.split(separator: "/").last.map(String.init),
+           last.range(of: "^[A-Z][A-Z0-9_]+-[0-9]+$", options: .regularExpression) != nil {
+            return last
+        }
         return nil
     }
 
