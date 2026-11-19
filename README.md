@@ -84,7 +84,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | yes, also in embedded players |
 | Closing duplicate tabs (`noDuplicates`), once-only sites | yes | yes; the duplicate sign is `◫` |
 | Moving sidebar groups (`zk` `zj`, dragging a header, `:grouporder`) | yes | no |
-| Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | no |
+| Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | yes; Ctrl++, Ctrl+-, Ctrl+0 and Ctrl with the scroll wheel |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes; compiled since v0.136, not yet tried on Linux |
 | Search across the settings window | yes | yes |
@@ -93,7 +93,8 @@ What each version has. A feature is finished when both have it; until then it ge
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
 Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+Shift+P for Passbolt, Ctrl+, for the
-settings, and Ctrl+Shift+I for the developer tools.
+settings, Ctrl+Shift+I for the developer tools, and Ctrl++ (or Ctrl+=), Ctrl+- and Ctrl+0 for the
+zoom of the current site.
 They also work in insert mode; a sequence bound in `keys` wins. Ctrl+W is not one of them: it
 starts the pane keys, and in a text field a Vim hand types it to delete a word.
 
@@ -265,7 +266,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after two seconds; Return copies one; kept until Lean quits; macOS only) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces; macOS only) |
-| `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config; macOS only) |
+| `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config) |
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
 | `ga` | adblockSite (ads on the current site off or on again, see below) |

@@ -297,10 +297,57 @@ final class Browser {
         applyTheme()
         frameKey = "-"
         updateFrame()
-        for t in allTabs { if let v = t.view { webkit_web_view_set_zoom_level(P(v), c.pageZoom) } }
+        for t in allTabs { applyZoom(t) }
         refresh()
         scheduleIdle()
         if let error { flash(error) } else if let themeError { flash(themeError) } else if !bad.isEmpty { flash("unknown actions in keys: " + bad.joined(separator: ", ")) }
+    }
+
+    // MARK: zoom
+
+    /// The same file and format as on the Mac, so both share it.
+    private static let zoomFile = Config.dir.appendingPathComponent("zoom.json")
+    /// The zoom steps of Ctrl++ and Ctrl+-, as shares of `pageZoom`.
+    private static let zoomSteps: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    /// Zoom of a site, by host, on top of `pageZoom`; sites at 100 % are not listed. Kept in zoom.json.
+    private lazy var siteZoom: [String: Double] = (try? Data(contentsOf: Self.zoomFile))
+        .flatMap { try? JSONDecoder().decode([String: Double].self, from: $0) } ?? [:]
+    /// What is left of a Ctrl-scroll that was not yet a whole zoom step.
+    private var zoomScroll: Double = 0
+
+    private func applyZoom(_ tab: Tab) {
+        guard let v = tab.view else { return }
+        let site = URL(string: tab.url)?.host.flatMap { siteZoom[$0.lowercased()] } ?? 1
+        let zoom = config.pageZoom * site
+        if abs(webkit_web_view_get_zoom_level(P(v)) - zoom) > 0.001 { webkit_web_view_set_zoom_level(P(v), zoom) }
+    }
+
+    /// One step larger (1) or smaller (-1) for the site of the current tab, or back to 100 % (0).
+    private func changeZoom(_ step: Int) {
+        guard let tab = current, let host = URL(string: tab.url)?.host?.lowercased() else { flash("Zoom: no site in this tab"); return }
+        let now = siteZoom[host] ?? 1
+        var next = 1.0
+        if step > 0 { next = Self.zoomSteps.first { $0 > now + 0.001 } ?? now }
+        if step < 0 { next = Self.zoomSteps.last { $0 < now - 0.001 } ?? now }
+        if abs(next - 1) < 0.001 { siteZoom[host] = nil } else { siteZoom[host] = next }
+        if let data = try? JSONEncoder().encode(siteZoom) { try? data.write(to: Self.zoomFile, options: .atomic) }
+        for t in allTabs where URL(string: t.url)?.host?.lowercased() == host { applyZoom(t) }
+        flash("zoom \(Int((next * 100).rounded())) % on \(host)")
+    }
+
+    /// Ctrl with the scroll wheel zooms; returns whether the scroll was taken.
+    private func zoomScrolled(_ controller: OpaquePointer?, _ dy: Double) -> Bool {
+        guard gtk_event_controller_get_current_event_state(P(controller)).rawValue & GDK_CONTROL_MASK.rawValue != 0 else {
+            zoomScroll = 0
+            return false
+        }
+        // A wheel sends whole notches; a touchpad sends small amounts, summed until one is whole.
+        zoomScroll += dy
+        while abs(zoomScroll) >= 1 {
+            changeZoom(zoomScroll < 0 ? 1 : -1)
+            zoomScroll -= zoomScroll > 0 ? 1 : -1
+        }
+        return true
     }
 
     var theme = ThemeColors.fallback
@@ -492,7 +539,12 @@ final class Browser {
         let settings = webkit_web_view_get_settings(P(v))
         webkit_settings_set_enable_developer_extras(settings, 1)
         webkit_settings_set_javascript_can_open_windows_automatically(settings, 0)
-        webkit_web_view_set_zoom_level(P(v), config.pageZoom)
+        applyZoom(tab)
+        // Ctrl with the scroll wheel zooms the site; taken before the page scrolls.
+        let scroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL)
+        gtk_event_controller_set_propagation_phase(scroll, GTK_PHASE_CAPTURE)
+        onScroll(O(scroll)) { [weak self] _, dy in self?.zoomScrolled(O(scroll), dy) ?? false }
+        gtk_widget_add_controller(P(v), scroll)
         on1(v, "notify::title") { [weak self, weak tab] _ in
             guard let self, let tab, let view = tab.view else { return }
             if let t = webkit_web_view_get_title(P(view)) {
@@ -504,6 +556,7 @@ final class Browser {
             // A page that turns into a download leaves the address empty for a moment; keep the old one.
             guard let self, let tab, let view = tab.view, let u = webkit_web_view_get_uri(P(view)), u.pointee != 0 else { return }
             tab.url = String(cString: u)
+            self.applyZoom(tab)
             self.updateJira(tab, force: false)
             if tab === self.current { self.updateStatus(); self.updateFrame() }
         }
@@ -1274,6 +1327,10 @@ final class Browser {
         case ("i", true): return .devTools
         case ("p", true): return .passbolt
         case (",", false): return .settings
+        // Zoom of the current site. Plus is Shift and = on an American keyboard, its own key on a German one.
+        case ("+", _), ("=", _): return .zoomIn
+        case ("-", _): return .zoomOut
+        case ("0", _): return .zoomReset
         default: return nil
         }
     }
@@ -1549,7 +1606,10 @@ final class Browser {
         case .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane, .closeOtherPanes,
              .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace:
             _ = runPanes(action, argument: argument)
-        case .extensionPopup, .zoomIn, .zoomOut, .zoomReset, .moveGroupUp, .moveGroupDown, .resetGroupOrder, .messages, .defaultBrowser, .refreshJira:
+        case .zoomIn: changeZoom(1)
+        case .zoomOut: changeZoom(-1)
+        case .zoomReset: changeZoom(0)
+        case .extensionPopup, .moveGroupUp, .moveGroupDown, .resetGroupOrder, .messages, .defaultBrowser, .refreshJira:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
