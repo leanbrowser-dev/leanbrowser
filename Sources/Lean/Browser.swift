@@ -1758,6 +1758,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .normal:
             if key == "<Esc>" {
                 keys.reset()
+                // The search is over: the page gets its own rule for selecting text back.
+                if !findQuery.isEmpty { js(Browser.selectable(false) + "0") }
                 return e
             }
             switch keys.feed(key) {
@@ -2070,13 +2072,38 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         status.isHidden = false
     }
 
+    /// A match is shown as a selection, and text a page marks as not selectable (the labels and
+    /// trees of many web applications) would be found without anything to see. So while a
+    /// search is on, all text of the page and of the frames it may reach is selectable.
+    /// `on: false` gives the page its own rule back.
+    private static func selectable(_ on: Bool) -> String {
+        """
+        (function f(w) {
+            try {
+                var d = w.document, sheet = w.__leanFindSheet;
+                if (\(on) && !sheet) {
+                    sheet = new w.CSSStyleSheet();
+                    sheet.replaceSync("* { -webkit-user-select: text !important; user-select: text !important; }");
+                    d.adoptedStyleSheets = Array.prototype.concat.call(d.adoptedStyleSheets, [sheet]);
+                    w.__leanFindSheet = sheet;
+                }
+                if (!\(on) && sheet) {
+                    d.adoptedStyleSheets = Array.prototype.filter.call(d.adoptedStyleSheets, function (x) { return x !== sheet; });
+                    w.__leanFindSheet = null;
+                }
+                for (var i = 0; i < w.frames.length; i++) { f(w.frames[i]); }
+            } catch (e) {}
+        })(window);
+        """
+    }
+
     /// Searches from the top of the page; used while typing so the match does not jump ahead per character.
     private func findFromTop() {
         guard let wv = current?.webView, !findQuery.isEmpty else { return }
         findGeneration += 1
         let generation = findGeneration
         let query = findQuery
-        js("getSelection().removeAllRanges()") { [weak self] _ in
+        js(Browser.selectable(true) + "getSelection().removeAllRanges()") { [weak self] _ in
             guard let self, generation == self.findGeneration else { return }
             wv.find(query, configuration: WKFindConfiguration()) { [weak self] result in
                 if let self, generation == self.findGeneration { self.findFound = result.matchFound }
@@ -2090,8 +2117,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let c = WKFindConfiguration()
         c.backwards = backwards
         let query = findQuery
-        wv.find(query, configuration: c) { [weak self] result in
-            if !result.matchFound { self?.flash("not found: " + query) }
+        // The page may have loaded anew, or a frame may have come, since the search began.
+        js(Browser.selectable(true) + "0") { [weak self] _ in
+            wv.find(query, configuration: c) { [weak self] result in
+                if !result.matchFound { self?.flash("not found: " + query) }
+            }
         }
     }
 
