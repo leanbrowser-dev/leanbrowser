@@ -744,7 +744,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// page a second time within a few seconds returns nil: then the second tab is wanted.
     private func duplicate(of url: String, except: Tab? = nil) -> Tab? {
         guard config.noDuplicates, let key = pageKey(url),
-              let has = allTabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
+              let has = tabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
         if let r = refusedDuplicate, r.key == key, Date().timeIntervalSince(r.at) < 6 {
             refusedDuplicate = nil
             return nil
@@ -764,7 +764,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// screen stays, else a live one, else the one used last.
     private func closeDuplicates() {
         var byPage: [String: [Tab]] = [:]
-        for t in allTabs { if let k = pageKey(t.url) { byPage[k, default: []].append(t) } }
+        // The workspace on screen only: another workspace may have the same page on purpose.
+        for t in tabs { if let k = pageKey(t.url) { byPage[k, default: []].append(t) } }
         var count = 0
         for group in byPage.values where group.count > 1 {
             func rank(_ t: Tab) -> Int { t === current ? 3 : isVisible(t) ? 2 : t.webView != nil ? 1 : 0 }
@@ -1414,7 +1415,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func rebuildRows() {
         var seen: Set<String> = []
         twice = []
-        for t in allTabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
+        for t in tabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
         var lists: [String: [Tab]] = [:]
         var found: [Placement] = []
         for t in tabs {
@@ -2233,7 +2234,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             item.badgeName = markNames(tab.url)
             return item
         }
-        var items = groups.flatMap { $0 }.map { row($0, "") }
+        // With several workspaces every row says where its tab is, the one on screen too:
+        // the same page can be open in more than one.
+        let here = workspaces.count > 1 ? "[" + workspaces[workspaceIndex].name + "] " : ""
+        var items = groups.flatMap { $0 }.map { row($0, here) }
         // Tabs of the other workspaces can be found too; picking one switches there.
         for (i, w) in workspaces.enumerated() where i != workspaceIndex {
             items.append(contentsOf: w.tabs.map { row($0, "[" + w.name + "] ") })
@@ -3327,7 +3331,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let st = tab.jiraStatus { d["jiraStatus"] = st.name }
         if let key = tab.jiraKey { d["jiraKey"] = key }
         if !tab.playing.isEmpty { d["playing"] = true }
-        if let k = pageKey(tab.url), twice.contains(k) { d["duplicate"] = true }
+        if let k = pageKey(tab.url), twice.contains(k), tabs.contains(where: { $0 === tab }) { d["duplicate"] = true }
         return d
     }
 

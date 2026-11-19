@@ -197,10 +197,11 @@ A config usually names internal hosts; think before putting it into a public rep
   0 to 12, default 3; 0 turns the frame off. Also in Settings, Style.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
-- `noDuplicates` -- opening a page that is open already shows its tab instead of making a second one (off). The same page
+- `noDuplicates` -- opening a page that is open already in the same workspace shows its tab instead of making a second one (off). The same page
   means the same Jira issue, whatever the address looks like, or the same address without a trailing slash and without the
   part after `#` (a route such as `#/list` counts). It covers `t`, `o`, quick-launch entries, clicked links that open a tab,
-  Cmd-click, `X` and Claude Code's `open_url`, in all workspaces. Opening the page again within a few seconds makes the
+  Cmd-click, `X` and Claude Code's `open_url`. Each workspace counts for itself: the same page may be open in two
+  workspaces, and `:dedupe` and the `⧉` look at the workspace on screen only. Opening the page again within a few seconds makes the
   second tab. Not covered: a link followed inside a tab, and tabs restored at start.
   With or without the setting, tabs that show a page twice carry a `⧉` in the sidebar (`duplicate` in `list_tabs`), and
   `:dedupe` closes the extra ones: of each page the tab on screen stays, else a live one, else the one used last; `X`
