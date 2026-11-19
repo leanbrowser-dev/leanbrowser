@@ -91,6 +91,11 @@ final class Browser {
     /// Group of each sidebar row.
     private var rowGroups: [String] = []
     weak var draggedTab: Tab?
+    /// The group whose header is being dragged.
+    private var draggedGroup: String?
+    /// Order of the sidebar groups after groups were moved by hand; empty for the usual order.
+    /// One order for all workspaces.
+    private var movedGroups: [String] = []
     private let dragContent = lean_drag_content()
     private var refreshing = false
     private var flashText: String?
@@ -847,6 +852,10 @@ final class Browser {
     /// A dragged tab was dropped at height `y` of the sidebar. Dropped into another group it stays
     /// there whatever its address; dropped back into its own group it follows the address again.
     private func dropped(at y: Double) -> Bool {
+        if let group = draggedGroup {
+            draggedGroup = nil
+            return droppedGroup(group, at: y)
+        }
         guard let tab = draggedTab, !rowTabs.isEmpty, let from = tabs.firstIndex(where: { $0 === tab }) else { return false }
         draggedTab = nil
         // Below the last row: the end of the last group.
@@ -873,12 +882,53 @@ final class Browser {
         return true
     }
 
-    /// Group names in sidebar order: projects as in the config, then "Other", then the rest.
+    /// A dragged group header was dropped at height `y` of the sidebar: on a row of a group above
+    /// it, the group goes in front of that group; on a group below it, after it.
+    private func droppedGroup(_ group: String, at y: Double) -> Bool {
+        let names = groupOrder()
+        guard let from = names.firstIndex(of: group) else { return false }
+        // Below the last row: the end.
+        guard let row = gtk_list_box_get_row_at_y(P(sidebar), Int32(y)) else {
+            moveGroup(group, before: nil)
+            return true
+        }
+        let i = Int(gtk_list_box_row_get_index(row))
+        guard i >= 0, i < rowGroups.count, let to = names.firstIndex(of: rowGroups[i]), to != from else { return false }
+        moveGroup(group, before: to < from ? names[to] : (to + 1 < names.count ? names[to + 1] : nil))
+        return true
+    }
+
+    /// Puts `group` in front of the group `before` (nil: at the end) and keeps that order.
+    private func moveGroup(_ group: String, before: String?) {
+        var order = groupOrder()
+        guard group != before, let from = order.firstIndex(of: group) else { return }
+        order.remove(at: from)
+        order.insert(group, at: before.flatMap { order.firstIndex(of: $0) } ?? order.count)
+        // Moved groups without a tab at the moment keep their place behind the neighbour they had.
+        for (i, name) in movedGroups.enumerated() where !order.contains(name) {
+            let prev = movedGroups[..<i].last { order.contains($0) }
+            order.insert(name, at: prev.flatMap { order.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+        }
+        movedGroups = order
+        refresh()
+        saveSession()
+    }
+
+    /// Moves the group of the current tab one place up (-1) or down (1).
+    private func moveCurrentGroup(_ delta: Int) {
+        let names = groupOrder()
+        guard let cur = current, let i = names.firstIndex(of: group(of: cur)), names.indices.contains(i + delta) else { return }
+        // Down: in front of the group after the next one.
+        moveGroup(names[i], before: delta < 0 ? names[i - 1] : (i + 2 < names.count ? names[i + 2] : nil))
+    }
+
+    /// Group names in sidebar order: projects as in the config, then "Other", then the rest;
+    /// groups moved by hand where they were put.
     private func groupOrder() -> [String] {
         var names = config.projects.map(\.name)
         for t in tabs { let g = group(of: t); if !names.contains(g) { names.append(g) } }
         if let i = names.firstIndex(of: "Other") { names.remove(at: i); names.append("Other") }
-        return names.filter { g in tabs.contains { group(of: $0) == g } }
+        return Grouping.ordered(names.filter { g in tabs.contains { group(of: $0) == g } }, moved: movedGroups)
     }
 
     /// Tabs in the order the sidebar shows them; next and previous tab follow it.
@@ -910,6 +960,12 @@ final class Browser {
             gtk_list_box_row_set_selectable(headerRow, 0)
             // Not selectable, but a click folds the group.
             gtk_widget_add_css_class(P(O(headerRow)), "group")
+            // Dragging the header moves the whole group.
+            let headerSource = gtk_drag_source_new()
+            gtk_drag_source_set_actions(headerSource, GDK_ACTION_MOVE)
+            gtk_drag_source_set_content(headerSource, dragContent)
+            on1(O(headerSource), "drag-begin") { [weak self] _ in self?.draggedTab = nil; self?.draggedGroup = g }
+            gtk_widget_add_controller(header, P(O(headerSource)))
             rowTabs.append(nil)
             rowGroups.append(g)
             if folded { continue }
@@ -937,7 +993,7 @@ final class Browser {
                 let source = gtk_drag_source_new()
                 gtk_drag_source_set_actions(source, GDK_ACTION_MOVE)
                 gtk_drag_source_set_content(source, dragContent)
-                on1(O(source), "drag-begin") { [weak self, weak t] _ in self?.draggedTab = t }
+                on1(O(source), "drag-begin") { [weak self, weak t] _ in self?.draggedGroup = nil; self?.draggedTab = t }
                 gtk_widget_add_controller(l, P(O(source)))
                 gtk_list_box_append(P(sidebar), l)
                 if t === current { selected = rowTabs.count }
@@ -1609,7 +1665,14 @@ final class Browser {
         case .zoomIn: changeZoom(1)
         case .zoomOut: changeZoom(-1)
         case .zoomReset: changeZoom(0)
-        case .extensionPopup, .moveGroupUp, .moveGroupDown, .resetGroupOrder, .messages, .defaultBrowser, .refreshJira:
+        case .moveGroupUp: moveCurrentGroup(-1)
+        case .moveGroupDown: moveCurrentGroup(1)
+        case .resetGroupOrder:
+            movedGroups = []
+            refresh()
+            saveSession()
+            flash("groups in their usual order")
+        case .extensionPopup, .messages, .defaultBrowser, .refreshJira:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
@@ -1959,6 +2022,7 @@ final class Browser {
         guard let data = try? Data(contentsOf: Browser.sessionFile),
               let s = try? JSONDecoder().decode(Session.self, from: data) else { return }
         collapsed = Set(s.collapsed ?? [])
+        movedGroups = s.groupOrder ?? []
         closed = s.closed ?? []
         func tab(_ st: SessionTab) -> Tab {
             let t = Tab(url: st.url, title: st.title)
@@ -2010,6 +2074,7 @@ final class Browser {
                         current: tabs.firstIndex { $0 === current } ?? 0,
                         collapsed: collapsed.sorted(), closed: closed, layout: savedLayout())
         spaces.save(into: &s, tab: saved)
+        s.groupOrder = movedGroups.isEmpty ? nil : movedGroups
         do {
             try FileManager.default.createDirectory(at: Config.dir, withIntermediateDirectories: true)
             try JSONEncoder().encode(s).write(to: Browser.sessionFile, options: .atomic)

@@ -83,7 +83,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Clear cache of the current site (`gc`) | yes | yes |
 | Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | yes, also in embedded players |
 | Closing duplicate tabs (`noDuplicates`), once-only sites | yes | yes; the duplicate sign is `◫` |
-| Moving sidebar groups (`zk` `zj`, dragging a header, `:grouporder`) | yes | no |
+| Moving sidebar groups (`zk` `zj`, dragging a header, `:grouporder`) | yes | yes |
 | Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | yes; Ctrl++, Ctrl+-, Ctrl+0 and Ctrl with the scroll wheel |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes; compiled since v0.136, not yet tried on Linux |
@@ -265,7 +265,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
 | `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after two seconds; Return copies one; kept until Lean quits; macOS only) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
-| `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces; macOS only) |
+| `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces) |
 | `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config) |
 | `gr` | reloadConfig |
 | `gn` | notes (the notepad, see below) |
