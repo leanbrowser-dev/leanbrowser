@@ -35,7 +35,7 @@ enum SettingsData {
         "moveToWorkspace": "Move the tab to a workspace (:wsmove name)",
         "devTools": "Developer tools", "devConsole": "JavaScript console", "restartTab": "Restart tab (kills a stuck page)",
         "command": "Command line (:q, :tabnew ...)", "quit": "Quit Lean", "saveSession": "Save the session now",
-        "jiraSearch": "Search issues in Jira", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
+        "jiraSearch": "Search issues in Jira", "confluenceSearch": "Search pages in Confluence", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
         "kittens": "Kittens, for 5 seconds"
     ]
 

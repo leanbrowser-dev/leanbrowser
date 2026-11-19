@@ -454,8 +454,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         palette.onClose = { [weak self] in
             self?.palette.onFilter = nil
             self?.palette.onType = nil
-            self?.jiraTimer?.invalidate()
-            self?.jiraTask?.cancel()
+            self?.remoteTimer?.invalidate()
+            self?.remoteTask?.cancel()
             self?.focusPage()
         }
     }
@@ -1886,7 +1886,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .clearCache: clearCache(everything: argument.lowercased() == "all")
         case .jiraSearch:
             if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
-            showPalette(text: argument.isEmpty ? "j " : "j " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", jira: true)
+            showPalette(text: "j " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "j ")
+        case .confluenceSearch:
+            if RemoteSearch.confluence(config) == nil { flash("Confluence search: set confluenceHost first"); break }
+            showPalette(text: "c " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "c ")
         case .closeDuplicates: closeDuplicates()
         case .playPause: playPause()
         case .goToPlaying: goToPlaying()
@@ -2040,7 +2043,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     // MARK: palette
 
-    private func showPalette(text: String, newTab: Bool, inputFirst: Bool, placeholder: String, jira: Bool = false) {
+    private func showPalette(text: String, newTab: Bool, inputFirst: Bool, placeholder: String, remote: String? = nil) {
         paletteNewTab = newTab
         func row(_ tab: Tab, _ place: String) -> PaletteItem {
             // Same dot as the sidebar: the Jira status colour where there is one.
@@ -2069,42 +2072,35 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 }
             }
         }
-        // The tab search also asks Jira for issues; they are added below the tabs as they arrive.
-        // `jira`: asked for by its own key, which counts for this one search even with the setting off.
-        let searchesJira = !inputFirst && (config.jiraSearch || jira) && !config.jiraHost.isEmpty
-        palette.onType = searchesJira ? { [weak self] typed in self?.searchJira(typed, under: items) } : nil
-        palette.show(source: items, text: text, placeholder: searchesJira ? placeholder + "   ·   j text: search Jira" : placeholder,
-                     inputFirst: inputFirst)
+        // The tab search also asks Jira and Confluence; what they find is added below the tabs as
+        // it arrives. `remote`: a search asked for by its own key (its prefix), which counts for
+        // this one search even with its setting off.
+        let searches = inputFirst ? [] : RemoteSearch.all(config, asked: remote)
+        palette.onType = searches.isEmpty ? nil : { [weak self] typed in self?.searchRemote(typed, in: searches, under: items) }
+        let hint = searches.map { "   ·   " + $0.prefix + "text: search " + $0.name }.joined()
+        palette.show(source: items, text: text, placeholder: placeholder + hint, inputFirst: inputFirst)
         // The prefix stays; what is typed goes behind it.
-        if jira { palette.cursorToEnd() }
+        if remote != nil { palette.cursorToEnd() }
     }
 
-    private var jiraTimer: Timer?
-    private var jiraTask: URLSessionDataTask?
-    /// For the Jira search only: no cache, no cookie store of its own, and no redirects, so the
-    /// Jira cookies never travel to another address than the one asked.
-    private lazy var jiraSession = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
+    private var remoteTimer: Timer?
+    private var remoteTask: URLSessionDataTask?
+    /// For the Jira and Confluence search only: no cache, no cookie store of its own, and no
+    /// redirects, so the cookies never travel to another address than the one asked.
+    private lazy var remoteSession = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
 
-    /// Asks Jira's issue picker for what follows the prefix `j ` and lists what it finds under
-    /// the rows of the tab search. Text without the prefix is never sent anywhere: a tab search
-    /// can be for something private. The request carries the Jira cookies of Lean's own store and
-    /// goes to `jiraHost` only; without a sign-in there nothing is asked.
-    private func searchJira(_ text: String, under base: [PaletteItem]) {
-        jiraTimer?.invalidate()
-        jiraTask?.cancel()
+    /// Asks Jira (prefix `j `) or Confluence (prefix `c `) for what follows the prefix and lists
+    /// what it finds under the rows of the tab search. Text without a prefix is never sent
+    /// anywhere: a tab search can be for something private. The request carries the cookies
+    /// Lean's own store has for that host and goes there only; without a sign-in nothing is asked.
+    private func searchRemote(_ text: String, in searches: [RemoteSearch], under base: [PaletteItem]) {
+        remoteTimer?.invalidate()
+        remoteTask?.cancel()
         let typed = text.trimmingCharacters(in: .whitespaces)
-        guard typed.lowercased().hasPrefix("j ") else { return }
-        let query = typed.dropFirst(2).trimmingCharacters(in: .whitespaces)
-        guard query.count >= 2, var comps = URLComponents(string: config.address(for: config.jiraHost)), let host = comps.host else { return }
-        let root = comps.string ?? ""
-        comps.path = "/rest/api/2/issue/picker"
-        // Without `currentJQL` the picker only looks through the issues viewed lately; the empty
-        // one stands for all issues.
-        comps.queryItems = [URLQueryItem(name: "query", value: query), URLQueryItem(name: "currentJQL", value: ""),
-                            URLQueryItem(name: "showSubTasks", value: "true")]
-        guard let url = comps.url else { return }
+        guard let search = searches.first(where: { $0.query(in: typed) != nil }), let query = search.query(in: typed),
+              let url = search.url(for: query), let host = url.host else { return }
         // Not on every key: only once the typing pauses.
-        jiraTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+        remoteTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
             guard let self else { return }
             self.webConfig.websiteDataStore.httpCookieStore.getAllCookies { [weak self] all in
                 guard let self, self.palette.isOpen else { return }
@@ -2121,34 +2117,30 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 request.httpShouldHandleCookies = false
                 request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
-                self.jiraTask = self.jiraSession.dataTask(with: request) { [weak self] data, response, _ in
-                    guard let data, (response as? HTTPURLResponse)?.statusCode == 200,
-                          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let sections = json["sections"] as? [[String: Any]] else { return }
-                    var found: [(key: String, summary: String)] = []
-                    for issue in sections.flatMap({ $0["issues"] as? [[String: Any]] ?? [] }) {
-                        guard let key = issue["key"] as? String, !found.contains(where: { $0.key == key }) else { continue }
-                        found.append((key, issue["summaryText"] as? String ?? ""))
-                    }
+                self.remoteTask = self.remoteSession.dataTask(with: request) { [weak self] data, response, _ in
+                    guard let data, (response as? HTTPURLResponse)?.statusCode == 200, let found = search.hits(in: data) else { return }
                     DispatchQueue.main.async {
                         guard let self, self.palette.isOpen else { return }
-                        // An issue that is open as a tab is in the list already.
-                        let open = Set(self.allTabs.compactMap { $0.jiraKey })
-                        let rows = found.filter { !open.contains($0.key) }.prefix(12).map { hit -> PaletteItem in
-                            var item = PaletteItem(title: hit.key + "  " + hit.summary, detail: "Jira · " + root + "/browse/" + hit.key,
-                                                   color: self.theme.dim, target: .url(root + "/browse/" + hit.key))
-                            item.sign = "◇"
+                        // What is open as a tab is in the list already.
+                        let openIssues = Set(self.allTabs.compactMap { $0.jiraKey })
+                        let openPages = Set(self.allTabs.map { $0.url })
+                        let rows = found.filter { hit in
+                            !openPages.contains(hit.address) && !(hit.issueKey.map { openIssues.contains($0) } ?? false)
+                        }.prefix(12).map { hit -> PaletteItem in
+                            var item = PaletteItem(title: hit.title, detail: search.name + " · " + hit.address,
+                                                   color: self.theme.dim, target: .url(hit.address))
+                            item.sign = search.sign
                             item.late = true
-                            // Jira matches more loosely than the list filters; the typed text keeps its rows in.
+                            // The other side matches more loosely than the list filters; the typed text keeps its rows in.
                             item.badgeName = typed
                             return item
                         }
                         self.palette.replaceSource(base + rows)
                         // Said in the status line, so an empty list is not taken for a search that did not run.
-                        if found.isEmpty { self.flash("Jira: no issue found for " + query) }
+                        if found.isEmpty { self.flash(search.nothing + query) }
                     }
                 }
-                self.jiraTask?.resume()
+                self.remoteTask?.resume()
             }
         }
     }

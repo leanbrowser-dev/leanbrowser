@@ -441,6 +441,10 @@ final class Settings {
             ("", check("Tab search: j and a text searches Jira (the text is sent to the Jira host)", c.jiraSearch) { [weak self] v in
                 self?.set("jiraSearch", v)
             }),
+            ("Confluence host", text(c.confluenceHost) { [weak self] v in self?.set("confluenceHost", v) }),
+            ("", check("Tab search: c and a text searches Confluence (the text is sent to the Confluence host)", c.confluenceSearch) { [weak self] v in
+                self?.set("confluenceSearch", v)
+            }),
             ("Tabs", check("Do not open a page that is open already: switch to its tab", c.noDuplicates) { [weak self] v in
                 self?.set("noDuplicates", v)
             }),

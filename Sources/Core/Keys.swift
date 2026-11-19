@@ -18,7 +18,7 @@ enum Action: String, CaseIterable {
     case workspace, nextWorkspace, prevWorkspace, renameWorkspace, closeWorkspace, moveToWorkspace
     case devTools, devConsole, restartTab
     case command, quit, saveSession
-    case playPause, goToPlaying, jiraSearch, closeDuplicates
+    case playPause, goToPlaying, jiraSearch, confluenceSearch, closeDuplicates
     case kittens
 
     /// Names that config files may still use for an action that was renamed.

@@ -97,6 +97,8 @@ runs with the default settings until the file is fixed; the file itself is left 
 <tr><td><code>clusterTabs</code></td><td>on</td><td>tabs of one kind together inside a group</td></tr>
 <tr><td><code>jiraHost</code></td><td>empty</td><td>host whose issue tabs show their status</td></tr>
 <tr><td><code>jiraSearch</code></td><td><code>false</code></td><td>in the tab search, text after the prefix <code>j </code> is looked up in Jira (<code>j checkout</code>); only that text is sent, to <code>jiraHost</code>, with your sign-in there</td></tr>
+<tr><td><code>confluenceHost</code></td><td>empty</td><td>where Confluence is, with its path where it has one, such as <code>example.atlassian.net/wiki</code>. Empty: with a <code>jiraHost</code> at atlassian.net, the wiki of that site</td></tr>
+<tr><td><code>confluenceSearch</code></td><td><code>false</code></td><td>in the tab search, text after the prefix <code>c </code> is looked up in Confluence (<code>c release plan</code>); only that text is sent, to Confluence, with your sign-in there</td></tr>
 <tr><td><code>groupIssuesByProject</code></td><td>on</td><td>issue tabs go into the group named like their key</td></tr>
 <tr><td><code>jiraStatusWhenSuspended</code></td><td>on</td><td>sleeping issue tabs keep their status</td></tr>
 <tr><td><code>projects</code>, <code>environments</code></td><td></td><td>see <a href='/docs/projects'>Projects and tabs</a></td></tr>

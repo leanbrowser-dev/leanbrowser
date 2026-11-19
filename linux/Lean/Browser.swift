@@ -1453,7 +1453,7 @@ final class Browser {
         case .openNewTab: openPalette(text: "", newTab: true, placeholder: "Open in new tab")
         case .blankTab: run(.openNewTab, argument: "about:blank")
         case .editUrl: openPalette(text: current?.url ?? "", newTab: false, placeholder: "Edit URL")
-        case .tabSearch: tabPalette(text: "", jira: false)
+        case .tabSearch: tabPalette(text: "", remote: nil)
         case .command: commandPalette()
         case .hints, .hintsNewTab, .hintsCopy:
             let chars = config.hintChars.filter { $0.isLetter || $0.isNumber }
@@ -1520,7 +1520,10 @@ final class Browser {
         case .closeDuplicates: closeDuplicates()
         case .jiraSearch:
             if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
-            tabPalette(text: argument.isEmpty ? "j " : "j " + argument, jira: true)
+            tabPalette(text: "j " + argument, remote: "j ")
+        case .confluenceSearch:
+            if RemoteSearch.confluence(config) == nil { flash("Confluence search: set confluenceHost first"); break }
+            tabPalette(text: "c " + argument, remote: "c ")
         case .togglePaint:
             Config.set("paintPages", !config.paintPages)
             loadConfig()
@@ -1598,19 +1601,22 @@ final class Browser {
         if newTab || current == nil { select(self.newTab(url: url)) } else if let c = current { navigate(c, to: url) }
     }
 
-    /// The tab search. With the Jira search on (`jiraSearch`, or `jira` for gj), text after the
-    /// prefix `j ` is also looked up in Jira; the issues it finds come below the tabs.
-    private func tabPalette(text: String, jira: Bool) {
+    /// The tab search. With a search of Jira or Confluence on (`jiraSearch`, `confluenceSearch`,
+    /// or `remote` for gj and gk), text after its prefix (`j `, `c `) is also looked up there;
+    /// what is found comes below the tabs.
+    private func tabPalette(text: String, remote: String?) {
         pickingDownloads = false
-        let searchesJira = (config.jiraSearch || jira) && !config.jiraHost.isEmpty
-        jiraQuery = ""
-        jiraRows = []
-        palette.show(placeholder: searchesJira ? "Search tabs   ·   j text: search Jira" : "Search tabs", text: text, items: { [weak self] typed in
+        let searches = RemoteSearch.all(config, asked: remote)
+        remoteQuery = ""
+        remoteRows = []
+        let hint = searches.map { "   ·   " + $0.prefix + "text: search " + $0.name }.joined()
+        palette.show(placeholder: "Search tabs" + hint, text: text, items: { [weak self] typed in
             guard let self else { return [] }
             var q = typed.lowercased()
-            if searchesJira, q.hasPrefix("j ") {
-                q = String(q.dropFirst(2)).trimmingCharacters(in: .whitespaces)
-                self.searchJira(q)
+            let search = searches.first { q.hasPrefix($0.prefix) }
+            if let search {
+                q = String(q.dropFirst(search.prefix.count)).trimmingCharacters(in: .whitespaces)
+                self.searchRemote(search, typed: typed)
             }
             let rows = self.visibleOrder().filter {
                 q.isEmpty || $0.title.lowercased().contains(q) || $0.url.lowercased().contains(q)
@@ -1619,45 +1625,38 @@ final class Browser {
                 let detail = self.group(of: tab) + (jira.map { "  " + $0.name } ?? "")
                 return PaletteItem(title: self.label(of: tab), detail: detail) { [weak self] in self?.select(tab) }
             }
-            return rows + self.otherWorkspaceItems(q) + (searchesJira && typed.lowercased().hasPrefix("j ") ? self.jiraRows : [])
+            return rows + self.otherWorkspaceItems(q) + (search != nil ? self.remoteRows : [])
         }, fallback: nil)
     }
 
-    // MARK: Jira search
+    // MARK: Jira and Confluence search
 
-    private var jiraQuery = ""
-    private var jiraRows: [PaletteItem] = []
-    private var cancelJira: (() -> Void)?
-    private var jiraCancellable: OpaquePointer?
-    /// For the Jira search only: no cookie jar and no cache of its own; redirects are refused per
-    /// request, so the Jira cookies never travel to another address than the one asked.
+    /// The search and text asked last (`j checkout`), so the same text is asked once.
+    private var remoteQuery = ""
+    private var remoteRows: [PaletteItem] = []
+    private var cancelRemote: (() -> Void)?
+    private var remoteCancellable: OpaquePointer?
+    /// For the Jira and Confluence search only: no cookie jar and no cache of its own; redirects
+    /// are refused per request, so the cookies never travel to another address than the one asked.
     private lazy var soup: OpaquePointer = O(soup_session_new())!
 
-    /// Asks Jira's issue picker for `query` (what followed `j `) once the typing pauses. Text
-    /// without the prefix is never sent anywhere: a tab search can be for something private. The
-    /// request carries the cookies Lean's own store has for `jiraHost` and goes there only;
-    /// without a sign-in there nothing is asked.
-    private func searchJira(_ query: String) {
-        guard query != jiraQuery else { return }
-        jiraQuery = query
-        jiraRows = []
-        cancelJira?()
-        if let c = jiraCancellable { g_cancellable_cancel(P(c)); g_object_unref(raw(c)); jiraCancellable = nil }
-        guard query.count >= 2, var comps = URLComponents(string: config.address(for: config.jiraHost)), comps.host != nil else { return }
-        comps.path = ""
-        comps.query = nil
-        comps.fragment = nil
-        let root = comps.string ?? ""
-        comps.path = "/rest/api/2/issue/picker"
-        // Without `currentJQL` the picker only looks through the issues viewed lately; the empty
-        // one stands for all issues.
-        comps.queryItems = [URLQueryItem(name: "query", value: query), URLQueryItem(name: "currentJQL", value: ""),
-                            URLQueryItem(name: "showSubTasks", value: "true")]
-        guard let url = comps.string else { return }
-        cancelJira = after(0.3) { [weak self] in
-            guard let self, self.palette.isOpen, self.jiraQuery == query else { return }
+    /// Asks Jira's issue picker or Confluence's search for what followed the prefix once the
+    /// typing pauses. Text without a prefix is never sent anywhere: a tab search can be for
+    /// something private. The request carries the cookies Lean's own store has for that address
+    /// and goes there only; without a sign-in there nothing is asked.
+    private func searchRemote(_ search: RemoteSearch, typed: String) {
+        let query = search.query(in: typed) ?? ""
+        let asked = search.prefix + query
+        guard asked != remoteQuery else { return }
+        remoteQuery = asked
+        remoteRows = []
+        cancelRemote?()
+        if let c = remoteCancellable { g_cancellable_cancel(P(c)); g_object_unref(raw(c)); remoteCancellable = nil }
+        guard !query.isEmpty, let url = search.url(for: query)?.absoluteString else { return }
+        cancelRemote = after(0.3) { [weak self] in
+            guard let self, self.palette.isOpen, self.remoteQuery == asked else { return }
             let cancellable = O(g_cancellable_new())!
-            self.jiraCancellable = cancellable
+            self.remoteCancellable = cancellable
             let cookies = webkit_network_session_get_cookie_manager(P(self.session))
             let (gotCookies, data) = asyncCallback { [weak self] _, res in
                 let list = webkit_cookie_manager_get_cookies_finish(cookies, res, nil)
@@ -1667,14 +1666,14 @@ final class Browser {
                 let header = slist == nil ? nil : takeString(soup_cookies_to_cookie_header(slist))
                 g_slist_free(slist)
                 g_list_free_full(list) { soup_cookie_free(OpaquePointer($0)) }
-                guard let self, let header, !header.isEmpty, self.palette.isOpen, self.jiraQuery == query else { return }
-                self.askJira(url, cookie: header, root: root, query: query, cancellable: cancellable)
+                guard let self, let header, !header.isEmpty, self.palette.isOpen, self.remoteQuery == asked else { return }
+                self.askRemote(search, url: url, cookie: header, query: query, asked: asked, cancellable: cancellable)
             }
             webkit_cookie_manager_get_cookies(cookies, url, P(cancellable), gotCookies, data)
         }
     }
 
-    private func askJira(_ url: String, cookie: String, root: String, query: String, cancellable: OpaquePointer) {
+    private func askRemote(_ search: RemoteSearch, url: String, cookie: String, query: String, asked: String, cancellable: OpaquePointer) {
         guard let message = soup_message_new("GET", url) else { return }
         soup_message_set_flags(message, SOUP_MESSAGE_NO_REDIRECT)
         let headers = soup_message_get_request_headers(message)
@@ -1690,25 +1689,21 @@ final class Browser {
                 if let p = g_bytes_get_data(bytes, &size) { body = Data(bytes: p, count: size) }
                 g_bytes_unref(bytes)
             }
-            guard let self, status == 200, self.palette.isOpen, self.jiraQuery == query,
-                  let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-                  let sections = json["sections"] as? [[String: Any]] else { return }
-            var found: [(key: String, summary: String)] = []
-            for issue in sections.flatMap({ $0["issues"] as? [[String: Any]] ?? [] }) {
-                guard let key = issue["key"] as? String, !found.contains(where: { $0.key == key }) else { continue }
-                found.append((key, issue["summaryText"] as? String ?? ""))
-            }
-            // An issue that is open as a tab is in the list already.
-            let open = Set(self.tabs.compactMap { $0.jiraKey })
-            self.jiraRows = found.filter { !open.contains($0.key) }.prefix(12).map { hit in
-                let address = root + "/browse/" + hit.key
-                return PaletteItem(title: "◇ " + hit.key + "  " + hit.summary, detail: "Jira · " + address) { [weak self] in
-                    self?.openTyped(address, newTab: true)
+            guard let self, status == 200, self.palette.isOpen, self.remoteQuery == asked,
+                  let found = search.hits(in: body) else { return }
+            // What is open as a tab is in the list already.
+            let openIssues = Set(self.tabs.compactMap { $0.jiraKey })
+            let openPages = Set(self.tabs.map { $0.url })
+            self.remoteRows = found.filter { hit in
+                !openPages.contains(hit.address) && !(hit.issueKey.map { openIssues.contains($0) } ?? false)
+            }.prefix(12).map { hit in
+                PaletteItem(title: search.sign + " " + hit.title, detail: search.name + " · " + hit.address) { [weak self] in
+                    self?.openTyped(hit.address, newTab: true)
                 }
             }
             self.palette.reload()
             // Said in the status line, so an empty list is not taken for a search that did not run.
-            if found.isEmpty { self.flash("Jira: no issue found for " + query) }
+            if found.isEmpty { self.flash(search.nothing + query) }
         }
         soup_session_send_and_read_async(P(soup), message, G_PRIORITY_DEFAULT, P(cancellable), done, data)
     }

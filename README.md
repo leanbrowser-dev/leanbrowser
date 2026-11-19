@@ -84,6 +84,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Sign for a tab that is playing, `gm` `gM`, videos going on where they were (`resumeMedia`) | yes | yes, also in embedded players |
 | Closing duplicate tabs (`noDuplicates`), once-only sites | yes | yes; the duplicate sign is `◫` |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
+| Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes, not yet compiled |
 | Search across the settings window | yes | yes |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 | Opening links from other programs (`lean <url>`, default browser) | no | yes; a running Lean takes the address into a new tab |
@@ -172,6 +173,12 @@ A config usually names internal hosts; think before putting it into a public rep
   `j WEB-214` (off). Only what follows the prefix is sent, once the typing pauses, to the issue picker of `jiraHost`, with the
   Jira cookies of Lean's own store; redirects are refused. Text without the prefix is never sent anywhere. The issues come
   under the tabs with a `◇`; Return opens one in a new tab. Without a sign-in at Jira nothing is asked.
+- `confluenceHost` -- where Confluence is, with its path where it has one: `wiki.example.com`, `example.atlassian.net/wiki`.
+  Empty: with a `jiraHost` at atlassian.net, the wiki of that site is used.
+- `confluenceSearch` -- in the tab search, text after the prefix `c ` is looked up in Confluence: `c release plan` (off). It
+  works like `jiraSearch`: only what follows the prefix is sent, once the typing pauses, to Confluence's search, with the
+  cookies of Lean's own store; redirects are refused. The pages and blog posts come under the tabs with a `▤` and the name
+  of their space; Return opens one in a new tab.
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
 - `clusterTabs` -- inside a sidebar group, tabs of one kind are listed together: Jira issues, and
@@ -257,6 +264,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
 | `gc` | clearCache (removes the cache of the current site and reloads; you stay signed in) |
 | `gj` | jiraSearch (the tab search with the prefix `j ` set, so what you type is looked up in Jira; works with `jiraSearch` off) |
+| `gk` | confluenceSearch (the tab search with the prefix `c ` set, so what you type is looked up in Confluence; works with `confluenceSearch` off) |
 | `gm` `gM` | playPause (pauses what is playing in any tab, or starts it again), goToPlaying (shows the tab that is playing) |
 | `gf` | downloads (see below) |
 | `gS` | save what the tab shows: an image, a PDF, the page itself |
@@ -327,6 +335,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
 | `:blank` | blankTab |
 | `:jira [text]` | jiraSearch |
+| `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice) |
 | `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
 | `:b` `:ls` `:buffers` `:tabs` | tabSearch |

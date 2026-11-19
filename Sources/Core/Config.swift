@@ -79,6 +79,12 @@ struct Config: Codable {
     /// In the tab search, text after the prefix `j ` is looked up in Jira (`j checkout`). Off unless
     /// turned on: what is typed after the prefix is sent to `jiraHost`.
     var jiraSearch: Bool = false
+    /// Where Confluence is: a host, with its path where it has one (`wiki.example.com`,
+    /// `example.atlassian.net/wiki`). Empty: with a `jiraHost` at atlassian.net, the wiki of that site.
+    var confluenceHost: String = ""
+    /// In the tab search, text after the prefix `c ` is looked up in Confluence (`c release plan`).
+    /// Off unless turned on: what is typed after the prefix is sent to Confluence.
+    var confluenceSearch: Bool = false
     var hintChars: String = "asdfghjkl"
     /// Ghostty theme name (file in ~/.config/lean/themes, ~/.config/ghostty/themes, or Ghostty's own),
     /// `light:Name,dark:Name` to follow the macOS appearance, `ghostty` to use the theme of the
@@ -262,6 +268,8 @@ private struct PartialConfig: Codable {
     var searchUrl: String?
     var jiraHost: String?
     var jiraSearch: Bool?
+    var confluenceHost: String?
+    var confluenceSearch: Bool?
     var hintChars: String?
     var theme: String?
     var mcpPort: Int?
@@ -308,6 +316,8 @@ private struct PartialConfig: Codable {
         if let v = searchUrl { c.searchUrl = v }
         if let v = jiraHost { c.jiraHost = v }
         if let v = jiraSearch { c.jiraSearch = v }
+        if let v = confluenceHost { c.confluenceHost = v }
+        if let v = confluenceSearch { c.confluenceSearch = v }
         if let v = hintChars, v.count >= 2 { c.hintChars = v }
         if let v = mcpPort { c.mcpPort = v }
         if let v = theme, !v.isEmpty { c.theme = v }
@@ -368,6 +378,16 @@ extension Config {
         if e.hasPrefix("www.") { e.removeFirst(4) }
         let host = URLComponents(string: address)?.host ?? ""
         return host == e || host.hasSuffix("." + e)
+    }
+
+    /// Host and path of Confluence, empty when none is known. A site at atlassian.net has its
+    /// wiki under `/wiki`, so `jiraHost` there is enough.
+    var confluenceAddress: String {
+        var h = confluenceHost.trimmingCharacters(in: .whitespaces)
+        if h.isEmpty, jiraHost.hasSuffix(".atlassian.net") { h = jiraHost }
+        while h.hasSuffix("/") { h.removeLast() }
+        if h.hasSuffix(".atlassian.net") { h += "/wiki" }
+        return h
     }
 
     func address(for text: String) -> String {
