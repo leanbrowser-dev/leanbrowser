@@ -2026,6 +2026,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 navigate(c, to: url)
             }
         case .reloadConfig: loadConfig()
+        case .defaultBrowser: makeDefaultBrowser()
         case .toggleSidebar: toggleSidebar()
         case .notes: showNote()
         case .adblockSite: toggleAdblockSite()
@@ -3028,6 +3029,27 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     @objc func menuRestoreTab() { run(.restoreTab) }
     @objc func menuOpenLocation() { run(.editUrl) }
     @objc func menuReload() { run(.reload) }
+    @objc func menuDefaultBrowser() { run(.defaultBrowser) }
+
+    /// A link from another program: a new tab in the workspace on screen, with Lean in front.
+    /// Web addresses and local HTML files only.
+    func openFromOutside(_ url: URL) {
+        guard ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
+        select(newTab(url: url.absoluteString))
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Asks macOS to open web links with Lean; macOS asks the user to confirm.
+    private func makeDefaultBrowser() {
+        let app = Bundle.main.bundleURL
+        guard app.pathExtension == "app" else { flash("default browser: Lean must run as Lean.app"); return }
+        NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: "http") { [weak self] error in
+            DispatchQueue.main.async {
+                self?.flash(error == nil ? "Lean opens web links now" : "default browser not changed: " + (error?.localizedDescription ?? ""))
+            }
+        }
+    }
     @objc func menuZoomIn() { run(.zoomIn) }
     @objc func menuZoomOut() { run(.zoomOut) }
     @objc func menuZoomReset() { run(.zoomReset) }

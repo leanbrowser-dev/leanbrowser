@@ -16,7 +16,7 @@ enum SettingsData {
         "nextPage": "Follow the page's \"next\" link", "prevPage": "Follow the page's \"previous\" link",
         "focusInput": "Focus the first text field", "visualMode": "Visual mode: select text by keyboard",
         "setMark": "Set a mark (then a letter)", "jumpMark": "Jump to a mark (then a letter)",
-        "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config",
+        "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config", "defaultBrowser": "Make Lean the default browser",
         "toggleSidebar": "Show or hide sidebar", "notes": "Notepad", "adblockSite": "Ads on this site, on or off", "clearCache": "Clear this site's cache and reload", "zoomIn": "Zoom this site in", "zoomOut": "Zoom this site out", "zoomReset": "Zoom of this site back to 100 %", "downloads": "Downloads", "messages": "Past messages of the status line", "save": "Save what the tab shows",
         "toggleGroup": "Fold or unfold group", "moveGroupUp": "Move group up in the sidebar", "moveGroupDown": "Move group down in the sidebar", "resetGroupOrder": "Groups back in their usual order", "foldAll": "Fold all groups",
         "unfoldAll": "Unfold all groups", "pasteOpen": "Open clipboard", "pasteOpenNewTab": "Open clipboard in new tab",

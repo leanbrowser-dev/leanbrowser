@@ -177,6 +177,7 @@
     "cc": "clearCache",
     "blank": "blankTab",
     "jira": "jiraSearch",
+    "defaultbrowser": "defaultBrowser",
     "messages": "messages",
     "mes": "messages",
     "grouporder": "resetGroupOrder",

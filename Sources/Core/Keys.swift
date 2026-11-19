@@ -7,7 +7,7 @@ enum Action: String, CaseIterable {
     case nextTab, prevTab, lastTab, nextProject, prevProject, closeTab, restoreTab, moveTabUp, moveTabDown
     case open, openNewTab, blankTab, editUrl, tabSearch, urlUp, urlRoot, nextPage, prevPage
     case hints, hintsNewTab, hintsCopy
-    case insertMode, visualMode, focusInput, copyUrl, reloadConfig
+    case insertMode, visualMode, focusInput, copyUrl, reloadConfig, defaultBrowser
     case setMark, jumpMark
     case toggleSidebar, toggleGroup, foldAll, unfoldAll, moveGroupUp, moveGroupDown, resetGroupOrder, notes, downloads, messages, save
     case pasteOpen, pasteOpenNewTab

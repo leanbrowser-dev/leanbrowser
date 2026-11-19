@@ -89,7 +89,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes, not yet compiled |
 | Search across the settings window | yes | yes |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
-| Opening links from other programs (`lean <url>`, default browser) | no | yes; a running Lean takes the address into a new tab |
+| Opening links from other programs (default browser; on Linux also `lean <url>`) | yes; `:defaultbrowser` or the Lean menu asks macOS to make Lean the default | yes; a running Lean takes the address into a new tab |
 
 Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl+F, Ctrl+G,
 Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+Shift+P for Passbolt, Ctrl+, for the
@@ -342,6 +342,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
 | `:blank` | blankTab |
 | `:jira [text]` | jiraSearch |
+| `:defaultbrowser` | defaultBrowser (macOS asks whether Lean is to open web links from now on; a link clicked in another program then opens as a new tab in the workspace on screen) |
 | `:messages` `:mes` | messages |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |

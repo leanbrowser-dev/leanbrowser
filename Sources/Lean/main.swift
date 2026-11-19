@@ -3,9 +3,21 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let browser = Browser()
 
+    /// Addresses another program sent before the window was there.
+    private var waiting: [URL] = []
+    private var started = false
+
+    /// A link clicked in another program, with Lean as the default browser.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if started { urls.forEach { browser.openFromOutside($0) } } else { waiting.append(contentsOf: urls) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
         browser.start()
+        started = true
+        waiting.forEach { browser.openFromOutside($0) }
+        waiting = []
         if !background { NSApp.activate(ignoringOtherApps: true) }
     }
 
@@ -40,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configFile.keyEquivalentModifierMask = [.command, .option]
         app.addItem(configFile)
         app.addItem(item("Reload Config", #selector(Browser.loadConfig), "", target: browser))
+        app.addItem(item("Make Lean the Default Browser", #selector(Browser.menuDefaultBrowser), "", target: browser))
         app.addItem(.separator())
         app.addItem(item("Hide Lean", #selector(NSApplication.hide(_:)), "h"))
         app.addItem(item("Quit Lean", #selector(NSApplication.terminate(_:)), "q"))
