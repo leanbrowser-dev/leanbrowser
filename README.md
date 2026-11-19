@@ -260,6 +260,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `ge` | editUrl |
 | `gs` | toggleSidebar |
 | `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
+| `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after two seconds; Return copies one; kept until Lean quits; macOS only) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces; macOS only) |
 | `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config; macOS only) |
@@ -339,6 +340,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
 | `:blank` | blankTab |
 | `:jira [text]` | jiraSearch |
+| `:messages` `:mes` | messages |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice) |

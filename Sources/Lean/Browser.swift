@@ -967,7 +967,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// Shows a short note in the status line for two seconds.
+    /// The last messages of the status line, oldest first, for `messages`.
+    private var messageLog: [(at: Date, text: String)] = []
+    private var pickingMessages = false
+
     private func flash(_ text: String) {
+        messageLog.append((Date(), text))
+        if messageLog.count > 100 { messageLog.removeFirst() }
         message = text
         updateStatus()
         flashTimer?.invalidate()
@@ -2034,6 +2040,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .playPause: playPause()
         case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
+        case .messages: messagesPalette()
         case .save: saveCurrent()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }
         case .foldAll:
@@ -2373,6 +2380,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .url(let u): url = u
         case .input: url = resolve(text)
         case .pick(let i):
+            if pickingMessages {
+                if i < messageLog.count { copy(messageLog[i].text, flash: "copied message") }
+                return
+            }
             if pickingDownloads {
                 if i < downloadChoices.count { useDownload(downloadChoices[i], .open) }
                 return
@@ -2387,6 +2398,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
     }
 
+    /// g<: the messages the status line showed, newest first, since they are gone after two
+    /// seconds. Return copies one.
+    private func messagesPalette() {
+        pickingDownloads = false
+        pickingMessages = true
+        palette.onFilter = nil
+        let time = DateFormatter()
+        time.dateFormat = "HH:mm:ss"
+        let empty = PaletteItem(title: "No messages yet", detail: "", color: nil, target: .pick(Int.max))
+        let items = messageLog.isEmpty ? [empty] : messageLog.enumerated().reversed().map { i, m in
+            PaletteItem(title: m.text, detail: time.string(from: m.at), color: theme.dim, target: .pick(i))
+        }
+        palette.show(source: items, text: "", placeholder: "Messages of the status line   ⏎ copy", inputFirst: false, input: false)
+    }
+
     // MARK: downloads palette
 
     private enum DownloadUse { case open, reveal, source, copyPath }
@@ -2396,6 +2422,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func downloadsPalette() {
         downloadChoices = Downloads.load()
         pickingDownloads = true
+        pickingMessages = false
         palette.onFilter = nil
         let now = Date()
         // An empty list still opens, so gf visibly answers; its one line does nothing.
