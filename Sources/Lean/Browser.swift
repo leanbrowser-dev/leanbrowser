@@ -1610,6 +1610,67 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         return ("◆", status.color)
     }
 
+    /// What a status answer of Jira says, as the sidebar shows it.
+    private func jiraStatus(name: String, category: String) -> (name: String, color: NSColor) {
+        let hex = ["new": "#8590A2", "indeterminate": "#1D7AFC", "done": "#22A06B"][category] ?? "#8590A2"
+        return (name, NSColor(hex: hex) ?? .secondaryLabelColor)
+    }
+
+    /// gJ: asks Jira for the status of every issue that is open as a tab, in all workspaces and
+    /// suspended tabs included, without loading a page. Only the issue keys are sent, to
+    /// `jiraHost`, with the Jira cookies of Lean's own store, as the Jira search does.
+    private func refreshJira() {
+        guard let search = RemoteSearch.jira(config) else { flash("Jira status: set jiraHost first"); return }
+        var byKey: [String: [Tab]] = [:]
+        for t in allTabs { if let k = issueKey(t.url) { byKey[k, default: []].append(t) } }
+        guard !byKey.isEmpty else { flash("Jira status: no issue is open as a tab"); return }
+        flash("Jira status: asking for \(byKey.count) issues…")
+        webConfig.websiteDataStore.httpCookieStore.getAllCookies { [weak self] all in
+            guard let self else { return }
+            var left = byKey.count, updated = 0
+            for (key, tabs) in byKey {
+                guard let url = URL(string: search.root + "/rest/api/2/issue/" + key + "?fields=status"), let host = url.host else { left -= 1; continue }
+                // What a browser would send to this address, as in the Jira search.
+                let cookies = all.filter { c in
+                    let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+                    guard host == d || host.hasSuffix("." + d) else { return false }
+                    if c.isSecure, url.scheme != "https" { return false }
+                    return c.path.isEmpty || c.path == "/" || url.path.hasPrefix(c.path)
+                }
+                guard !cookies.isEmpty else { self.flash("Jira status: not signed in to Jira in Lean"); return }
+                var request = URLRequest(url: url, timeoutInterval: 15)
+                request.httpShouldHandleCookies = false
+                request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                self.remoteSession.dataTask(with: request) { [weak self] data, response, _ in
+                    var status: (name: String, category: String)?
+                    if let data, (response as? HTTPURLResponse)?.statusCode == 200,
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let s = (json["fields"] as? [String: Any])?["status"] as? [String: Any], let name = s["name"] as? String {
+                        status = (name, (s["statusCategory"] as? [String: Any])?["key"] as? String ?? "")
+                    }
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        if let status {
+                            updated += 1
+                            // A tab that went elsewhere meanwhile keeps what it has.
+                            for t in tabs where self.issueKey(t.url) == key {
+                                t.jiraKey = key
+                                t.jiraStatus = self.jiraStatus(name: status.name, category: status.category)
+                            }
+                        }
+                        left -= 1
+                        if left == 0 {
+                            self.refresh()
+                            let missed = byKey.count - updated
+                            self.flash("Jira status: \(updated) of \(byKey.count) issues updated" + (missed > 0 ? "; \(missed) not answered (signed in? issue gone?)" : ""))
+                        }
+                    }
+                }.resume()
+            }
+        }
+    }
+
     private func updateJira(_ tab: Tab, force: Bool) {
         guard let key = issueKey(tab.url) else {
             if tab.jiraKey != nil || tab.jiraStatus != nil { tab.jiraKey = nil; tab.jiraStatus = nil; refresh() }
@@ -1623,8 +1684,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                   let text = value as? String, !text.isEmpty else { return }
             let parts = text.split(separator: "|").map(String.init)
             let category = parts.count > 1 ? parts[1] : ""
-            let hex = ["new": "#8590A2", "indeterminate": "#1D7AFC", "done": "#22A06B"][category] ?? "#8590A2"
-            tab.jiraStatus = (parts[0], NSColor(hex: hex) ?? .secondaryLabelColor)
+            tab.jiraStatus = self.jiraStatus(name: parts[0], category: category)
             self.refresh()
         }
     }
@@ -2026,6 +2086,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 navigate(c, to: url)
             }
         case .reloadConfig: loadConfig()
+        case .refreshJira: refreshJira()
         case .defaultBrowser: makeDefaultBrowser()
         case .toggleSidebar: toggleSidebar()
         case .notes: showNote()

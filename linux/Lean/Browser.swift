@@ -1547,7 +1547,7 @@ final class Browser {
         case .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane, .closeOtherPanes,
              .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace:
             _ = runPanes(action, argument: argument)
-        case .extensionPopup, .zoomIn, .zoomOut, .zoomReset, .moveGroupUp, .moveGroupDown, .resetGroupOrder, .messages, .defaultBrowser:
+        case .extensionPopup, .zoomIn, .zoomOut, .zoomReset, .moveGroupUp, .moveGroupDown, .resetGroupOrder, .messages, .defaultBrowser, .refreshJira:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }

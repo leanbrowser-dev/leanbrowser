@@ -66,7 +66,9 @@ enum Grouping {
 
     /// The Jira issue an address on `jiraHost` shows (`WEB-214`), if any.
     static func issueKey(_ url: String, jiraHost: String) -> String? {
-        guard !jiraHost.isEmpty, let comps = URLComponents(string: url), comps.host == jiraHost else { return nil }
+        // `jiraHost` may name a port (`jira.example.com:8080`).
+        guard !jiraHost.isEmpty, let comps = URLComponents(string: url), let host = comps.host,
+              host == jiraHost || comps.port.map({ "\(host):\($0)" }) == jiraHost else { return nil }
         if let sel = comps.queryItems?.first(where: { $0.name == "selectedIssue" })?.value, !sel.isEmpty {
             return sel.uppercased()
         }

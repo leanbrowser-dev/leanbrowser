@@ -271,6 +271,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
 | `gc` | clearCache (removes the cache of the current site and reloads; you stay signed in) |
 | `gj` | jiraSearch (the tab search with the prefix `j ` set, so what you type is looked up in Jira; works with `jiraSearch` off) |
+| `gJ` | refreshJira (asks Jira for the status of every issue that is open as a tab, in all workspaces, suspended tabs included, without loading a page; only the issue keys are sent, to `jiraHost`, with your sign-in there; macOS only) |
 | `gk` | confluenceSearch (the tab search with the prefix `c ` set, so what you type is looked up in Confluence; works with `confluenceSearch` off) |
 | `gm` `gM` | playPause (pauses what is playing in any tab, or starts it again), goToPlaying (shows the tab that is playing) |
 | `gf` | downloads (see below) |
@@ -342,6 +343,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:tabnew` `:tabe` `:tabedit` `:t` | openNewTab, same |
 | `:blank` | blankTab |
 | `:jira [text]` | jiraSearch |
+| `:jirastatus` | refreshJira |
 | `:defaultbrowser` | defaultBrowser (macOS asks whether Lean is to open web links from now on; a link clicked in another program then opens as a new tab in the workspace on screen) |
 | `:messages` `:mes` | messages |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
