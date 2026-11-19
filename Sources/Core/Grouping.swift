@@ -10,6 +10,18 @@ enum Grouping {
         autoColors[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % autoColors.count]
     }
 
+    /// A colour for each of `names`, all different while the colours last: each name takes the
+    /// colour it would get by itself, or the next free one when an earlier name has it.
+    static func distinctColors(_ names: [String]) -> [String] {
+        var out: [String] = []
+        for name in names {
+            let start = autoColors.firstIndex(of: autoColor(name)) ?? 0
+            let free = (0..<autoColors.count).map { autoColors[(start + $0) % autoColors.count] }.first { !out.contains($0) }
+            out.append(free ?? autoColors[start])
+        }
+        return out
+    }
+
     private static let issuePattern = try? NSRegularExpression(pattern: "/browse/([A-Z][A-Z0-9_]+-[0-9]+)")
 
     /// What makes two tabs the same page: the Jira issue they show, else the address without a

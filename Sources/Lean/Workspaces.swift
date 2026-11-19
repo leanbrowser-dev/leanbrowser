@@ -5,6 +5,8 @@ import AppKit
 final class WorkspaceStrip: NSView {
     var names: [String] = [] { didSet { needsDisplay = true } }
     var active = 0 { didSet { needsDisplay = true } }
+    /// One colour per name; a chip without one uses `fill` and `dim`.
+    var colors: [NSColor] = [] { didSet { needsDisplay = true } }
     var font = NSFont.systemFont(ofSize: 11, weight: .semibold)
     var fill = NSColor.controlAccentColor
     var onFill = NSColor.white
@@ -56,16 +58,17 @@ final class WorkspaceStrip: NSView {
         para.alignment = .center
         for (i, rect) in chips().enumerated() {
             let path = NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5)
+            let own = i < colors.count ? colors[i] : nil
             if i == active {
-                fill.setFill()
+                (own ?? fill).setFill()
                 path.fill()
             } else if i == dropIndex {
-                fill.setStroke()
+                (own ?? fill).setStroke()
                 path.lineWidth = 1.5
                 path.stroke()
             }
             let text = NSAttributedString(string: names[i], attributes: [
-                .font: font, .foregroundColor: i == active ? onFill : dim, .paragraphStyle: para])
+                .font: font, .foregroundColor: i == active ? onFill : (own ?? dim), .paragraphStyle: para])
             let height = ceil(text.size().height)
             text.draw(with: NSRect(x: rect.minX + 4, y: rect.midY - height / 2, width: max(0, rect.width - 8), height: height),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])

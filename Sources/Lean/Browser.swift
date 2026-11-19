@@ -2223,6 +2223,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func showPalette(text: String, newTab: Bool, inputFirst: Bool, placeholder: String, remote: String? = nil) {
         paletteNewTab = newTab
+        let colors = workspaceColors
         func row(_ tab: Tab, _ place: String) -> PaletteItem {
             // Same dot as the sidebar: the Jira status colour where there is one.
             let jira = tab.webView != nil || config.jiraStatusWhenSuspended ? tab.jiraStatus : nil
@@ -2234,7 +2235,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             item.badgeName = markNames(tab.url)
             if !place.isEmpty {
                 // The workspace as a tag at the end of the row, each in its own colour.
-                item.tag = badge(place, NSColor(hex: Grouping.autoColor(place)) ?? theme.accent, on: theme.sidebar,
+                let at = workspaces.firstIndex { $0.name == place } ?? 0
+                item.tag = badge(place, colors.indices.contains(at) ? colors[at] : theme.accent, on: theme.sidebar,
                                  dimmed: false, lineFont: paletteFont)
                 item.badgeName += " " + place
             }
@@ -2784,8 +2786,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         panes.count > 1 ? container.subviews.first.flatMap { paneNode($0) } : nil
     }
 
+    /// The colour of each workspace, in their order: for its chip and for its tag in the tab search.
+    private var workspaceColors: [NSColor] {
+        Grouping.distinctColors(workspaces.map { $0.name }).map { NSColor(hex: $0) ?? theme.accent }
+    }
+
     private func updateStrip() {
         strip.names = workspaces.map { $0.name }
+        strip.colors = workspaceColors
         strip.active = workspaceIndex
         let show = workspaces.count > 1 && !sidebarScroll.isHidden
         strip.isHidden = !show
