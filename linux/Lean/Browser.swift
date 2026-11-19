@@ -809,6 +809,11 @@ final class Browser {
         return ("◆", status.color)
     }
 
+    /// The colour of a Jira status by its category key, as Jira shows it.
+    private static func jiraColor(_ category: String) -> String {
+        ["new": "#8590A2", "indeterminate": "#1D7AFC", "done": "#22A06B"][category] ?? "#8590A2"
+    }
+
     /// Asks Jira (from the tab's page, with its sign-in) for the status of the issue the tab shows.
     private func updateJira(_ tab: Tab, force: Bool) {
         guard let key = Grouping.issueKey(tab.url, jiraHost: config.jiraHost) else {
@@ -822,7 +827,7 @@ final class Browser {
             guard let self, let tab, tab.jiraKey == key, let text = result.string, !text.isEmpty else { return }
             let parts = text.split(separator: "|").map(String.init)
             let category = parts.count > 1 ? parts[1] : ""
-            tab.jiraStatus = (parts[0], ["new": "#8590A2", "indeterminate": "#1D7AFC", "done": "#22A06B"][category] ?? "#8590A2")
+            tab.jiraStatus = (parts[0], Browser.jiraColor(category))
             self.refresh()
         }
     }
@@ -1671,6 +1676,7 @@ final class Browser {
         case .zoomOut: changeZoom(-1)
         case .zoomReset: changeZoom(0)
         case .messages: messagesPalette()
+        case .refreshJira: refreshJira()
         case .moveGroupUp: moveCurrentGroup(-1)
         case .moveGroupDown: moveCurrentGroup(1)
         case .resetGroupOrder:
@@ -1678,7 +1684,7 @@ final class Browser {
             refresh()
             saveSession()
             flash("groups in their usual order")
-        case .extensionPopup, .defaultBrowser, .refreshJira:
+        case .extensionPopup, .defaultBrowser:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
@@ -1781,7 +1787,7 @@ final class Browser {
     private var remoteRows: [PaletteItem] = []
     private var cancelRemote: (() -> Void)?
     private var remoteCancellable: OpaquePointer?
-    /// For the Jira and Confluence search only: no cookie jar and no cache of its own; redirects
+    /// For the Jira and Confluence search and gJ only: no cookie jar and no cache of its own; redirects
     /// are refused per request, so the cookies never travel to another address than the one asked.
     private lazy var soup: OpaquePointer = O(soup_session_new())!
 
@@ -1802,31 +1808,41 @@ final class Browser {
             guard let self, self.palette.isOpen, self.remoteQuery == asked else { return }
             let cancellable = O(g_cancellable_new())!
             self.remoteCancellable = cancellable
-            let cookies = webkit_network_session_get_cookie_manager(P(self.session))
-            let (gotCookies, data) = asyncCallback { [weak self] _, res in
-                let list = webkit_cookie_manager_get_cookies_finish(cookies, res, nil)
-                var slist: UnsafeMutablePointer<GSList>?
-                var node = list
-                while let n = node { slist = g_slist_append(slist, n.pointee.data); node = n.pointee.next }
-                let header = slist == nil ? nil : takeString(soup_cookies_to_cookie_header(slist))
-                g_slist_free(slist)
-                g_list_free_full(list) { soup_cookie_free(OpaquePointer($0)) }
-                guard let self, let header, !header.isEmpty, self.palette.isOpen, self.remoteQuery == asked else { return }
+            self.cookieHeader(for: url, cancellable: cancellable) { [weak self] header in
+                guard let self, let header, self.palette.isOpen, self.remoteQuery == asked else { return }
                 self.askRemote(search, url: url, cookie: header, query: query, asked: asked, cancellable: cancellable)
             }
-            webkit_cookie_manager_get_cookies(cookies, url, P(cancellable), gotCookies, data)
         }
     }
 
-    private func askRemote(_ search: RemoteSearch, url: String, cookie: String, query: String, asked: String, cancellable: OpaquePointer) {
-        guard let message = soup_message_new("GET", url) else { return }
+    /// The Cookie header Lean's own store has for `url`, as a browser would send it there; nil
+    /// when it has none.
+    private func cookieHeader(for url: String, cancellable: OpaquePointer?, _ done: @escaping (String?) -> Void) {
+        let cookies = webkit_network_session_get_cookie_manager(P(session))
+        let (gotCookies, data) = asyncCallback { _, res in
+            let list = webkit_cookie_manager_get_cookies_finish(cookies, res, nil)
+            var slist: UnsafeMutablePointer<GSList>?
+            var node = list
+            while let n = node { slist = g_slist_append(slist, n.pointee.data); node = n.pointee.next }
+            let header = slist == nil ? nil : takeString(soup_cookies_to_cookie_header(slist))
+            g_slist_free(slist)
+            g_list_free_full(list) { soup_cookie_free(OpaquePointer($0)) }
+            done(header?.isEmpty == false ? header : nil)
+        }
+        webkit_cookie_manager_get_cookies(cookies, url, P(cancellable), gotCookies, data)
+    }
+
+    /// Asks `url` for JSON with `cookie`. Redirects are refused, so the cookies never travel to
+    /// another address; `done` gets the HTTP status and the body.
+    private func getRemote(_ url: String, cookie: String, cancellable: OpaquePointer?, _ done: @escaping (Int, Data) -> Void) {
+        guard let message = soup_message_new("GET", url) else { done(0, Data()); return }
         soup_message_set_flags(message, SOUP_MESSAGE_NO_REDIRECT)
         let headers = soup_message_get_request_headers(message)
         soup_message_headers_append(headers, "Cookie", cookie)
         soup_message_headers_append(headers, "Accept", "application/json")
-        let (done, data) = asyncCallback { [weak self] obj, res in
+        let (finished, data) = asyncCallback { obj, res in
             let bytes = soup_session_send_and_read_finish(P(obj), res, nil)
-            let status = soup_message_get_status(message).rawValue
+            let status = Int(soup_message_get_status(message).rawValue)
             g_object_unref(raw(O(message)))
             var body = Data()
             if let bytes {
@@ -1834,6 +1850,13 @@ final class Browser {
                 if let p = g_bytes_get_data(bytes, &size) { body = Data(bytes: p, count: size) }
                 g_bytes_unref(bytes)
             }
+            done(status, body)
+        }
+        soup_session_send_and_read_async(P(soup), message, G_PRIORITY_DEFAULT, P(cancellable), finished, data)
+    }
+
+    private func askRemote(_ search: RemoteSearch, url: String, cookie: String, query: String, asked: String, cancellable: OpaquePointer) {
+        getRemote(url, cookie: cookie, cancellable: cancellable) { [weak self] status, body in
             guard let self, status == 200, self.palette.isOpen, self.remoteQuery == asked,
                   let found = search.hits(in: body) else { return }
             // What is open as a tab is in the list already.
@@ -1850,7 +1873,49 @@ final class Browser {
             // Said in the status line, so an empty list is not taken for a search that did not run.
             if found.isEmpty { self.flash(search.nothing + query) }
         }
-        soup_session_send_and_read_async(P(soup), message, G_PRIORITY_DEFAULT, P(cancellable), done, data)
+    }
+
+    /// gJ: asks Jira for the status of every issue that is open as a tab, in all workspaces and
+    /// suspended tabs included, without loading a page. Only the issue keys are sent, to
+    /// `jiraHost`, with the cookies of Lean's own store for that address, as the Jira search does.
+    private func refreshJira() {
+        guard let search = RemoteSearch.jira(config) else { flash("Jira status: set jiraHost first"); return }
+        var byKey: [String: [Tab]] = [:]
+        for t in allTabs {
+            if let k = Grouping.issueKey(t.url, jiraHost: config.jiraHost) { byKey[k, default: []].append(t) }
+        }
+        guard !byKey.isEmpty else { flash("Jira status: no issue is open as a tab"); return }
+        let total = byKey.count
+        flash("Jira status: asking for \(total) issues…")
+        let address = { (key: String) in search.root + "/rest/api/2/issue/" + key + "?fields=status" }
+        // Every request goes below the same path of the same address, so one lookup of the cookies serves all.
+        cookieHeader(for: address(byKey.keys.first!), cancellable: nil) { [weak self] header in
+            guard let self else { return }
+            guard let header else { self.flash("Jira status: not signed in to Jira in Lean"); return }
+            var left = total, updated = 0
+            for (key, tabs) in byKey {
+                self.getRemote(address(key), cookie: header, cancellable: nil) { [weak self] status, body in
+                    guard let self else { return }
+                    if status == 200, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                       let st = (json["fields"] as? [String: Any])?["status"] as? [String: Any], let name = st["name"] as? String {
+                        let category = (st["statusCategory"] as? [String: Any])?["key"] as? String ?? ""
+                        updated += 1
+                        // A tab that went elsewhere meanwhile keeps what it has.
+                        for t in tabs where Grouping.issueKey(t.url, jiraHost: self.config.jiraHost) == key {
+                            t.jiraKey = key
+                            t.jiraStatus = (name, Browser.jiraColor(category))
+                        }
+                    }
+                    left -= 1
+                    if left == 0 {
+                        self.refresh()
+                        self.saveSession()
+                        let missed = total - updated
+                        self.flash("Jira status: \(updated) of \(total) issues updated" + (missed > 0 ? "; \(missed) not answered (signed in? issue gone?)" : ""))
+                    }
+                }
+            }
+        }
     }
 
     private func commandPalette() {

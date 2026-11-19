@@ -86,6 +86,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Moving sidebar groups (`zk` `zj`, dragging a header, `:grouporder`) | yes | yes |
 | Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | yes; Ctrl++, Ctrl+-, Ctrl+0 and Ctrl with the scroll wheel |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
+| Jira status of all issue tabs at once (`gJ`, `:jirastatus`) | yes | yes |
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes; compiled since v0.136, not yet tried on Linux |
 | Search across the settings window | yes | yes |
 | Past messages of the status line (`g<`, `:messages`) | yes | yes |
@@ -273,7 +274,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
 | `gc` | clearCache (removes the cache of the current site and reloads; you stay signed in) |
 | `gj` | jiraSearch (the tab search with the prefix `j ` set, so what you type is looked up in Jira; works with `jiraSearch` off) |
-| `gJ` | refreshJira (asks Jira for the status of every issue that is open as a tab, in all workspaces, suspended tabs included, without loading a page; only the issue keys are sent, to `jiraHost`, with your sign-in there; macOS only) |
+| `gJ` | refreshJira (asks Jira for the status of every issue that is open as a tab, in all workspaces, suspended tabs included, without loading a page; only the issue keys are sent, to `jiraHost`, with your sign-in there) |
 | `gk` | confluenceSearch (the tab search with the prefix `c ` set, so what you type is looked up in Confluence; works with `confluenceSearch` off) |
 | `gm` `gM` | playPause (pauses what is playing in any tab, or starts it again), goToPlaying (shows the tab that is playing) |
 | `gf` | downloads (see below) |
