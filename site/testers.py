@@ -9,9 +9,11 @@ talks to Cloudflare through `npx wrangler` (logged in) and to GitHub through `gh
     python3 site/testers.py upload [TAG]      puts a GitHub release (default: the newest) behind
                                               all links; testers see it at once
     python3 site/testers.py build             which build the links lead to now
+    python3 site/testers.py prune             removes the stored parts of every older build
+                                              (asks before deleting)
 
 Links look like https://www.leanbrowser.dev/get/<code>; see functions/get/[[path]].js.
-Old builds stay in KV after an upload; `upload` prints the command that removes them.
+Old builds stay in KV after an upload, so a link keeps working while it is replaced; `prune` removes them.
 """
 import base64
 import hashlib
@@ -127,10 +129,28 @@ def upload(tag=None):
     put("build:latest", {"version": tag, "date": now()[:10], "files": sorted(files, key=rank)})
     print(f"\nAll links now lead to {tag}.")
     if old and old.get("version") != tag:
-        print(f"The parts of {old['version']} are still stored. To remove them (run it yourself):")
-        for f in old["files"]:
-            for i in range(f["parts"]):
-                print(f"  npx wrangler kv key delete 'file:{old['version']}/{f['name']}:{i}' --binding DOWNLOADS --remote")
+        print(f"The parts of {old['version']} are still stored. To remove them:  python3 site/testers.py prune")
+
+
+def prune():
+    b = get("build:latest")
+    if not b:
+        sys.exit("No build uploaded yet; nothing to keep, nothing removed.")
+    old = [k for k in keys("file:") if not k.startswith(f"file:{b['version']}/")]
+    if not old:
+        print(f"Only the parts of {b['version']} are stored; nothing to remove.")
+        return
+    versions = sorted({k.split("/")[0][5:] for k in old})
+    print(f"Keeps {b['version']} (what the links serve). Removes {len(old)} parts of {', '.join(versions)}:")
+    for k in old:
+        print(f"  {k}")
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(old, f)
+    try:
+        # Not captured: wrangler asks for confirmation before it deletes.
+        subprocess.run(["npx", "--yes", "wrangler", "kv", "bulk", "delete", f.name, *KV], cwd=SITE, check=True)
+    finally:
+        Path(f.name).unlink()
 
 
 def build():
@@ -153,6 +173,8 @@ def main():
         set_revoked(a[1].rsplit("/", 1)[-1], a[0] == "revoke")
     elif a[:1] == ["upload"] and len(a) <= 2:
         upload(a[1] if len(a) == 2 else None)
+    elif a[:1] == ["prune"]:
+        prune()
     elif a[:1] == ["build"]:
         build()
     else:

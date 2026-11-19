@@ -252,7 +252,8 @@ or revoked one gets a plain 404. The page sends `Referrer-Policy: no-referrer` a
 
 A file download costs one KV write (`use:`); the free plan allows 1000 writes a day. An upload of
 a release is about seven writes. After an upload the parts of the previous build stay stored;
-`upload` prints the commands that remove them, to be run by hand.
+`python3 site/testers.py prune`, run by hand, removes the parts of every build except the one
+the links serve; wrangler asks before it deletes.
 
 ## Email: hello@leanbrowser.dev
 
