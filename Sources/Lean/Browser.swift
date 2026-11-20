@@ -2544,7 +2544,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let c = closed.remove(at: i)
         // A once-only site that is open again by now: its tab is shown, and stays as it is.
         if let has = singleTab(for: c.tab.url) { _ = showSingle(has); return }
-        if config.noDuplicates, let key = pageKey(c.tab.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
+        if config.noDuplicates, let key = pageKey(c.tab.url), let has = tabs.first(where: { pageKey($0.url) == key }) {
             closed.insert(c, at: i)
             _ = showDuplicate(has)
             return
