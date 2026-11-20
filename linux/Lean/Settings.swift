@@ -428,6 +428,15 @@ final class Settings {
                                         selected: idle.firstIndex(of: c.autoSuspendMinutes) ?? 0) { [weak self] i in
                 self?.set("autoSuspendMinutes", idle[i])
             }),
+            ("Keep alive", text(c.keepAlive.joined(separator: ", ")) { [weak self] v in
+                self?.set("keepAlive", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            }),
+            ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs.")),
+            ("Only once", text(c.singleTab.joined(separator: ", ")) { [weak self] v in
+                self?.set("singleTab", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            }),
+            ("", check("Open these sites in one tab only", c.singleTabOn) { [weak self] v in self?.set("singleTabOn", v) }),
+            ("", note("Sites separated by commas, such as web.whatsapp.com. Opening one that is open already shows its tab instead of making a second one.")),
             ("Sidebar width", slider(Double(c.sidebarWidth), 150, 500, format: { "\(Int($0)) px" }) { [weak self] v in
                 self?.set("sidebarWidth", Int(v))
             }),

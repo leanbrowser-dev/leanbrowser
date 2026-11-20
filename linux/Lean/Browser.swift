@@ -581,7 +581,7 @@ final class Browser {
             guard let self, let tab, let view = tab.view else { return }
             tab.unresponsive = webkit_web_view_get_is_web_process_responsive(P(view)) == 0
             self.refresh()
-            if tab.unresponsive, tab === self.current { self.flash("page not responding: gX restarts it") }
+            if tab.unresponsive, tab === self.current { self.flash("page not responding: gX or Ctrl+Shift+R restarts it") }
         }
         // Pages open tabs only after a click; Ctrl+click and middle click open a new tab.
         onCreate(v) { [weak self] action in
@@ -1694,7 +1694,7 @@ final class Browser {
             saveSession()
             flash("groups in their usual order")
         case .extensionPopup:
-            flash("\(action.rawValue) is not in the Linux version yet")
+            flash("extensions do not exist on Linux: WebKitGTK cannot load them")
         }
     }
 
