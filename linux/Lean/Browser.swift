@@ -644,6 +644,16 @@ final class Browser {
         tab.ucm = nil
     }
 
+    /// Throws the tab's web view and its web process away and loads the page again in a new one.
+    /// Works on a page that hangs, because nothing is asked of the page.
+    private func restart(_ tab: Tab) {
+        guard let v = tab.view else { return }
+        webkit_web_view_terminate_web_process(P(v))
+        suspend(tab)
+        if tab === current { select(tab) } else if let pane = panes.pane(showing: tab) { panes.show(tab, view: liveView(tab), in: pane) }
+        flash("tab restarted")
+    }
+
     /// `autoSuspendMinutes`: once a minute, tabs not shown for that long give up their web view.
     private func scheduleIdle() {
         cancelIdle?()
@@ -1676,8 +1686,7 @@ final class Browser {
             if let view, let inspector = webkit_web_view_get_inspector(P(view)) { webkit_web_inspector_show(inspector) }
             // WebKitGTK can only show the inspector; opening its console tab is not in its API.
             if action == .devConsole, view != nil { flash("Ctrl+Alt+C in the inspector shows the console") }
-        case .restartTab:
-            if let view { webkit_web_view_terminate_web_process(P(view)); webkit_web_view_reload(P(view)) }
+        case .restartTab: if let c = current { restart(c) }
         case .notes: showNote()
         case .downloads: downloadsPalette()
         case .save: saveCurrent()
