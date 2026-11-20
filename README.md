@@ -68,7 +68,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Session, Web Inspector | yes | yes |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
 | Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions) |
-| Panes (splits) | yes | yes; with the `<C-w>` keys only, no menu shortcuts |
+| Panes (splits) | yes | yes; the shortcuts are on other Ctrl keys than the Mac's, see below |
 | Workspaces, each in its own colour | yes | yes; a right click on a chip offers rename, close and new in the palette; the tab search names other workspaces without colour |
 | MCP server for Claude Code | yes | yes; `screenshot` gives PNG |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
@@ -98,6 +98,10 @@ Linux has the Mac's menu shortcuts on Ctrl: Ctrl+T, Ctrl+L, Ctrl+K, Ctrl+R, Ctrl
 Ctrl+Shift+G, Ctrl+Shift+S, Ctrl+Shift+T, Ctrl+Shift+R, Ctrl+Shift+P for Passbolt, Ctrl+, for the
 settings, Ctrl+Shift+I for the developer tools, and Ctrl++ (or Ctrl+=), Ctrl+- and Ctrl+0 for the
 zoom of the current site.
+The pane shortcuts cannot be the Mac's: Ctrl+D is `<C-d>` (half a page down), Alt belongs to the
+window manager and Ctrl with the arrows moves by word in a text field. Linux has Ctrl+Shift+B to
+split right, Ctrl+Shift+E to split down (as in Ghostty on Linux), Ctrl+Shift+H, J, K and L to focus
+the pane to the left, below, above or to the right, and Ctrl+Shift+X to close the pane.
 They also work in insert mode; a sequence bound in `keys` wins. Ctrl+W is not one of them: it
 starts the pane keys, and in a text field a Vim hand types it to delete a word.
 
@@ -408,7 +412,8 @@ A new pane shows the most recently used tab that is not on screen, or a new tab.
 that is already on screen moves the focus to its pane. Clicking into a pane focuses it; dividers
 can be dragged. At most 6 panes. The layout, including the divider positions and the focused
 pane, is saved with the session and restored on start. On Linux the panes have the `<C-w>` keys
-and the commands; the menu shortcuts are the Mac's.
+and the commands, and Ctrl+Shift+B, Ctrl+Shift+E, Ctrl+Shift+H/J/K/L and Ctrl+Shift+X in place of
+the Mac's menu shortcuts (see "Linux (early)").
 
 ## Tabs that play something
 

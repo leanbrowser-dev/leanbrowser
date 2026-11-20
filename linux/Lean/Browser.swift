@@ -1404,6 +1404,17 @@ final class Browser {
         case ("+", _), ("=", _): return .zoomIn
         case ("-", _): return .zoomOut
         case ("0", _): return .zoomReset
+        // Panes. The Mac's Cmd+D is Vimium's <C-d> here, its Cmd+Opt+arrows need Alt (Hyprland's)
+        // and Ctrl+arrows move by word in a text field. Split down is Ghostty's Linux key; its
+        // split right, Ctrl+Shift+O, would be <C-o> (back) in normal mode, as Ctrl+Shift+W would
+        // start the pane keys. Focus goes by Vim's h j k l.
+        case ("b", true): return .splitRight
+        case ("e", true): return .splitDown
+        case ("h", true): return .paneLeft
+        case ("j", true): return .paneDown
+        case ("k", true): return .paneUp
+        case ("l", true): return .paneRight
+        case ("x", true): return .closePane
         default: return nil
         }
     }
