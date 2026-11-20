@@ -327,13 +327,12 @@ extension Browser {
         })
     }
 
-    /// The tab search also finds the tabs of the other workspaces; picking one switches there.
+    /// The tab search also finds the tabs of the other workspaces, each row with the workspace's
+    /// tag at its end; typing the workspace's name finds them too. Picking one switches there.
     func otherWorkspaceItems(_ query: String) -> [PaletteItem] {
         var items: [PaletteItem] = []
         for (i, w) in spaces.all.enumerated() where i != spaces.index {
-            for tab in w.tabs where query.isEmpty || tab.title.lowercased().contains(query) || tab.url.lowercased().contains(query) {
-                items.append(PaletteItem(title: label(of: tab), detail: "[\(w.name)] " + group(of: tab)) { [weak self] in self?.reveal(tab) })
-            }
+            items += w.tabs.compactMap { tab in tabItem(tab, workspace: i, query: query) { [weak self] in self?.reveal(tab) } }
         }
         return items
     }

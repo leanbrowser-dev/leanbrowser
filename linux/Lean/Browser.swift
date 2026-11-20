@@ -776,9 +776,15 @@ final class Browser {
             if compact, let symbol = e.symbol, !symbol.isEmpty {
                 return "<span foreground=\"\(ink.hex)\">\(escape(symbol))</span>"
             }
-            let fill = theme.sidebar.blend(color, dimmed ? 0.14 : 0.24)
-            return "<span background=\"\(fill.hex)\" foreground=\"\(ink.hex)\" size=\"72%\" weight=\"bold\" letter_spacing=\"600\"> \(escape(e.name.uppercased())) </span>"
+            return badge(e.name, color, dimmed: dimmed)
         }.joined(separator: " ") + " "
+    }
+
+    /// A small tag in `color` as Pango markup: a mark (TEST, PROD) or a workspace in the tab search.
+    private func badge(_ text: String, _ color: RGB, dimmed: Bool) -> String {
+        let ink = dimmed ? color.blend(theme.sidebar, 0.35) : color
+        let fill = theme.sidebar.blend(color, dimmed ? 0.14 : 0.24)
+        return "<span background=\"\(fill.hex)\" foreground=\"\(ink.hex)\" size=\"72%\" weight=\"bold\" letter_spacing=\"600\"> \(escape(text.uppercased())) </span>"
     }
 
     /// A page on a test or production system gets a frame in that mark's colour (`frameWidth`).
@@ -1789,15 +1795,45 @@ final class Browser {
                 q = String(q.dropFirst(search.prefix.count)).trimmingCharacters(in: .whitespaces)
                 self.searchRemote(search, typed: typed)
             }
-            let rows = self.visibleOrder().filter {
-                q.isEmpty || $0.title.lowercased().contains(q) || $0.url.lowercased().contains(q)
-            }.map { tab -> PaletteItem in
-                let jira = tab.view != nil || self.config.jiraStatusWhenSuspended ? tab.jiraStatus : nil
-                let detail = self.group(of: tab) + (jira.map { "  " + $0.name } ?? "")
-                return PaletteItem(title: self.label(of: tab), detail: detail) { [weak self] in self?.select(tab) }
+            // With several workspaces every row says where its tab is, the one on screen too:
+            // the same page can be open in more than one.
+            let here = self.spaces.count > 1 ? self.spaces.index : nil
+            let rows = self.visibleOrder().compactMap { tab in
+                self.tabItem(tab, workspace: here, query: q) { [weak self] in self?.select(tab) }
             }
             return rows + self.otherWorkspaceItems(q) + (search != nil ? self.remoteRows : [])
         }, fallback: nil)
+    }
+
+    /// A tab as a row of the tab search, as the sidebar shows it: the Jira sign in the status
+    /// colour or the group's dot, and the marks of test and production systems. `workspace` adds
+    /// that workspace's name as a tag in its colour at the end of the row. Nil if the tab does
+    /// not match every word of `query` (lowercased) in its title, address, group, Jira status,
+    /// marks or workspace, so `prod shop` finds the shop on the production host.
+    func tabItem(_ tab: Tab, workspace: Int?, query: String, run: @escaping () -> Void) -> PaletteItem? {
+        let live = tab.view != nil
+        let jira = live || config.jiraStatusWhenSuspended ? tab.jiraStatus : nil
+        let detail = group(of: tab) + (jira.map { "  " + $0.name } ?? "")
+        let place = workspace.flatMap { spaces.all.indices.contains($0) ? spaces.all[$0].name : nil }
+        let words = query.split(whereSeparator: \.isWhitespace)
+        if !words.isEmpty {
+            let marks = environments(tab.url).map(\.name).joined(separator: " ")
+            let hay = [tab.title, tab.url, label(of: tab), detail, marks, place ?? ""].joined(separator: " ").lowercased()
+            if !words.allSatisfy({ hay.contains($0) }) { return nil }
+        }
+        var item = PaletteItem(title: label(of: tab), detail: detail, run: run)
+        let color = color(ofGroup: group(of: tab))
+        let dot = live ? color : (RGB(hex: color).map { $0.blend(theme.sidebar, 0.35).hex } ?? color)
+        let look = jira.map { jiraLook($0) }
+        item.sign = (look?.sign ?? (live ? "●" : "○"), look?.color ?? dot)
+        item.lead = marks(tab.url, dimmed: false, compact: true)
+        if let workspace, let place {
+            // Each workspace in its own colour, the one of its chip.
+            let colors = Grouping.distinctColors(spaces.names)
+            let tint = colors.indices.contains(workspace) ? RGB(hex: colors[workspace]) : nil
+            item.trailing = badge(place, tint ?? theme.accent, dimmed: false)
+        }
+        return item
     }
 
     // MARK: Jira and Confluence search
@@ -2014,7 +2050,9 @@ final class Browser {
         time.dateFormat = "HH:mm:ss"
         let rows = messageLog.isEmpty ? [PaletteItem(title: "No messages yet", detail: "", run: {})]
             : messageLog.reversed().map { m in
-            PaletteItem(title: m.text, detail: time.string(from: m.at)) { [weak self] in self?.copy(m.text, flash: "copied message") }
+            var item = PaletteItem(title: m.text, detail: time.string(from: m.at)) { [weak self] in self?.copy(m.text, flash: "copied message") }
+            item.sign = ("●", theme.dim.hex)
+            return item
         }
         palette.show(placeholder: "Messages of the status line   Return copy", items: { typed in
             let words = typed.lowercased().split(separator: " ").map(String.init)
@@ -2082,15 +2120,20 @@ final class Browser {
         // An empty list still opens, so gf visibly answers; its one line does nothing.
         var rows = downloadChoices.isEmpty ? [PaletteItem(title: "No downloads yet", detail: "gS saves what the tab shows", run: {})]
             : downloadChoices.enumerated().map { i, e in
-            PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
-                        run: { [weak self] in self?.useDownload(e, .open) }, tag: i)
+            var item = PaletteItem(title: (e.path as NSString).lastPathComponent, detail: Downloads.detail(e, now: now),
+                                   run: { [weak self] in self?.useDownload(e, .open) }, tag: i)
+            // The colour of the project the download went to, as its group has in the sidebar.
+            if let p = e.group.flatMap({ g in config.projects.first { $0.name == g } }) { item.sign = ("●", p.color) }
+            return item
         }
         // Right after the newest download: Return still opens that one, the folder is one Ctrl+J
         // away, and the list's 40 lines never cut the folders off.
         let folders = Downloads.folders(base: Browser.downloadsDir, config: config).enumerated().map { k, f in
-            PaletteItem(title: "📁 " + (k == 0 ? "Downloads folder" : f.name + " folder"), detail: Downloads.shortPath(f.url)) { [weak self] in
+            var item = PaletteItem(title: "📁 " + (k == 0 ? "Downloads folder" : f.name + " folder"), detail: Downloads.shortPath(f.url)) { [weak self] in
                 launchFile(f.url.path, folder: false, parent: self?.window)
             }
+            if k > 0, let p = config.projects.first(where: { $0.name == f.name }) { item.sign = ("●", p.color) }
+            return item
         }
         rows.insert(contentsOf: folders, at: min(1, rows.count))
         palette.show(placeholder: "Downloads   Return open  Ctrl+Return folder  Shift+Return page  Alt+Return copy path", items: { typed in

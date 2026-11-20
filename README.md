@@ -454,7 +454,8 @@ chip is the one on screen.
 | `:wsclose`, right click on a chip | close; its tabs move to the workspace before it |
 
 Tabs of a workspace that is not on screen stay as they are, live or suspended, and count towards
-`liveTabs`. The tab search (`T`) also lists them, with the workspace's name in brackets; picking one
+`liveTabs`. The tab search (`T`) also lists them; with several workspaces each row ends in a tag with
+its workspace's name in the workspace's colour, and typing the name finds its tabs. Picking one
 switches there. With the sidebar hidden, the status line names the workspace. The MCP tool
 `list_tabs` lists the tabs of all workspaces with a `workspace` field. A build from before
 workspaces keeps only the workspace on screen when it saves the session. On Linux, which has no

@@ -7,6 +7,12 @@ struct PaletteItem {
     let run: () -> Void
     /// Index into a list the caller keeps (the downloads palette), else -1.
     var tag: Int = -1
+    /// Sign in front of the row in its colour (the tab search: the sidebar's dot or Jira sign).
+    var sign: (text: String, color: String)?
+    /// Pango markup between the sign and the title: the marks of test and production systems.
+    var lead = ""
+    /// Pango markup at the right end of the row: the workspace a tab is in.
+    var trailing = ""
 }
 
 /// The open/search overlay: a text field and the matching lines below it. The caller supplies
@@ -95,11 +101,24 @@ final class Palette {
         gtk_list_box_remove_all(P(list))
         for item in items {
             let label = gtk_label_new(nil)
-            let markup = escape(item.title) + (item.detail.isEmpty ? "" : "   <span foreground=\"\(dim)\" size=\"88%\">\(escape(item.detail))</span>")
+            var markup = item.sign.map { "<span foreground=\"\($0.color)\" size=\"80%\">\(escape($0.text))</span>  " } ?? ""
+            markup += item.lead + escape(item.title)
+            markup += item.detail.isEmpty ? "" : "   <span foreground=\"\(dim)\" size=\"88%\">\(escape(item.detail))</span>"
             gtk_label_set_markup(OpaquePointer(label), markup)
             gtk_label_set_xalign(OpaquePointer(label), 0)
             gtk_label_set_ellipsize(OpaquePointer(label), PANGO_ELLIPSIZE_END)
-            gtk_list_box_append(P(list), label)
+            if item.trailing.isEmpty {
+                gtk_list_box_append(P(list), label)
+                continue
+            }
+            // The tag keeps its width at the right end; the text in front of it is what gets cut.
+            let row = O(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10))
+            gtk_widget_set_hexpand(label, 1)
+            let end = gtk_label_new(nil)
+            gtk_label_set_markup(OpaquePointer(end), item.trailing)
+            gtk_box_append(P(row), label)
+            gtk_box_append(P(row), end)
+            gtk_list_box_append(P(list), P(row))
         }
         gtk_widget_set_visible(P(list), items.isEmpty ? 0 : 1)
         if !items.isEmpty { gtk_list_box_select_row(P(list), gtk_list_box_get_row_at_index(P(list), 0)) }
