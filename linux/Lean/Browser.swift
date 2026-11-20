@@ -280,7 +280,7 @@ final class Browser {
     /// The MCP server for Claude Code (Mcp.swift); `mcpPort` is read at start only.
     private func startMcp() {
         mcp = McpServer.start(port: config.mcpPort, browser: McpBrowser(
-            // Every workspace's tabs, as on the Mac; showing or closing one switches to its workspace.
+            // Every workspace's tabs, as on the Mac; showing one switches to its workspace.
             tabs: { [unowned self] in self.allTabs },
             current: { [unowned self] in self.current },
             details: { [unowned self] in self.mcpDetails($0) },
@@ -291,10 +291,8 @@ final class Browser {
             },
             navigate: { [unowned self] in self.navigate($0, to: $1) },
             select: { [unowned self] in self.reveal($0) },
-            close: { [unowned self] tab in
-                if !self.tabs.contains(where: { $0 === tab }) { self.reveal(tab) }
-                self.close(tab)
-            },
+            // A tab of another workspace is closed there, without switching to it, as on the Mac.
+            close: { [unowned self] in self.close($0) },
             window: { [unowned self] in self.window },
             report: { [unowned self] in self.flash($0) }))
     }
@@ -757,7 +755,19 @@ final class Browser {
     }
 
     private func close(_ tab: Tab) {
-        guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
+        guard let i = tabs.firstIndex(where: { $0 === tab }) else {
+            // A tab of a workspace that is not on screen (closed over MCP): closed there, in the background.
+            guard let w = spaces.holding(tab, same: { $0 === $1 }), let at = spaces.all[w].tabs.firstIndex(where: { $0 === tab }) else { return }
+            closed.append((sessionTab(tab), tab.view.flatMap { History($0) } ?? tab.history))
+            if closed.count > config.closedTabs { closed.removeFirst(closed.count - config.closedTabs) }
+            suspend(tab)
+            spaces.all[w].tabs.remove(at: at)
+            // The saved splits name tabs by position, which has shifted; the selected tab stays selected.
+            spaces.all[w].layout = nil
+            if spaces.all[w].current > at { spaces.all[w].current -= 1 }
+            saveSession()
+            return
+        }
         closed.append((sessionTab(tab), tab.view.flatMap { History($0) } ?? tab.history))
         if closed.count > config.closedTabs { closed.removeFirst(closed.count - config.closedTabs) }
         // A tab shown in another pane takes that pane with it.
