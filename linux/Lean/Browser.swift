@@ -788,7 +788,7 @@ final class Browser {
     private func updateFrame() {
         var key = ""
         if config.frameWidth > 0, let c = current, let env = environments(c.url).first(where: { $0.framesPage }),
-           let color = RGB(hex: env.color) {
+           let color = RGB(hex: config.frameColor(of: env)) ?? RGB(hex: env.color) {
             key = "\(config.frameWidth)px solid \(color.hex)"
         }
         if key == frameKey { return }

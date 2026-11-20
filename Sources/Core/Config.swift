@@ -97,6 +97,8 @@ struct Config: Codable {
     var opacity: Double = 1
     /// Width in points of the frame around a page on a test or production system; 0 turns it off.
     var frameWidth: Int = 3
+    /// Mark name -> "#rrggbb" for the frame of that mark's pages; a mark without an entry uses its own colour.
+    var frameColors: [String: String] = [:]
     /// A longer video goes on where it was after a reload, a restart or a wake from suspension.
     var resumeMedia: Bool = true
     /// Pixels per `j` / `k`.
@@ -217,6 +219,13 @@ struct Config: Codable {
 }
 
 extension Config {
+    /// Colour of the frame around pages of this mark: the one set in `frameColors`, else the mark's.
+    func frameColor(of env: Environment) -> String {
+        frameColors.first { $0.key.caseInsensitiveCompare(env.name) == .orderedSame }?.value ?? env.color
+    }
+}
+
+extension Config {
     /// Changes one top-level key in config.json and leaves the rest of the file as the user wrote it.
     static func set(_ key: String, _ value: Any) {
         _ = load()  // writes the defaults on first run
@@ -277,6 +286,7 @@ private struct PartialConfig: Codable {
     var fontSize: Double?
     var opacity: Double?
     var frameWidth: Int?
+    var frameColors: [String: String]?
     var resumeMedia: Bool?
     var scrollStep: Int?
     var smoothScroll: Bool?
@@ -325,6 +335,7 @@ private struct PartialConfig: Codable {
         if let v = fontSize { c.fontSize = min(24, max(9, v)) }
         if let v = opacity { c.opacity = min(1, max(0.3, v)) }
         if let v = frameWidth { c.frameWidth = min(12, max(0, v)) }
+        if let v = frameColors { c.frameColors = v }
         if let v = resumeMedia { c.resumeMedia = v }
         if let v = scrollStep { c.scrollStep = max(1, v) }
         if let v = smoothScroll { c.smoothScroll = v }

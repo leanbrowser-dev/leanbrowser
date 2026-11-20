@@ -199,6 +199,34 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         return row
     }
 
+    /// Colour well for the frame of one mark, with a button that goes back to the mark's own colour.
+    private func frameColorRow(_ env: Environment, _ c: Config) -> NSView {
+        let well = NSColorWell()
+        well.color = NSColor(hex: c.frameColor(of: env)) ?? NSColor(hex: env.color) ?? .systemRed
+        well.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        well.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        func write(_ hex: String?) {
+            var all = Config.load().0.frameColors.filter { $0.key.caseInsensitiveCompare(env.name) != .orderedSame }
+            if let hex { all[env.name] = hex }
+            set("frameColors", all)
+        }
+        _ = on(well) { [weak self] w in
+            // The colour panel reports every step of a drag; write once it rests.
+            self?.colorTimer?.invalidate()
+            let hex = w.color.hex
+            self?.colorTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: false) { _ in write(hex) }
+        }
+        let reset = button("Same as the mark") { [weak self] in
+            self?.colorTimer?.invalidate()
+            well.color = NSColor(hex: env.color) ?? well.color
+            write(nil)
+        }
+        let row = NSStackView(views: [well, reset])
+        row.spacing = 8
+        return row
+    }
+    private var colorTimer: Timer?
+
     private func button(_ title: String, _ action: @escaping () -> Void) -> NSButton {
         let b = NSButton(title: title, target: nil, action: nil)
         b.bezelStyle = .rounded
@@ -663,7 +691,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         }
         let fontRow = NSStackView(views: [family, ghosttyFont])
         fontRow.spacing = 8
-        let lower = NSGridView(views: [
+        var lowerRows: [[NSView]] = [
             [NSTextField(labelWithString: "Sidebar font:"), fontRow],
             [NSTextField(labelWithString: "Font size:"),
              slider(c.fontSize, 10, 18, format: { String(format: "%.1f pt", $0) }) { [weak self] v in
@@ -677,7 +705,12 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
              slider(Double(c.frameWidth), 0, 12, format: { $0 < 1 ? "off" : "\(Int($0)) pt" }) { [weak self] v in
                  self?.set("frameWidth", Int(v.rounded()))
              }]
-        ])
+        ]
+        // One colour per mark that frames its pages (TEST, PROD, or what the config defines).
+        for env in c.environments where env.framesPage {
+            lowerRows.append([NSTextField(labelWithString: "Frame colour for \(env.name):"), frameColorRow(env, c)])
+        }
+        let lower = NSGridView(views: lowerRows)
         lower.column(at: 0).xPlacement = .trailing
         lower.rowAlignment = .firstBaseline
         lower.rowSpacing = 8

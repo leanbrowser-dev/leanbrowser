@@ -600,15 +600,32 @@ final class Settings {
         let grid = O(gtk_grid_new())!
         gtk_grid_set_row_spacing(P(grid), 8)
         gtk_grid_set_column_spacing(P(grid), 10)
-        let lower: [(String, Widget)] = [
+        var lower: [(String, Widget)] = [
             ("Sidebar font", row([family, ghosttyFont])),
             ("Font size", slider(c.fontSize, 10, 18, step: 0.5, format: { String(format: "%.1f px", $0) }) { [weak self] v in
                 self?.set("fontSize", (v * 2).rounded() / 2)
             }),
             ("Opacity", slider(c.opacity * 100, 40, 100, format: { "\(Int($0)) %" }) { [weak self] v in
                 self?.set("opacity", v.rounded() / 100)
+            }),
+            ("Frame on test and production pages", slider(Double(c.frameWidth), 0, 12, format: { $0 < 1 ? "off" : "\(Int($0)) px" }) { [weak self] v in
+                self?.set("frameWidth", Int(v.rounded()))
             })
         ]
+        // One colour per mark that frames its pages; an empty field means the mark's own colour.
+        for env in c.environments where env.framesPage {
+            let name = env.name
+            let own = c.frameColors.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value ?? ""
+            lower.append(("Frame colour for \(name)", text(own, width: 110, placeholder: env.color) { [weak self] v in
+                var all = Config.load().0.frameColors.filter { $0.key.caseInsensitiveCompare(name) != .orderedSame }
+                let hex = v.trimmingCharacters(in: .whitespaces)
+                if !hex.isEmpty {
+                    guard RGB(hex: hex) != nil else { return }
+                    all[name] = hex
+                }
+                self?.set("frameColors", all)
+            }))
+        }
         for (i, r) in lower.enumerated() {
             let l = O(gtk_label_new(r.0 + ":"))!
             gtk_label_set_xalign(OpaquePointer(l), 1)

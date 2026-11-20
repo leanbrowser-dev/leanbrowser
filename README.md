@@ -198,6 +198,8 @@ A config usually names internal hosts; think before putting it into a public rep
 - `opacity` -- 0.3 to 1; below 1 the sidebar and status line show the blurred desktop.
 - `frameWidth` -- width in points of the frame around a page on a test or production system,
   0 to 12, default 3; 0 turns the frame off. Also in Settings, Style.
+- `frameColors` -- colour of that frame per mark, such as `{"PROD": "#ff0000"}`; a mark without
+  an entry has the frame in its own colour. Also in Settings, Style.
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
 - `noDuplicates` -- opening a page that is open already in the same workspace shows its tab instead of making a second one (off). The same page
@@ -490,6 +492,8 @@ Which host gets which tag is set in `environments` in `config.json`. A tag appli
   it, a mark has a frame if it is on the axis `where` and has no `symbol`.
 - **`frameWidth`** (top level of the config, not per mark): width of the frame in points, 0 to
   12, default 3; 0 turns all frames off. Settings, Style has a slider for it.
+- **`frameColors`** (top level too): gives the frame of a mark another colour than its tag, such
+  as `"frameColors": {"PROD": "#ff0000"}`. Settings, Style has a colour field per mark.
 - An `environments` list in the config replaces the defaults, so keep the entries you still want.
 
 ## Claude Code (MCP)

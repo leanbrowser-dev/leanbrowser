@@ -2646,7 +2646,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func markFocusedPane() {
         for p in panes {
             let inFocus = panes.count > 1 && p === focused
-            if config.frameWidth > 0, let env = p.tab.flatMap({ environments($0.url).first { $0.framesPage } }), let color = NSColor(hex: env.color) {
+            if config.frameWidth > 0, let env = p.tab.flatMap({ environments($0.url).first { $0.framesPage } }), let color = NSColor(hex: config.frameColor(of: env)) ?? NSColor(hex: env.color) {
                 p.layer?.borderColor = color.cgColor
                 // The focused pane has the full width; the others half, so the focus still shows.
                 let width = CGFloat(config.frameWidth)
