@@ -716,6 +716,8 @@ final class Browser {
         guard let v = tab.view else { return }
         webkit_web_view_terminate_web_process(P(v))
         suspend(tab)
+        // A fresh start, as on the Mac: the old history would bring back what broke.
+        tab.history = nil
         if tab === current { select(tab) } else if let pane = panes.pane(showing: tab) { panes.show(tab, view: liveView(tab), in: pane) }
         flash("tab restarted")
     }
@@ -2143,10 +2145,8 @@ final class Browser {
         guard i >= 0, i < closed.count else { return }
         let c = closed.remove(at: i)
         // A once-only site or a page that is open again by now: its tab is shown instead.
-        if let has = singleTab(for: c.url) { _ = showSingle(has); return }
-        if config.noDuplicates, let key = pageKey(c.url), let has = tabs.first(where: { pageKey($0.url) == key }) {
         if let has = singleTab(for: c.tab.url) { _ = showSingle(has); return }
-        if config.noDuplicates, let key = pageKey(c.tab.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
+        if config.noDuplicates, let key = pageKey(c.tab.url), let has = tabs.first(where: { pageKey($0.url) == key }) {
             closed.insert(c, at: i)
             _ = showDuplicate(has)
             return
