@@ -1239,7 +1239,8 @@ final class Browser {
         for t in tabs { if let k = pageKey(t.url) { byPage[k, default: []].append(t) } }
         var count = 0
         for group in byPage.values where group.count > 1 {
-            func rank(_ t: Tab) -> Int { t === current ? 2 : t.view != nil ? 1 : 0 }
+            // A tab on screen in another pane stays before a live one that is not on screen.
+            func rank(_ t: Tab) -> Int { t === current ? 3 : panes.isVisible(t) ? 2 : t.view != nil ? 1 : 0 }
             let keep = group.max { (rank($0), $0.shown) < (rank($1), $1.shown) }
             for t in group where t !== keep { close(t); count += 1 }
         }
