@@ -29,6 +29,9 @@ final class Tab {
     var jiraStatus: (name: String, color: String)?
     /// Address that could not be loaded while the error page stands in for it; `r` loads it again.
     var failedURL: String?
+    /// Back and forward history while the tab has no web view (suspended, or reopened with X or gx);
+    /// given to the next web view, like the Mac's `interactionState`.
+    var history: History?
 
     init(url: String, title: String) {
         self.url = url
@@ -46,6 +49,26 @@ final class Tab {
     }
 }
 
+/// A web view's back and forward list (WebKitWebViewSessionState). It is WebKitGTK's own binary
+/// format, so it lives in memory only and is not written to session.json, as on the Mac.
+final class History {
+    let state: OpaquePointer
+    init?(_ view: Widget) {
+        guard let s = webkit_web_view_get_session_state(P(view)) else { return nil }
+        state = s
+    }
+    deinit { webkit_web_view_session_state_unref(state) }
+
+    /// Gives the history to a new web view and loads its current page; false if it holds no page.
+    func restore(into view: Widget) -> Bool {
+        webkit_web_view_restore_session_state(P(view), state)
+        guard let list = webkit_web_view_get_back_forward_list(P(view)),
+              let item = webkit_back_forward_list_get_current_item(list) else { return false }
+        webkit_web_view_go_to_back_forward_list_item(P(view), item)
+        return true
+    }
+}
+
 /// The Linux window: sidebar, page stack, status line, palette. Behaviour follows the macOS
 /// Browser.swift; what both share (config, keys, scripts, session format) is in Sources/Core.
 final class Browser {
@@ -59,7 +82,8 @@ final class Browser {
     private let marks = Marks()
     /// The count of the key being run (`5j`, `2H`), for actions that take it into one call.
     var times = 1
-    private var closed: [SessionTab] = []
+    /// Closed tabs, oldest first, with their history if they were closed since the start.
+    private var closed: [(tab: SessionTab, history: History?)] = []
     var collapsed: Set<String> = []
     private var mode: Mode = .normal
     private var insertForced = false
@@ -655,7 +679,9 @@ final class Browser {
             return true
         }
         panes.add(v)
-        webkit_web_view_load_uri(P(v), tab.url)
+        let history = tab.history
+        tab.history = nil
+        if history?.restore(into: v) != true { webkit_web_view_load_uri(P(v), tab.url) }
         return v
     }
 
@@ -672,6 +698,7 @@ final class Browser {
 
     private func suspend(_ tab: Tab) {
         guard let v = tab.view else { return }
+        tab.history = History(v)
         tab.view = nil
         tab.loading = false
         tab.unresponsive = false
@@ -731,7 +758,7 @@ final class Browser {
 
     private func close(_ tab: Tab) {
         guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
-        closed.append(sessionTab(tab))
+        closed.append((sessionTab(tab), tab.view.flatMap { History($0) } ?? tab.history))
         if closed.count > config.closedTabs { closed.removeFirst(closed.count - config.closedTabs) }
         // A tab shown in another pane takes that pane with it.
         if let pane = panes.pane(showing: tab), pane !== panes.focused { closePane(pane) }
@@ -2091,13 +2118,17 @@ final class Browser {
         // A once-only site or a page that is open again by now: its tab is shown instead.
         if let has = singleTab(for: c.url) { _ = showSingle(has); return }
         if config.noDuplicates, let key = pageKey(c.url), let has = tabs.first(where: { pageKey($0.url) == key }) {
+        if let has = singleTab(for: c.tab.url) { _ = showSingle(has); return }
+        if config.noDuplicates, let key = pageKey(c.tab.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
             closed.insert(c, at: i)
             _ = showDuplicate(has)
             return
         }
-        let tab = newTab(url: c.url, title: c.title)
-        tab.group = c.group
-        restoreExtras(tab, c)
+        let tab = newTab(url: c.tab.url, title: c.tab.title)
+        tab.group = c.tab.group
+        restoreExtras(tab, c.tab)
+        // Back and forward work again, if it was closed since the start.
+        tab.history = c.history
         select(tab)
     }
 
@@ -2107,9 +2138,9 @@ final class Browser {
         let none = config.closedTabs == 0 ? "Closed tabs are not kept (Settings, Tabs)" : "No closed tabs"
         // Each row finds its tab by address and title when picked, as the list may have changed.
         let rows = closed.isEmpty ? [PaletteItem(title: none, detail: "", run: {})]
-            : closed.reversed().map { c in
+            : closed.reversed().map(\.tab).map { c in
             PaletteItem(title: c.title.isEmpty ? c.url : c.title, detail: c.url) { [weak self] in
-                guard let self, let at = self.closed.lastIndex(where: { $0.url == c.url && $0.title == c.title }) else { return }
+                guard let self, let at = self.closed.lastIndex(where: { $0.tab.url == c.url && $0.tab.title == c.title }) else { return }
                 self.restoreClosed(at: at)
             }
         }
@@ -2291,7 +2322,7 @@ final class Browser {
               let s = try? JSONDecoder().decode(Session.self, from: data) else { return }
         collapsed = Set(s.collapsed ?? [])
         movedGroups = s.groupOrder ?? []
-        closed = s.closed ?? []
+        closed = (s.closed ?? []).map { ($0, nil) }
         func tab(_ st: SessionTab) -> Tab {
             let t = Tab(url: st.url, title: st.title)
             t.group = st.group
@@ -2373,7 +2404,7 @@ final class Browser {
         let saved = { (t: Tab) in self.sessionTab(t) }
         var s = Session(tabs: tabs.map(saved),
                         current: tabs.firstIndex { $0 === current } ?? 0,
-                        collapsed: collapsed.sorted(), closed: closed, layout: savedLayout())
+                        collapsed: collapsed.sorted(), closed: closed.map(\.tab), layout: savedLayout())
         spaces.save(into: &s, tab: saved)
         s.groupOrder = movedGroups.isEmpty ? nil : movedGroups
         do {
