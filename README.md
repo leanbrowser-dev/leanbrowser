@@ -87,10 +87,10 @@ What each version has. A feature is finished when both have it; until then it ge
 | Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | yes; Ctrl++, Ctrl+-, Ctrl+0 and Ctrl with the scroll wheel |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
 | Jira status of all issue tabs at once (`gJ`, `:jirastatus`) | yes | yes |
-| Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes; compiled since v0.136, not yet tried on Linux |
+| Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes |
 | Search across the settings window | yes | yes |
 | Past messages of the status line (`g<`, `:messages`) | yes | yes |
-| List of the closed tabs (`gx`, `:closed`) | yes | yes; not compiled yet |
+| List of the closed tabs (`gx`, `:closed`) | yes | yes |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 | Opening links from other programs (default browser; on Linux also `lean <url>`) | yes; `:defaultbrowser` or the Lean menu asks macOS to make Lean the default | yes; `:defaultbrowser` runs `xdg-settings` for Lean's launcher entry; a running Lean takes the address into a new tab |
 

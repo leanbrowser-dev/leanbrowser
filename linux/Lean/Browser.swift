@@ -1305,6 +1305,15 @@ final class Browser {
                     return true
                 }
             }
+            // As on the Mac: the arrow keys and Tab move through the lines. Left to GTK, Down
+            // took the focus out of the text field and Return then did nothing.
+            switch keyval {
+            case 0xff54, 0xff99: palette.moveSelection(1); return true   // Down, KP_Down
+            case 0xff52, 0xff97: palette.moveSelection(-1); return true  // Up, KP_Up
+            case 0xff09 where !ctrl: palette.moveSelection(1); return true   // Tab
+            case 0xfe20 where !ctrl: palette.moveSelection(-1); return true  // Shift+Tab
+            default: break
+            }
             if ctrl, let c = Unicode.Scalar(gdk_keyval_to_unicode(gdk_keyval_to_lower(keyval))) {
                 if c == "j" || c == "n" { palette.moveSelection(1); return true }
                 if c == "k" || c == "p" { palette.moveSelection(-1); return true }
