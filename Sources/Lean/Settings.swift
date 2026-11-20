@@ -137,6 +137,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     }
 
     func windowWillClose(_ notification: Notification) {
+        // The colour panel of a frame colour field belongs to the settings; it goes with them.
+        if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.close() }
         // Rebuilt on next open, so it shows what config.json says then.
         window = nil
         handlers = [:]
