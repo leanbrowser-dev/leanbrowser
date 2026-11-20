@@ -283,7 +283,7 @@ final class Browser {
             // Every workspace's tabs, as on the Mac; showing or closing one switches to its workspace.
             tabs: { [unowned self] in self.allTabs },
             current: { [unowned self] in self.current },
-            project: { [unowned self] in self.group(of: $0) },
+            details: { [unowned self] in self.mcpDetails($0) },
             open: { [unowned self] url, show in
                 let t = self.newTab(url: url)
                 if show { self.select(t) }
@@ -843,6 +843,23 @@ final class Browser {
 
     private func environments(_ url: String) -> [Environment] {
         place(url).envs.compactMap { $0 < config.environments.count ? config.environments[$0] : nil }
+    }
+
+    /// What `list_tabs` says about a tab besides its id, title, address and state; the same fields as on the Mac.
+    func mcpDetails(_ tab: Tab) -> [String: Any] {
+        var d: [String: Any] = ["project": group(of: tab), "environment": environments(tab.url).map(\.name).joined(separator: " ")]
+        if let label = place(tab.url).label { d["label"] = label }
+        if spaces.count > 1 {
+            d["workspace"] = tabs.contains { $0 === tab } ? spaces.currentName
+                : spaces.all.first { $0.tabs.contains { $0 === tab } }?.name ?? ""
+        }
+        if let st = tab.jiraStatus { d["jiraStatus"] = st.name }
+        if let key = tab.jiraKey { d["jiraKey"] = key }
+        if !tab.playing.isEmpty { d["playing"] = true }
+        // A page open twice in the workspace on screen, as the sidebar's sign.
+        if let k = pageKey(tab.url), tabs.contains(where: { $0 === tab }),
+           tabs.contains(where: { $0 !== tab && pageKey($0.url) == k }) { d["duplicate"] = true }
+        return d
     }
 
     /// The marks as Pango markup: a small tag in the mark's colour; `compact` shows a mark that has

@@ -6,8 +6,9 @@ struct McpBrowser {
     /// Every tab, in sidebar order.
     var tabs: () -> [Tab]
     var current: () -> Tab?
-    /// The project (sidebar group) of a tab.
-    var project: (Tab) -> String
+    /// The tab's project (sidebar group), environment marks, label, workspace, Jira issue and
+    /// status, and whether it plays something or is open twice, as the Mac's `list_tabs` gives them.
+    var details: (Tab) -> [String: Any]
     /// Opens a new tab and, if asked, shows it.
     var open: (_ url: String, _ select: Bool) -> Tab
     var navigate: (Tab, String) -> Void
@@ -201,7 +202,7 @@ final class McpServer {
 
     private func info(_ tab: Tab) -> [String: Any] {
         ["id": id(of: tab), "title": tab.title, "url": tab.url, "live": tab.view != nil,
-         "current": tab === browser.current(), "project": browser.project(tab)]
+         "current": tab === browser.current()].merging(browser.details(tab)) { a, _ in a }
     }
 
     private func call(_ name: String, _ args: [String: Any], _ reply: @escaping McpProtocol.Reply) {
