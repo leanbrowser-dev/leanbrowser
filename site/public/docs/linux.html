@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Linux | Lean docs</title>
-<meta name="description" content="Lean for Linux: an early version on GTK 4 and WebKitGTK for Omarchy and Hyprland, with what works and what is still missing.">
+<meta name="description" content="Lean for Linux on GTK 4 and WebKitGTK, made for Omarchy and Hyprland: everything the Mac version has except Safari extensions.">
 <link rel="canonical" href="https://www.leanbrowser.dev/docs/linux">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1d2021">
@@ -50,16 +50,17 @@
 <main class="docs-body">
 <p class="eyebrow">Start</p>
 <h1>Linux</h1>
-<p class="lead">An early version of Lean for Linux, made with Omarchy and Hyprland in mind.</p>
+<p class="lead">Lean for Linux, made with Omarchy and Hyprland in mind.</p>
 
 <h2 id="what">What it is</h2>
 <p>The same browser, drawn with GTK 4 and WebKitGTK instead of AppKit and the WebKit of macOS. The
 keys, the page scripts, the config file and the session are shared with the Mac version, so what
 you set up on one works on the other.</p>
-<p>It came about because the first request for the alpha asked for it. It is earlier than the Mac
-version: the core works, several features are not there yet.</p>
+<p>It came about because the first request for the alpha asked for it. Since 20 November 2026 it
+has every feature of the Mac version except Safari extensions, which WebKitGTK cannot load. It is
+still tested by fewer people than the Mac version.</p>
 
-<h2 id="works">What works, and what not yet</h2>
+<h2 id="works">What works</h2>
 <div class="tbl"><table class="wrap"><thead><tr><th>Feature</th><th>macOS</th><th>Linux</th></tr></thead><tbody>
 <tr><td>Sidebar with project groups and folding</td><td>yes</td><td>yes</td></tr>
 <tr><td>Tabs and sleeping tabs (<code>liveTabs</code>)</td><td>yes</td><td>yes</td></tr>
@@ -73,8 +74,8 @@ version: the core works, several features are not there yet.</p>
 <tr><td>Session, Web Inspector</td><td>yes</td><td>yes</td></tr>
 <tr><td>Counts, marks, visual mode, <kbd>^</kbd>, <kbd>gi</kbd>, <kbd>gu</kbd>/<kbd>gU</kbd>, <kbd>yf</kbd>, <kbd>g]</kbd>/<kbd>g[</kbd></td><td>yes</td><td>yes</td></tr>
 <tr><td>Settings window (<kbd>g,</kbd>), key overview (<kbd>?</kbd>), random theme (<kbd>gC</kbd>)</td><td>yes</td><td>yes</td></tr>
-<tr><td>Panes (<kbd>Ctrl</kbd>+<kbd>W</kbd> keys)</td><td>yes</td><td>yes</td></tr>
-<tr><td>Workspaces</td><td>yes</td><td>yes</td></tr>
+<tr><td>Panes (<kbd>Ctrl</kbd>+<kbd>W</kbd> keys)</td><td>yes</td><td>yes; shortcuts <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> and <kbd>E</kbd> split, <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> move, <kbd>X</kbd> closes</td></tr>
+<tr><td>Workspaces, each in its own colour</td><td>yes</td><td>yes</td></tr>
 <tr><td>Opening links from other programs (default browser; on Linux also <code>lean &lt;url&gt;</code>)</td><td>yes</td><td>yes</td></tr>
 <tr><td>Server for Claude Code</td><td>yes</td><td>yes</td></tr>
 <tr><td>Safari extensions (Proton Pass)</td><td>yes</td><td>no: WebKitGTK has no extension support</td></tr>
@@ -84,13 +85,19 @@ version: the core works, several features are not there yet.</p>
 <tr><td><code>accentFromProject</code>, <code>opacity</code></td><td>yes</td><td>yes; <code>opacity</code> needs a compositor such as Hyprland</td></tr>
 <tr><td>Mouse: dragging tabs and the sidebar edge, folding a group or editing the address by click</td><td>yes</td><td>yes</td></tr>
 <tr><td>Menu shortcuts</td><td><kbd>Cmd</kbd></td><td><kbd>Ctrl</kbd> (not <kbd>Ctrl</kbd>+<kbd>W</kbd>); no menu bar</td></tr>
-<tr><td>Jira status and search (<kbd>gj</kbd>), environment marks, page frame for test and production systems</td><td>yes</td><td>yes</td></tr>
+<tr><td>Jira status and search (<kbd>gj</kbd>, <kbd>gJ</kbd>), Confluence search (<kbd>gk</kbd>), environment marks, page frame for test and production systems</td><td>yes</td><td>yes</td></tr>
 <tr><td>Sign for a tab that plays, <kbd>gm</kbd> <kbd>gM</kbd>, videos going on where they were</td><td>yes</td><td>yes</td></tr>
 <tr><td>Clear the cache of a site (<kbd>gc</kbd>), no duplicate tabs, once-only sites</td><td>yes</td><td>yes</td></tr>
 <tr><td>Paint mode, kittens</td><td>yes</td><td>yes</td></tr>
+<tr><td>Zoom per site (<kbd>zi</kbd> <kbd>zo</kbd> <kbd>zz</kbd>)</td><td>yes, also <kbd>Cmd</kbd>+<kbd>+</kbd> and the scroll wheel</td><td>yes, also <kbd>Ctrl</kbd>+<kbd>+</kbd> and the scroll wheel</td></tr>
+<tr><td>Moving sidebar groups (<kbd>zk</kbd> <kbd>zj</kbd>, dragging a header)</td><td>yes</td><td>yes</td></tr>
+<tr><td>Closed tabs (<kbd>gx</kbd>), past messages of the status line (<kbd>g&lt;</kbd>)</td><td>yes</td><td>yes</td></tr>
+<tr><td>Back and forward history of sleeping and reopened tabs</td><td>yes</td><td>yes</td></tr>
+<tr><td>Error page for a page that cannot be loaded, <kbd>r</kbd> to retry</td><td>yes</td><td>yes</td></tr>
+<tr><td>Opening the JavaScript console (<kbd>gD</kbd>)</td><td>yes</td><td>opens the inspector; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> there shows the console</td></tr>
 <tr><td>Marks for new keys and commands</td><td>status line, Keys page, menu</td><td>status line, Keys page</td></tr>
 </tbody></table></div>
-<p>A key whose feature is missing says so in the status line instead of doing nothing.</p>
+<p>A key whose feature is missing (only <kbd>gl</kbd>, the extension popup) says so in the status line instead of doing nothing.</p>
 
 <h2 id="omarchy">On Omarchy and other tiling setups</h2>
 <ul>
@@ -118,7 +125,8 @@ its own WebKit browser: it allows the sandbox and nothing more.</p>
 
 <h2 id="get">Getting it</h2>
 <p>Linux builds go to alpha testers who ask for them. <a href="/#alpha">Request a seat</a> and mention
-Linux in the note.</p>
+Linux in the note. On Arch and Omarchy there is a pacman package, which brings GTK 4 and WebKitGTK
+with it; for other systems an archive with the program and its launcher entry.</p>
 <div class="docs-next" id="docs-next"></div>
 </main>
 <aside class="docs-toc" id="docs-toc" aria-label="On this page"></aside>
