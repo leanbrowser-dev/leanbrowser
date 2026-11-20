@@ -1645,7 +1645,8 @@ final class Browser {
             let groups = groupOrder()
             guard let c = current, let i = groups.firstIndex(of: group(of: c)), groups.count > 1 else { break }
             let g = groups[(i + (action == .nextProject ? 1 : groups.count - 1)) % groups.count]
-            if let t = tabs.first(where: { group(of: $0) == g }) { select(t) }
+            // The project's most recently used tab; among tabs never shown, the first.
+            if let t = tabs.filter({ group(of: $0) == g }).max(by: { $0.shown < $1.shown }) { select(t) }
         case .lastTab:
             if let t = lastTab, tabs.contains(where: { $0 === t }) { select(t) } else { flash("no earlier tab") }
         case .urlUp, .urlRoot:
