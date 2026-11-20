@@ -101,6 +101,14 @@ func onDestination(_ obj: OpaquePointer?, _ f: @escaping (String) -> Bool) {
     connect(obj, "decide-destination", f, unsafeBitCast(thunk, to: GCallback.self))
 }
 
+/// load-failed of a WebKitWebView: (load event, failing URI, error) -> handled.
+func onLoadFailed(_ obj: OpaquePointer?, _ f: @escaping (UInt32, String, UnsafeMutablePointer<GError>?) -> Bool) {
+    let thunk: @convention(c) (gpointer?, UInt32, UnsafePointer<CChar>?, UnsafeMutablePointer<GError>?, gpointer?) -> gboolean = { _, event, uri, error, d in
+        (unbox(d) as (UInt32, String, UnsafeMutablePointer<GError>?) -> Bool)(event, uri.map { String(cString: $0) } ?? "", error) ? 1 : 0
+    }
+    connect(obj, "load-failed", f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
 /// open of a GApplication: the files or addresses given on the command line (`lean <url>`) or
 /// passed on by a second start, as URIs.
 func onOpen(_ obj: OpaquePointer?, _ f: @escaping ([String]) -> Void) {

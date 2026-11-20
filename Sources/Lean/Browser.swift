@@ -3316,15 +3316,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             tab.failedURL = failing
             tab.url = failing
         }
-        let esc: (String) -> String = {
-            $0.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-        }
-        let html = """
-        <html><body style="font:14px -apple-system;margin:60px;color:#888">
-        <h2 style="color:#cc241d">Cannot open page</h2><p>\(esc(e.localizedDescription))</p>
-        <p><code>\(esc(failing))</code></p><p>Press r to retry.</p></body></html>
-        """
-        webView.loadHTMLString(html, baseURL: URL(string: failing))
+        webView.loadHTMLString(ErrorPage.html(reason: e.localizedDescription, url: failing), baseURL: URL(string: failing))
     }
 
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,

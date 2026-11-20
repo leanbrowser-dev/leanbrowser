@@ -27,10 +27,22 @@ final class Tab {
     /// The Jira issue the tab shows and its last known status (name, colour).
     var jiraKey: String?
     var jiraStatus: (name: String, color: String)?
+    /// Address that could not be loaded while the error page stands in for it; `r` loads it again.
+    var failedURL: String?
 
     init(url: String, title: String) {
         self.url = url
         self.title = title
+    }
+
+    /// Takes the address the web view reports. The error page reports the failed address; any
+    /// other one means the tab has moved on.
+    func took(_ reported: String) {
+        if let failed = failedURL {
+            if reported == "about:blank" || reported == failed { url = failed; return }
+            failedURL = nil
+        }
+        url = reported
     }
 }
 
@@ -563,10 +575,27 @@ final class Browser {
         on1(v, "notify::uri") { [weak self, weak tab] _ in
             // A page that turns into a download leaves the address empty for a moment; keep the old one.
             guard let self, let tab, let view = tab.view, let u = webkit_web_view_get_uri(P(view)), u.pointee != 0 else { return }
-            tab.url = String(cString: u)
+            tab.took(String(cString: u))
             self.applyZoom(tab)
             self.updateJira(tab, force: false)
             if tab === self.current { self.updateStatus(); self.updateFrame() }
+        }
+        // A page that cannot be loaded gets Lean's error page, as on the Mac, in place of WebKit's.
+        onLoadFailed(v) { [weak tab] event, failing, error in
+            guard let tab, let view = tab.view, let error, event == WEBKIT_LOAD_STARTED.rawValue else { return false }
+            let e = error.pointee
+            // Cancelled (another load took its place) or turned into a download: not a failure.
+            if e.domain == webkit_network_error_quark(), e.code == Int32(WEBKIT_NETWORK_ERROR_CANCELLED.rawValue) { return false }
+            if e.domain == webkit_policy_error_quark(),
+               e.code == Int32(WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE.rawValue) { return false }
+            let url = failing.isEmpty ? tab.url : failing
+            if !url.isEmpty, url != "about:blank" {
+                tab.failedURL = url
+                tab.url = url
+            }
+            let reason = e.message.map { String(cString: $0) } ?? "The page could not be loaded."
+            webkit_web_view_load_alternate_html(P(view), ErrorPage.html(reason: reason, url: url), url, url)
+            return true
         }
         on1(v, "notify::is-loading") { [weak self, weak tab] _ in
             guard let self, let tab, let view = tab.view else { return }
@@ -1592,7 +1621,9 @@ final class Browser {
         case .scrollBottom: scroll("bottom")
         case .back: if times > 1 { history(-times) } else if let view { webkit_web_view_go_back(P(view)) }
         case .forward: if times > 1 { history(times) } else if let view { webkit_web_view_go_forward(P(view)) }
-        case .reload: if let view { webkit_web_view_reload(P(view)) }
+        case .reload:
+            // Reloading the error page would show it again; load the address that failed.
+            if let c = current, let failed = c.failedURL { navigate(c, to: failed) } else if let view { webkit_web_view_reload(P(view)) }
         case .nextTab, .prevTab:
             let order = visibleOrder()
             guard let c = current, let i = order.firstIndex(where: { $0 === c }), order.count > 1 else { break }
