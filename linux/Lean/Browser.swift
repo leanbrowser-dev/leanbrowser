@@ -1393,6 +1393,14 @@ final class Browser {
                 keys.reset()
                 return false
             }
+            // Key names leave Shift out, so Ctrl+Shift+P would be <C-p> (previous tab) and
+            // Ctrl+Shift+I <C-i> (forward). With Ctrl and Shift held the shortcut goes first.
+            if let shortcut, ctrl, state & GDK_SHIFT_MASK.rawValue != 0 {
+                keys.reset()
+                run(shortcut)
+                updateStatus()
+                return true
+            }
             switch keys.feed(key) {
             case .action(let a):
                 runKey(a)

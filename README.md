@@ -102,8 +102,9 @@ The pane shortcuts cannot be the Mac's: Ctrl+D is `<C-d>` (half a page down), Al
 window manager and Ctrl with the arrows moves by word in a text field. Linux has Ctrl+Shift+B to
 split right, Ctrl+Shift+E to split down (as in Ghostty on Linux), Ctrl+Shift+H, J, K and L to focus
 the pane to the left, below, above or to the right, and Ctrl+Shift+X to close the pane.
-They also work in insert mode; a sequence bound in `keys` wins. Ctrl+W is not one of them: it
-starts the pane keys, and in a text field a Vim hand types it to delete a word.
+They also work in insert mode. In normal mode a sequence bound in `keys` wins, except over the
+Ctrl+Shift shortcuts: key names leave Shift out, so Ctrl+Shift+P would be `<C-p>`. Ctrl+W is not
+one of them: it starts the pane keys, and in a text field a Vim hand types it to delete a word.
 
 ## Releases
 
