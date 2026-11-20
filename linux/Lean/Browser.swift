@@ -69,6 +69,8 @@ final class Browser {
     private var status: Widget!
     private var findEntry: Widget!
     let palette = Palette()
+    /// The window's key controller, so a key bound for the page can be handed to the palette.
+    private var keyController: OpaquePointer?
     /// The notepad at the right edge; hidden until gn.
     private let note = NotePanel()
     private lazy var settings = Settings(parent: { [weak self] in self?.window },
@@ -220,6 +222,7 @@ final class Browser {
         gtk_event_controller_set_propagation_phase(keyController, GTK_PHASE_CAPTURE)
         onKey(O(keyController)) { [weak self] keyval, state in self?.handleKey(keyval, state) ?? false }
         gtk_widget_add_controller(P(w), keyController)
+        self.keyController = O(keyController)
         onBool(w, "close-request") { [weak self] in self?.saveSession(); return false }
 
         loadConfig()
@@ -1067,6 +1070,8 @@ final class Browser {
     // MARK: keys
 
     private func focusPage() {
+        // An open tab search or address field keeps the cursor, whatever happens behind it.
+        if palette.isOpen { palette.takeFocus(); return }
         if let v = current?.view { gtk_widget_grab_focus(P(v)) }
         if note.isVisible { note.updateLabel() }
     }
@@ -1299,6 +1304,9 @@ final class Browser {
     private func handleKey(_ keyval: UInt32, _ state: UInt32) -> Bool {
         let ctrl = state & GDK_CONTROL_MASK.rawValue != 0
         if palette.isOpen {
+            // The field lost the cursor (a page or a click took it): a key gets it back and is
+            // typed there, instead of going to the page.
+            let lost = palette.takeFocus()
             if keyval == 0xff1b { palette.close(); return true }
             // Downloads palette: Ctrl+Return shows the file in its folder, Shift+Return opens the
             // page it came from, Alt+Return copies its path.
@@ -1325,6 +1333,8 @@ final class Browser {
                 if c == "j" || c == "n" { palette.moveSelection(1); return true }
                 if c == "k" || c == "p" { palette.moveSelection(-1); return true }
             }
+            // GTK picked the page as the key's target before the field took the cursor back.
+            if lost { palette.forwardKey(keyController); return true }
             return false
         }
         if findOpen {

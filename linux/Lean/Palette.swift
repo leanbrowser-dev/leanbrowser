@@ -63,6 +63,28 @@ final class Palette {
         gtk_editable_set_position(OpaquePointer(entry), -1)
     }
 
+    /// Whether the cursor is in the field. A tab shown behind it or a click into the page can take it.
+    var hasFocus: Bool {
+        guard let root = gtk_widget_get_root(P(entry)), let f = gtk_root_get_focus(root) else { return false }
+        return OpaquePointer(f) == entry || gtk_widget_is_ancestor(f, P(entry)) != 0
+    }
+
+    /// Gives the field the cursor back, behind what was typed so far. True if it had lost it.
+    @discardableResult
+    func takeFocus() -> Bool {
+        guard isOpen, !hasFocus else { return false }
+        gtk_widget_grab_focus(P(entry))
+        gtk_editable_set_position(OpaquePointer(entry), -1)
+        return true
+    }
+
+    /// Hands the key `controller` is handling to the field, which has the cursor again: the key
+    /// was on its way to the page and is typed here instead.
+    func forwardKey(_ controller: OpaquePointer?) {
+        let text = gtk_editable_get_delegate(OpaquePointer(entry)).map { OpaquePointer($0) } ?? entry
+        _ = gtk_event_controller_key_forward(controller, P(text))
+    }
+
     func close() {
         guard isOpen else { return }
         isOpen = false
