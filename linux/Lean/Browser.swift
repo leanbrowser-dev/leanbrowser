@@ -659,16 +659,15 @@ final class Browser {
         return v
     }
 
-    /// Keeps at most `liveTabs` web views; the ones not seen longest go first. The tab on screen stays.
+    /// Keeps at most `liveTabs` web views; the ones not seen longest go first. As on the Mac, every
+    /// pane on screen takes one of them, and its tab is never suspended.
     private func suspendOld() {
-        // The sites in `keepAlive` are not counted and not suspended.
-        // Tabs on screen in a pane are not suspended either; tabs of other workspaces count.
+        // The sites in `keepAlive` are not counted and not suspended; tabs of other workspaces count.
         // So are tabs that play something, or that playPause stopped: suspending them would end it.
-        let live = allTabs.filter { $0.view != nil && !config.keepsAlive($0.url) && $0.playing.isEmpty && !$0.paused }
-        guard live.count > max(1, config.liveTabs) else { return }
-        for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(live.count - max(1, config.liveTabs)) where tab !== current && !panes.isVisible(tab) {
-            suspend(tab)
-        }
+        let live = allTabs.filter { $0.view != nil && $0 !== current && !panes.isVisible($0) && !config.keepsAlive($0.url) && $0.playing.isEmpty && !$0.paused }
+        let over = live.count + panes.count - max(1, config.liveTabs)
+        guard over > 0 else { return }
+        for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(over) { suspend(tab) }
     }
 
     private func suspend(_ tab: Tab) {
