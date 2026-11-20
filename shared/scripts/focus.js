@@ -1,6 +1,16 @@
 (function () {
     if (window.__leanFocus) { return; }
     window.__leanFocus = true;
+    // A box an extension puts into the page (Proton Pass at a login field) gets no scroll bars.
+    // With scroll bars that take up room (a mouse is connected), a box that sizes itself to its
+    // content flickers: the bar comes, the content gets narrower and shorter, the bar goes again.
+    if (window !== window.top && /extension/.test(location.protocol)) {
+        try {
+            var bars = new CSSStyleSheet();
+            bars.replaceSync("* { scrollbar-width: none !important; } *::-webkit-scrollbar { display: none !important; }");
+            document.adoptedStyleSheets = Array.prototype.concat.call(document.adoptedStyleSheets, [bars]);
+        } catch (e) {}
+    }
     function editable(el) {
         if (!el) { return false; }
         var t = el.tagName;
