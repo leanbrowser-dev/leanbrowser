@@ -983,6 +983,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func focusPage() {
+        // An open tab search or address field keeps the cursor, whatever happens behind it.
+        if palette.isOpen { palette.takeFocus(); return }
         if let wv = current?.webView { window.makeFirstResponder(wv) }
         if !note.isHidden { note.updateLabel() }
     }
@@ -1741,6 +1743,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if note.hasFocus, e.keyCode != 48 || !e.modifierFlags.contains(.control) { return e }
         if findActive { return e }
         if palette.isOpen {
+            // The field lost the cursor (a page or a click took it): a key gets it back and is
+            // typed there, instead of going to the page.
+            palette.takeFocus()
             // Downloads palette: Cmd+Return shows the file in Finder, Shift+Return opens the page it
             // came from, Option+Return copies its path.
             if pickingDownloads, e.keyCode == 36 || e.keyCode == 76,

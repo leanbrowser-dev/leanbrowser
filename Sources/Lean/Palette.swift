@@ -139,6 +139,19 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         field.currentEditor()?.selectedRange = NSRange(location: end, length: 0)
     }
 
+    /// Whether the cursor is in the field. A page, a tab that opens or a click can take it away.
+    var hasFocus: Bool {
+        guard let editor = field.currentEditor() else { return false }
+        return window?.firstResponder === editor
+    }
+
+    /// Gives the field the cursor back, behind what was typed so far.
+    func takeFocus() {
+        guard isOpen, !hasFocus else { return }
+        window?.makeFirstResponder(field)
+        cursorToEnd()
+    }
+
     func close() {
         guard isOpen else { return }
         isHidden = true
