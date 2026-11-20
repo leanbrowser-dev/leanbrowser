@@ -29,6 +29,8 @@ final class Tab {
     var playingSince = Date.distantPast
     /// Frames that `playPause` stopped and can start again.
     var resumable: [WKFrameInfo] = []
+    /// `playPause` stopped something only WebKit saw playing (see `playingByWebKit`).
+    var pausedUnseen = false
     /// Where a longer video in this tab was, so a reload or restart returns to it.
     var mediaPosition: (url: String, time: Double, duration: Double)?
 
@@ -858,6 +860,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.unresponsive = false
         tab.playing = [:]
         tab.resumable = []
+        tab.pausedUnseen = false
     }
 
     /// Whether `extensionsOff` keeps extensions out of this address.
@@ -889,40 +892,75 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// Pauses every playing tab, or starts again what this last paused.
+    /// Tabs WebKit itself says are playing, as `done` gets them. Catches the players the page
+    /// script does not see (a video inside a player's shadow root, as on joyn.at). Asked only
+    /// when gm or gM is pressed, never in the background.
+    private func playingByWebKit(_ done: @escaping ([Tab]) -> Void) {
+        let live = allTabs.filter { $0.webView != nil }
+        var found: [Tab] = []
+        var left = live.count
+        guard left > 0 else { done([]); return }
+        for t in live {
+            t.webView?.requestMediaPlaybackState { state in
+                if state == .playing { found.append(t) }
+                left -= 1
+                if left == 0 { done(found) }
+            }
+        }
+    }
+
     private func playPause() {
-        let now = playingTabs
-        if !now.isEmpty {
-            for t in now {
-                t.resumable = Array(t.playing.values)
-                t.webView?.pauseAllMediaPlayback(completionHandler: nil)
+        playingByWebKit { [weak self] native in
+            guard let self else { return }
+            let known = self.playingTabs
+            let now = known + native.filter { n in !known.contains { $0 === n } }
+            if !now.isEmpty {
+                for t in now {
+                    t.resumable = Array(t.playing.values)
+                    if t.resumable.isEmpty {
+                        // Seen by WebKit only: the page script looks for it once more, so it can
+                        // start it again later; WebKit pauses whatever else plays.
+                        t.pausedUnseen = true
+                        t.webView?.evaluateJavaScript("window.__leanMedia && window.__leanMedia.pauseDeep()", in: nil, in: .defaultClient) { _ in }
+                    }
+                    t.webView?.pauseAllMediaPlayback(completionHandler: nil)
+                }
+                self.flash("Paused: " + self.displayTitle(now[0]))
+                return
             }
-            flash("Paused: " + displayTitle(now[0]))
-            return
-        }
-        let paused = allTabs.filter { !$0.resumable.isEmpty && $0.webView != nil }
-        guard !paused.isEmpty else { flash("Nothing is playing"); return }
-        for t in paused {
-            for frame in t.resumable {
-                t.webView?.evaluateJavaScript("window.__leanMedia && window.__leanMedia.resume()", in: frame, in: .defaultClient) { _ in }
+            let paused = self.allTabs.filter { (!$0.resumable.isEmpty || $0.pausedUnseen) && $0.webView != nil }
+            guard !paused.isEmpty else { self.flash("Nothing is playing"); return }
+            for t in paused {
+                for frame in t.resumable {
+                    t.webView?.evaluateJavaScript("window.__leanMedia && window.__leanMedia.resume()", in: frame, in: .defaultClient) { _ in }
+                }
+                if t.pausedUnseen {
+                    t.webView?.evaluateJavaScript("window.__leanMedia && window.__leanMedia.resume()", in: nil, in: .defaultClient) { _ in }
+                }
+                t.resumable = []
+                t.pausedUnseen = false
             }
-            t.resumable = []
+            self.flash("Playing: " + self.displayTitle(paused[0]))
         }
-        flash("Playing: " + displayTitle(paused[0]))
     }
 
     /// Shows the tab that is playing (not the one in front), or the one `playPause` stopped.
     private func goToPlaying() {
-        let target = playingTabs.first { $0 !== current }
-            ?? allTabs.first { !$0.resumable.isEmpty && $0 !== current }
-        guard let target else { flash(playingTabs.isEmpty ? "Nothing is playing" : "This tab is the one playing"); return }
-        reveal(target)
+        playingByWebKit { [weak self] native in
+            guard let self else { return }
+            let playing = self.playingTabs + native.filter { n in !self.playingTabs.contains { $0 === n } }
+            let target = playing.first { $0 !== self.current }
+                ?? self.allTabs.first { (!$0.resumable.isEmpty || $0.pausedUnseen) && $0 !== self.current }
+            guard let target else { self.flash(playing.isEmpty ? "Nothing is playing" : "This tab is the one playing"); return }
+            self.reveal(target)
+        }
     }
 
     /// Keeps at most `liveTabs` web views; the least recently used ones are suspended.
     private func enforceLimit() {
         // A tab that is playing stays alive, even over the limit: suspending it would stop the music.
         // So does one that `playPause` stopped, or it could not start again, and the sites in `keepAlive`.
-        var live = allTabs.filter { $0.webView != nil && !isVisible($0) && $0.playing.isEmpty && $0.resumable.isEmpty && !config.keepsAlive($0.url) }.sorted { $0.lastUsed < $1.lastUsed }
+        var live = allTabs.filter { $0.webView != nil && !isVisible($0) && $0.playing.isEmpty && $0.resumable.isEmpty && !$0.pausedUnseen && !config.keepsAlive($0.url) }.sorted { $0.lastUsed < $1.lastUsed }
         while live.count + panes.count > config.liveTabs, !live.isEmpty {
             suspend(live.removeFirst())
         }
@@ -3189,6 +3227,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 if tab.playing.isEmpty { tab.playingSince = Date() }
                 tab.playing[frame] = msg.frameInfo
                 tab.resumable = []
+                tab.pausedUnseen = false
             } else {
                 tab.playing[frame] = nil
             }

@@ -90,6 +90,19 @@
             if (now.length) { last = now; }
             now.forEach(function (el) { try { el.pause(); } catch (e) {} });
         },
+        // For players the events above never reach (a video inside a player's shadow root):
+        // looks through the page and the open shadow roots in it and pauses what plays there.
+        pauseDeep: function () {
+            var found = [];
+            (function walk(root) {
+                root.querySelectorAll("*").forEach(function (el) {
+                    if (el instanceof HTMLMediaElement && !el.paused && !el.ended) { found.push(el); }
+                    if (el.shadowRoot) { walk(el.shadowRoot); }
+                });
+            })(document);
+            if (found.length) { last = found; }
+            found.forEach(function (el) { try { el.pause(); } catch (e) {} });
+        },
         resume: function () {
             last.forEach(function (el) { try { el.play(); } catch (e) {} });
         },
@@ -123,6 +136,7 @@
         resume: commands.resume,
         seek: commands.seek,
         pause: commands.pause,
+        pauseDeep: commands.pauseDeep,
         // A command for this frame and every frame below it.
         all: function (name, args) {
             if (!Object.prototype.hasOwnProperty.call(commands, name)) { return; }

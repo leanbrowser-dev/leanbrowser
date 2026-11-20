@@ -1144,7 +1144,13 @@ final class Browser {
 
     /// Tabs that play something with sound, the one that started last first.
     private var playingTabs: [Tab] {
-        allTabs.filter { !$0.playing.isEmpty }.sorted { $0.playingSince > $1.playingSince }
+        let known = allTabs.filter { !$0.playing.isEmpty }.sorted { $0.playingSince > $1.playingSince }
+        // What WebKit hears but the page script does not see: a player that keeps its video in
+        // its shadow root (joyn.at and others).
+        let unseen = allTabs.filter { t in
+            t.playing.isEmpty && t.view.map { webkit_web_view_is_playing_audio(P($0)) != 0 } ?? false
+        }
+        return known + unseen
     }
 
     private func title(_ t: Tab) -> String { t.title.isEmpty ? t.url : t.title }
@@ -1155,7 +1161,8 @@ final class Browser {
         if !now.isEmpty {
             for t in now {
                 t.paused = true
-                evaluate(t.view, "window.__leanMedia && window.__leanMedia.all('pause')")
+                // pauseDeep also finds a video inside a player's shadow root.
+                evaluate(t.view, "window.__leanMedia && window.__leanMedia.all('\(t.playing.isEmpty ? "pauseDeep" : "pause")')")
             }
             flash("Paused: " + title(now[0]))
             return
