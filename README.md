@@ -65,7 +65,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Ad blocking (`ga`) | yes | yes |
 | Skipping YouTube's video ads (`adblockYouTube`) | yes | yes |
 | Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
-| Session, Web Inspector | yes | yes |
+| Session, Web Inspector | yes | yes; `gD` opens the inspector, not its console: WebKitGTK has no call for that, Ctrl+Alt+C in the inspector shows it |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
 | Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions) |
 | Panes (splits) | yes | yes; the shortcuts are on other Ctrl keys than the Mac's, see below |

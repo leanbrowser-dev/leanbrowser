@@ -1674,6 +1674,8 @@ final class Browser {
             refresh()
         case .devTools, .devConsole:
             if let view, let inspector = webkit_web_view_get_inspector(P(view)) { webkit_web_inspector_show(inspector) }
+            // WebKitGTK can only show the inspector; opening its console tab is not in its API.
+            if action == .devConsole, view != nil { flash("Ctrl+Alt+C in the inspector shows the console") }
         case .restartTab:
             if let view { webkit_web_view_terminate_web_process(P(view)); webkit_web_view_reload(P(view)) }
         case .notes: showNote()
