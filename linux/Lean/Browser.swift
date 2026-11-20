@@ -1693,8 +1693,14 @@ final class Browser {
             flash("copied " + c.url)
         case .pasteOpen, .pasteOpenNewTab:
             readClipboard { [weak self] text in
-                guard let self, let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
-                self.run(action == .pasteOpen ? .open : .openNewTab, argument: text)
+                guard let self else { return }
+                // The first line only: a copied block of text is not one address.
+                guard let line = (text ?? "").split(whereSeparator: \.isNewline).first.map(String.init)?
+                    .trimmingCharacters(in: .whitespaces), !line.isEmpty else {
+                    self.flash("clipboard is empty")
+                    return
+                }
+                self.run(action == .pasteOpen ? .open : .openNewTab, argument: line)
             }
         case .find: startFind()
         case .findNext: find(next: true)
