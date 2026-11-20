@@ -90,6 +90,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes; compiled since v0.136, not yet tried on Linux |
 | Search across the settings window | yes | yes |
 | Past messages of the status line (`g<`, `:messages`) | yes | yes |
+| List of the closed tabs (`gx`, `:closed`) | yes | yes; not compiled yet |
 | Marks for new keys and commands | status line, Keys page, menu | status line, Keys page |
 | Opening links from other programs (default browser; on Linux also `lean <url>`) | yes; `:defaultbrowser` or the Lean menu asks macOS to make Lean the default | yes; `:defaultbrowser` runs `xdg-settings` for Lean's launcher entry; a running Lean takes the address into a new tab |
 
@@ -219,6 +220,8 @@ A config usually names internal hosts; think before putting it into a public rep
 - `keepAlive` -- sites whose tabs are never suspended, such as `["web.whatsapp.com", "youtube.com"]`. A domain covers its
   subdomains; an entry with a slash matches as part of the address (`"example.com/chat"`). Such tabs stay live once
   they were opened, in addition to `liveTabs`; each costs its memory. After a restart a tab loads when first selected.
+- `closedTabs` -- how many closed tabs are kept for `X` and the list on `gx`, 0 to 500, default
+  25; 0 keeps none. They are kept over a restart. Also in Settings, Tabs.
 - `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".
 - `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
@@ -268,6 +271,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gs` | toggleSidebar |
 | `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
 | `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after a few seconds; Return copies one; kept until Lean quits) |
+| `gx` | closedTabs (the closed tabs, the one closed last on top; Return opens one again; how many are kept is `closedTabs` in the config, default 25) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces) |
 | `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config) |
@@ -351,6 +355,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:jirastatus` | refreshJira |
 | `:defaultbrowser` | defaultBrowser (macOS asks whether Lean is to open web links from now on; on Linux it runs `xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop`, the launcher entry that `linux/build.sh install` and the Arch package install; a link clicked in another program then opens as a new tab in the workspace on screen) |
 | `:messages` `:mes` | messages |
+| `:closed` `:recent` | closedTabs |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice) |

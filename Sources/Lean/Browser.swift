@@ -141,7 +141,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var groups: [[Tab]] = []
     /// Recently closed tabs, oldest first. `state` is the back/forward history, kept in memory only.
     private var closed: [(tab: SessionTab, state: Any?)] = []
-    private static let closedLimit = 25
     private var collapsed: Set<String> = []
     /// Order of the sidebar groups after groups were moved by hand; empty for the usual order.
     /// One order for all workspaces.
@@ -1048,7 +1047,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// Puts a tab that is being closed on the list for `restoreTab`.
     private func remember(_ tab: Tab) {
         closed.append((sessionTab(tab), tab.failedURL == nil ? (tab.webView?.interactionState ?? tab.interactionState) : nil))
-        if closed.count > Browser.closedLimit { closed.removeFirst(closed.count - Browser.closedLimit) }
+        if closed.count > config.closedTabs { closed.removeFirst(closed.count - config.closedTabs) }
     }
 
     /// The tab to show when `tab` leaves the sidebar: the neighbour below, else above; tabs on
@@ -2034,21 +2033,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .prevProject: stepProject(-1)
         case .closeTab: if let c = current { close(c) }
         case .restoreTab:
-            guard let c = closed.popLast() else { flash("no closed tab"); break }
-            // A once-only site that is open again by now: its tab is shown, and stays as it is.
-            if let has = singleTab(for: c.tab.url) { _ = showSingle(has); break }
-            if config.noDuplicates, let key = pageKey(c.tab.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
-                closed.append(c)
-                _ = showDuplicate(has)
-                break
-            }
-            let tab = newTab(url: c.tab.url, title: c.tab.title)
-            tab.group = c.tab.group
-            tab.interactionState = c.state
-            if let name = c.tab.jiraStatus, let color = c.tab.jiraColor.flatMap({ NSColor(hex: $0) }) {
-                tab.jiraStatus = (name, color)
-            }
-            select(tab)
+            if closed.isEmpty { flash("no closed tab") } else { restoreClosed(at: closed.count - 1) }
+        case .closedTabs: closedPalette()
         case .open: showPalette(text: "", newTab: false, inputFirst: true, placeholder: "Open in this tab")
         case .openNewTab: showPalette(text: "", newTab: true, inputFirst: true, placeholder: "Open in new tab")
         case .blankTab: run(.openNewTab, argument: "about:blank")
@@ -2484,6 +2470,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .url(let u): url = u
         case .input: url = resolve(text)
         case .pick(let i):
+            if pickingClosed {
+                restoreClosed(at: i)
+                return
+            }
             if pickingMessages {
                 if i < messageLog.count { copy(messageLog[i].text, flash: "copied message") }
                 return
@@ -2504,10 +2494,48 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
     }
 
+    /// Opens the closed tab at this place of the list again, with its back and forward history
+    /// if it was closed since the start.
+    private func restoreClosed(at i: Int) {
+        guard i >= 0, i < closed.count else { return }
+        let c = closed.remove(at: i)
+        // A once-only site that is open again by now: its tab is shown, and stays as it is.
+        if let has = singleTab(for: c.tab.url) { _ = showSingle(has); return }
+        if config.noDuplicates, let key = pageKey(c.tab.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
+            closed.insert(c, at: i)
+            _ = showDuplicate(has)
+            return
+        }
+        let tab = newTab(url: c.tab.url, title: c.tab.title)
+        tab.group = c.tab.group
+        tab.interactionState = c.state
+        if let name = c.tab.jiraStatus, let color = c.tab.jiraColor.flatMap({ NSColor(hex: $0) }) {
+            tab.jiraStatus = (name, color)
+        }
+        select(tab)
+    }
+
+    /// gx: the closed tabs, the one closed last on top. Return opens one again.
+    private func closedPalette() {
+        pickingDownloads = false
+        pickingMessages = false
+        pickingClosed = true
+        palette.onFilter = nil
+        let none = config.closedTabs == 0 ? "Closed tabs are not kept (Settings, Tabs)" : "No closed tabs"
+        let empty = PaletteItem(title: none, detail: "", color: nil, target: .pick(Int.max))
+        let items = closed.isEmpty ? [empty] : closed.enumerated().reversed().map { i, c in
+            PaletteItem(title: c.tab.title.isEmpty ? c.tab.url : c.tab.title, detail: c.tab.url,
+                        color: nil, target: .pick(i))
+        }
+        palette.show(source: items, text: "", placeholder: "Closed tabs, newest first   ⏎ open again", inputFirst: false, input: false)
+    }
+    private var pickingClosed = false
+
     /// g<: the messages the status line showed, newest first, since they are gone after two
     /// seconds. Return copies one.
     private func messagesPalette() {
         pickingDownloads = false
+        pickingClosed = false
         pickingMessages = true
         palette.onFilter = nil
         let time = DateFormatter()
@@ -2538,6 +2566,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         downloadChoices = Downloads.load()
         pickingDownloads = true
         pickingMessages = false
+        pickingClosed = false
         palette.onFilter = nil
         let now = Date()
         // An empty list still opens, so gf visibly answers; its one line does nothing.

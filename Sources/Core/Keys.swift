@@ -9,7 +9,7 @@ enum Action: String, CaseIterable {
     case hints, hintsNewTab, hintsCopy
     case insertMode, visualMode, focusInput, copyUrl, reloadConfig, defaultBrowser
     case setMark, jumpMark
-    case toggleSidebar, toggleGroup, foldAll, unfoldAll, moveGroupUp, moveGroupDown, resetGroupOrder, notes, downloads, messages, save
+    case toggleSidebar, toggleGroup, foldAll, unfoldAll, moveGroupUp, moveGroupDown, resetGroupOrder, notes, downloads, messages, closedTabs, save
     case pasteOpen, pasteOpenNewTab
     case find, findNext, findPrev
     case settings, showKeys, togglePaint, randomTheme, adblockSite, clearCache, zoomIn, zoomOut, zoomReset

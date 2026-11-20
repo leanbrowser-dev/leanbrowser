@@ -451,6 +451,10 @@ final class Settings {
             ("", check("Videos go on where they were after a reload or restart", c.resumeMedia) { [weak self] v in
                 self?.set("resumeMedia", v)
             }),
+            ("Closed tabs kept", slider(Double(c.closedTabs), 0, 200, format: { $0 < 1 ? "none" : "\(Int($0))" }) { [weak self] v in
+                self?.set("closedTabs", Int(v.rounded()))
+            }),
+            ("", note("X opens the tab closed last again, gx or :closed lists them all. They are kept over a restart.")),
             ("MCP port", text(String(c.mcpPort), width: 80) { [weak self] v in
                 if let p = Int(v), p >= 0, p < 65536 { self?.set("mcpPort", p) }
             }),

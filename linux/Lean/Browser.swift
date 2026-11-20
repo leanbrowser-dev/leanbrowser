@@ -678,7 +678,7 @@ final class Browser {
     private func close(_ tab: Tab) {
         guard let i = tabs.firstIndex(where: { $0 === tab }) else { return }
         closed.append(sessionTab(tab))
-        if closed.count > 30 { closed.removeFirst() }
+        if closed.count > config.closedTabs { closed.removeFirst(closed.count - config.closedTabs) }
         // A tab shown in another pane takes that pane with it.
         if let pane = panes.pane(showing: tab), pane !== panes.focused { closePane(pane) }
         let next = neighbour(of: tab)
@@ -1566,18 +1566,8 @@ final class Browser {
         case .setMark, .jumpMark: flash(action == .setMark ? "m needs a letter: ma" : "' needs a letter: 'a")
         case .closeTab: if let c = current { close(c) }
         case .restoreTab:
-            guard let c = closed.popLast() else { flash("no closed tab"); break }
-            // A once-only site or a page that is open again by now: its tab is shown instead.
-            if let has = singleTab(for: c.url) { _ = showSingle(has); break }
-            if config.noDuplicates, let key = pageKey(c.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
-                closed.append(c)
-                _ = showDuplicate(has)
-                break
-            }
-            let tab = newTab(url: c.url, title: c.title)
-            tab.group = c.group
-            restoreExtras(tab, c)
-            select(tab)
+            if closed.isEmpty { flash("no closed tab") } else { restoreClosed(at: closed.count - 1) }
+        case .closedTabs: closedPalette()
         case .moveTabUp, .moveTabDown:
             guard let c = current else { break }
             // With its neighbour as the sidebar lists them.
@@ -1946,6 +1936,43 @@ final class Browser {
         case .run(let action, let argument): run(action, argument: argument)
         case .failed(let message): flash(message)
         }
+    }
+
+    // MARK: closed tabs
+
+    /// Opens the closed tab at this place of the list again.
+    private func restoreClosed(at i: Int) {
+        guard i >= 0, i < closed.count else { return }
+        let c = closed.remove(at: i)
+        // A once-only site or a page that is open again by now: its tab is shown instead.
+        if let has = singleTab(for: c.url) { _ = showSingle(has); return }
+        if config.noDuplicates, let key = pageKey(c.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
+            closed.insert(c, at: i)
+            _ = showDuplicate(has)
+            return
+        }
+        let tab = newTab(url: c.url, title: c.title)
+        tab.group = c.group
+        restoreExtras(tab, c)
+        select(tab)
+    }
+
+    /// gx: the closed tabs, the one closed last on top. Return opens one again.
+    private func closedPalette() {
+        pickingDownloads = false
+        let none = config.closedTabs == 0 ? "Closed tabs are not kept (Settings, Tabs)" : "No closed tabs"
+        // Each row finds its tab by address and title when picked, as the list may have changed.
+        let rows = closed.isEmpty ? [PaletteItem(title: none, detail: "", run: {})]
+            : closed.reversed().map { c in
+            PaletteItem(title: c.title.isEmpty ? c.url : c.title, detail: c.url) { [weak self] in
+                guard let self, let at = self.closed.lastIndex(where: { $0.url == c.url && $0.title == c.title }) else { return }
+                self.restoreClosed(at: at)
+            }
+        }
+        palette.show(placeholder: "Closed tabs, newest first   Return open again", items: { typed in
+            let words = typed.lowercased().split(separator: " ").map(String.init)
+            return rows.filter { r in words.allSatisfy { (r.title + " " + r.detail).lowercased().contains($0) } }
+        }, fallback: nil)
     }
 
     // MARK: messages

@@ -101,6 +101,8 @@ struct Config: Codable {
     var frameColors: [String: String] = [:]
     /// A longer video goes on where it was after a reload, a restart or a wake from suspension.
     var resumeMedia: Bool = true
+    /// How many closed tabs are kept for `restoreTab` (X) and the list `closedTabs` (gx); 0 keeps none.
+    var closedTabs: Int = 25
     /// Pixels per `j` / `k`.
     var scrollStep: Int = 70
     var smoothScroll: Bool = false
@@ -288,6 +290,7 @@ private struct PartialConfig: Codable {
     var frameWidth: Int?
     var frameColors: [String: String]?
     var resumeMedia: Bool?
+    var closedTabs: Int?
     var scrollStep: Int?
     var smoothScroll: Bool?
     var pageZoom: Double?
@@ -337,6 +340,7 @@ private struct PartialConfig: Codable {
         if let v = frameWidth { c.frameWidth = min(12, max(0, v)) }
         if let v = frameColors { c.frameColors = v }
         if let v = resumeMedia { c.resumeMedia = v }
+        if let v = closedTabs { c.closedTabs = min(500, max(0, v)) }
         if let v = scrollStep { c.scrollStep = max(1, v) }
         if let v = smoothScroll { c.smoothScroll = v }
         if let v = pageZoom { c.pageZoom = min(3, max(0.3, v)) }
