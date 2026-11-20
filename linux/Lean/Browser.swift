@@ -1203,8 +1203,9 @@ final class Browser {
     /// The tab that already shows the page of `url`, if `noDuplicates` is on. Asking for the same
     /// page a second time within a few seconds returns nil: then the second tab is wanted.
     private func duplicate(of url: String, except: Tab? = nil) -> Tab? {
+        // The workspace on screen only: another workspace may have the same page on purpose.
         guard config.noDuplicates, let key = pageKey(url),
-              let has = allTabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
+              let has = tabs.first(where: { $0 !== except && pageKey($0.url) == key }) else { return nil }
         if let r = refusedDuplicate, r.key == key, Date().timeIntervalSince(r.at) < 6 {
             refusedDuplicate = nil
             return nil
@@ -1964,7 +1965,7 @@ final class Browser {
         let c = closed.remove(at: i)
         // A once-only site or a page that is open again by now: its tab is shown instead.
         if let has = singleTab(for: c.url) { _ = showSingle(has); return }
-        if config.noDuplicates, let key = pageKey(c.url), let has = allTabs.first(where: { pageKey($0.url) == key }) {
+        if config.noDuplicates, let key = pageKey(c.url), let has = tabs.first(where: { pageKey($0.url) == key }) {
             closed.insert(c, at: i)
             _ = showDuplicate(has)
             return
