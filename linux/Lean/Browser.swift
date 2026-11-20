@@ -300,7 +300,9 @@ final class Browser {
         }
     }
 
-    private func loadConfig() {
+    /// Reads config.json again. False when it reported a problem in the status line.
+    @discardableResult
+    private func loadConfig() -> Bool {
         let (c, error) = Config.load()
         config = c
         adBlock.apply(enabled: c.adblock, allow: c.adblockAllow)
@@ -320,7 +322,18 @@ final class Browser {
         for t in allTabs { applyZoom(t) }
         refresh()
         scheduleIdle()
-        if let error { flash(error) } else if let themeError { flash(themeError) } else if !bad.isEmpty { flash("unknown actions in keys: " + bad.joined(separator: ", ")) }
+        if let error {
+            flash(error)
+        } else if let themeError {
+            flash(themeError)
+        } else if !bad.isEmpty {
+            flash("unknown actions in keys: " + bad.joined(separator: ", "))
+        } else if let name = c.commands.keys.sorted().first(where: { Config.commandAction(c.commands[$0] ?? "") == nil }) {
+            flash("unknown action in commands: \(name)=\(c.commands[name] ?? "")")
+        } else {
+            return true
+        }
+        return false
     }
 
     // MARK: zoom
@@ -1706,8 +1719,8 @@ final class Browser {
         case .findNext: find(next: true)
         case .findPrev: find(next: false)
         case .reloadConfig:
-            loadConfig()
-            flash("config reloaded")
+            // A problem in the file stays in the status line instead of "config reloaded".
+            if loadConfig() { flash("config reloaded") }
         case .toggleSidebar:
             gtk_widget_set_visible(P(sideColumn), gtk_widget_get_visible(P(sideColumn)) == 0 ? 1 : 0)
             updateStatus()
