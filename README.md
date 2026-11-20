@@ -69,7 +69,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
 | Settings window (`g,`), key overview (`?`), random theme (`gC`) | yes | yes; without the options of what Linux lacks (extensions) |
 | Panes (splits) | yes | yes; the shortcuts are on other Ctrl keys than the Mac's, see below |
-| Workspaces, each in its own colour | yes | yes; a right click on a chip offers rename, close and new in the palette; the tab search names other workspaces without colour |
+| Workspaces, each in its own colour | yes | yes; a right click on a chip offers rename, close and new in the palette; the tab search tags every row with its workspace in the chip's colour |
 | MCP server for Claude Code | yes | yes; `screenshot` gives PNG |
 | Safari extensions (Proton Pass) | yes (macOS 15.4+) | no: WebKitGTK has no extension support |
 | Passbolt hand-off | yes | yes; `passboltApp` is an application name, a .desktop id or a command |
