@@ -16,6 +16,8 @@ protocol ExtensionEvents: AnyObject {
     func performAction(_ name: String) -> String?
     func configuration(for url: String) -> WKWebViewConfiguration?
     func navigating(to url: URL)
+    /// The window of the extension popup while it is open; keys typed meanwhile belong there.
+    var popupWindow: NSWindow? { get }
 }
 
 /// Safari web extensions listed in `extensions`, run by WebKit's own extension support
@@ -229,9 +231,23 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
         guard let pop = action.popupPopover, let view = nsWindow()?.contentView else { completionHandler(nil); return }
         let b = view.bounds
         pop.show(relativeTo: NSRect(x: b.maxX - 40, y: b.maxY - 4, width: 1, height: 1), of: view, preferredEdge: .minY)
-        pop.contentViewController?.view.window?.makeKey()
-        if let wv = action.popupWebView { pop.contentViewController?.view.window?.makeFirstResponder(wv) }
+        popover = pop
+        let wv = action.popupWebView
+        func focus() {
+            pop.contentViewController?.view.window?.makeKey()
+            if let wv { pop.contentViewController?.view.window?.makeFirstResponder(wv) }
+        }
+        focus()
+        // Once more after the key that opened it is done: Lean's window could take the keys back.
+        DispatchQueue.main.async { focus() }
         completionHandler(nil)
+    }
+
+    private weak var popover: NSPopover?
+
+    var popupWindow: NSWindow? {
+        guard let p = popover, p.isShown else { return nil }
+        return p.contentViewController?.view.window
     }
 
     /// Messages for the extension's own app. Dropped unread; extensions fall back without them.

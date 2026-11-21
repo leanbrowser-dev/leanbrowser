@@ -1776,6 +1776,20 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func handleKey(_ e: NSEvent) -> NSEvent? {
+        // The extension popup (gl) is open but a key still came to Lean's window: it belongs to
+        // the popup (Proton Pass's search), not to the page behind it.
+        var popup: NSWindow?
+        extensions { popup = $0.popupWindow }
+        if let popup, e.window === window {
+            popup.makeKey()
+            if let moved = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: e.modifierFlags,
+                                            timestamp: e.timestamp, windowNumber: popup.windowNumber, context: nil,
+                                            characters: e.characters ?? "", charactersIgnoringModifiers: e.charactersIgnoringModifiers ?? "",
+                                            isARepeat: e.isARepeat, keyCode: e.keyCode) {
+                popup.sendEvent(moved)
+            }
+            return nil
+        }
         guard e.window === window, window.attachedSheet == nil else { return e }
         // The notepad has its own keys; only Ctrl+Tab stays Lean's.
         if note.hasFocus, e.keyCode != 48 || !e.modifierFlags.contains(.control) { return e }
