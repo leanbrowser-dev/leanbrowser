@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lean | Privacy</title>
-<meta name="description" content="What the Lean website and the alpha request store, and how to have it removed.">
+<meta name="description" content="What the Lean website, the alpha request, the browser and Lean's social media posting store, and how to have it removed.">
 <link rel="canonical" href="https://www.leanbrowser.dev/privacy">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1d2021">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lean">
 <meta property="og:title" content="Lean | Privacy">
-<meta property="og:description" content="What the Lean website and the alpha request store, and how to have it removed.">
+<meta property="og:description" content="What the Lean website, the alpha request, the browser and Lean's social media posting store, and how to have it removed.">
 <meta property="og:url" content="https://www.leanbrowser.dev/privacy">
 <meta property="og:image" content="https://www.leanbrowser.dev/card.png">
 <meta property="og:image:width" content="1200">
@@ -19,7 +19,7 @@
 <meta property="og:image:alt" content="Lean, a browser with nothing in the way">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Lean | Privacy">
-<meta name="twitter:description" content="What the Lean website and the alpha request store, and how to have it removed.">
+<meta name="twitter:description" content="What the Lean website, the alpha request, the browser and Lean's social media posting store, and how to have it removed.">
 <meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -70,7 +70,19 @@
 
   <h2>The browser itself</h2>
   <p>Lean sends nothing to its maker: no usage data, no crash reports, no update checks. Its
-  config, session and token stay in <code>~/.config/lean</code> on your Mac.</p>
+  config, session and token stay in <code>~/.config/lean</code> on your computer.</p>
+  <p>With ad blocking on (the default), Lean downloads the EasyList and EasyPrivacy lists from
+  easylist.to on the first start and then once a week. That server sees your IP address, as with
+  any download; nothing else is sent.</p>
+
+  <h2>Lean on social media</h2>
+  <p>News about Lean is posted to Bluesky, LinkedIn, X and Instagram with a small posting tool that
+  runs on the maker's own computer. It signs in only to Lean's and the maker's own accounts, and
+  uses that access only to publish posts the maker wrote. The logins are kept in the computer's
+  keychain and are not shared with anyone.</p>
+  <p>The tool does not read, collect or store data about other people: no followers, contacts,
+  messages or profiles. What happens on those networks when you follow or reply to Lean is
+  governed by their own privacy policies.</p>
 </main>
 <footer>
   <span>Built in Austria by one person <a class="quiet-link" href="/imprint" rel="nofollow">Imprint</a></span>
