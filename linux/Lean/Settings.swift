@@ -431,7 +431,7 @@ final class Settings {
             ("Keep alive", text(c.keepAlive.joined(separator: ", ")) { [weak self] v in
                 self?.set("keepAlive", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             }),
-            ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs.")),
+            ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs. Write the host the site really runs on, as the address bar shows it: Gmail is mail.google.com, not gmail.com.")),
             ("Only once", text(c.singleTab.joined(separator: ", ")) { [weak self] v in
                 self?.set("singleTab", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             }),

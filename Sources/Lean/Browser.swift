@@ -31,6 +31,10 @@ final class Tab {
     var resumable: [WKFrameInfo] = []
     /// `playPause` stopped something only WebKit saw playing (see `playingByWebKit`).
     var pausedUnseen = false
+    /// Whether the web view is set up to run on off screen (`keepAlive`); nil while suspended.
+    var keptAlive: Bool?
+    /// When the page of this `keepAlive` tab was last loaded again after its process ended.
+    var revived = Date.distantPast
     /// Where a longer video in this tab was, so a reload or restart returns to it.
     var mediaPosition: (url: String, time: Double, duration: Double)?
 
@@ -106,6 +110,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     let note = NotePanel()
     private var noteWidth: NSLayoutConstraint!
     private let container = NSView()
+    /// Holds the off-screen web views of `keepAlive` tabs; see `updateKeepAlive`.
+    private let parking = ParkingView()
     private let status = NSTextField(labelWithString: "")
     private let palette = Palette(frame: .zero)
     /// Find-in-page field; takes the place of the status line while it is open.
@@ -482,6 +488,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             palette.heightAnchor.constraint(equalToConstant: 380)
         ])
 
+        // Behind the page, the same size, so a parked page keeps its layout for when it is shown.
+        parking.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(parking, positioned: .below, relativeTo: container)
+        NSLayoutConstraint.activate([
+            parking.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            parking.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            parking.topAnchor.constraint(equalTo: container.topAnchor),
+            parking.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+
         // Drag handle over the border between sidebar and page; above the page so it gets the mouse.
         let handle = SidebarHandle()
         handle.translatesAutoresizingMaskIntoConstraints = false
@@ -588,6 +604,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         for t in allTabs {
             t.webView?.underPageBackgroundColor = theme.background
             applyZoom(t)
+            updateKeepAlive(t)
         }
         installScripts()
         applyPaint()
@@ -611,7 +628,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
         for t in allTabs where !isVisible(t) && t.lastUsed < limit && t.playing.isEmpty && !config.keepsAlive(t.url) {
-            if let wv = t.webView, !wv.isLoading { suspend(t); changed = true }
+            if let wv = t.webView, !wv.isLoading {
+                suspend(t, why: "not shown for \(config.autoSuspendMinutes) min (autoSuspendMinutes)")
+                changed = true
+            }
         }
         if changed { refresh() }
     }
@@ -818,6 +838,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             wv.observe(\.url) { [weak self, weak tab] view, _ in
                 guard let self, let tab else { return }
                 if let u = view.url?.absoluteString { tab.took(u) }
+                self.updateKeepAlive(tab)
                 self.applyZoom(tab)
                 self.updateJira(tab, force: false)
                 self.extensions { $0.changed(tab) }
@@ -848,14 +869,51 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
     }
 
-    private func suspend(_ tab: Tab) {
+    /// WebKit suspends the page process of a web view that is not visible for four minutes (and
+    /// takes no setting for it): its scripts stop, so a chat gets no messages and a dashboard no
+    /// updates until the tab is shown again and catches up, which looks as if it reloaded. A web
+    /// view counts as visible while it is in the window, whatever covers it. So the off-screen web
+    /// views of `keepAlive` tabs wait in `parking`, an invisible view behind the page that lets
+    /// clicks through, and their pages run on as in a background tab of other browsers. They also
+    /// keep running while the window is covered by other windows (not when it is minimized).
+    /// Called after every change of what is on screen, on a new address and on config load.
+    private func updateKeepAlive(_ tab: Tab) {
         guard let wv = tab.webView else { return }
+        let keep = config.keepsAlive(tab.url)
+        if keep != tab.keptAlive {
+            tab.keptAlive = keep
+            // Private: WebKit otherwise treats every page of a covered window as hidden.
+            let sel = Selector(("_setWindowOcclusionDetectionEnabled:"))
+            if wv.responds(to: sel) {
+                typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+                unsafeBitCast(wv.method(for: sel), to: Setter.self)(wv, sel, !keep)
+            }
+        }
+        if keep, wv.superview == nil {
+            wv.frame = parking.bounds
+            parking.addSubview(wv)
+        } else if !keep, wv.superview === parking {
+            wv.removeFromSuperview()
+        }
+    }
+
+    /// `updateKeepAlive` for every live tab: a web view that just went off screen goes to `parking`.
+    private func parkKeptAlive() {
+        for t in allTabs where t.webView != nil { updateKeepAlive(t) }
+    }
+
+    /// Drops the tab's web view and its page process; the tab loads again when it is shown. `why`
+    /// goes into the messages (g<) for a tab that is put to sleep without being asked to.
+    private func suspend(_ tab: Tab, why: String? = nil) {
+        guard let wv = tab.webView else { return }
+        if let why { log(displayTitle(tab) + ": suspended, " + why + "; reloads when shown") }
         // The state of the error page is worth nothing; without it, waking loads the address again.
         tab.interactionState = tab.failedURL == nil ? wv.interactionState : nil
         if let u = wv.url?.absoluteString { tab.took(u) }
         tab.observers = []
         take(wv)
         tab.webView = nil
+        tab.keptAlive = nil
         tab.waitingSince = nil
         tab.unresponsive = false
         tab.playing = [:]
@@ -962,7 +1020,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // So does one that `playPause` stopped, or it could not start again, and the sites in `keepAlive`.
         var live = allTabs.filter { $0.webView != nil && !isVisible($0) && $0.playing.isEmpty && $0.resumable.isEmpty && !$0.pausedUnseen && !config.keepsAlive($0.url) }.sorted { $0.lastUsed < $1.lastUsed }
         while live.count + panes.count > config.liveTabs, !live.isEmpty {
-            suspend(live.removeFirst())
+            suspend(live.removeFirst(), why: "more than \(config.liveTabs) live tabs (liveTabs)")
         }
     }
 
@@ -983,6 +1041,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         show(tab, in: focused)
         markFocusedPane()
         enforceLimit()
+        parkKeptAlive()
         insertForced = false
         mode = .normal
         keys.reset()
@@ -1004,14 +1063,20 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         progress.isHidden = false
     }
 
-    /// Shows a short note in the status line for two seconds.
     /// The last messages of the status line, oldest first, for `messages`.
     private var messageLog: [(at: Date, text: String)] = []
     private var pickingMessages = false
 
-    private func flash(_ text: String) {
+    /// Puts a note into the list of `messages` (g<) without showing it: for what happens to tabs
+    /// in the background, which would cover the status line of the tab on screen.
+    private func log(_ text: String) {
         messageLog.append((Date(), text))
         if messageLog.count > 100 { messageLog.removeFirst() }
+    }
+
+    /// Shows a short note in the status line for two seconds.
+    private func flash(_ text: String) {
+        log(text)
         message = text
         updateStatus()
         flashTimer?.invalidate()
@@ -2293,16 +2358,43 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        processEnded(webView, why: "page process ended")
+    }
+
+    /// Private WebKit delegate call that says why the page's process ended; WebKit calls it
+    /// instead of the public one above when it is there. 0 is too much memory, 1 too much CPU in
+    /// the background, 2 asked for by Lean, 3 a crash or a kill by macOS (memory pressure).
+    @objc(_webView:webContentProcessDidTerminateWithReason:)
+    func webProcessEnded(_ webView: WKWebView, reason: Int) {
+        let why = [0: "page process used too much memory, ended by WebKit",
+                   1: "page process used too much CPU in the background, ended by WebKit",
+                   2: "page process ended",
+                   3: "page process crashed or was ended by macOS"][reason] ?? "page process ended (reason \(reason))"
+        processEnded(webView, why: why)
+    }
+
+    private func processEnded(_ webView: WKWebView, why: String) {
         guard let tab = tab(for: webView) else { return }
-        // A crashed page stays blank otherwise. Reload the visible tab, put others to sleep.
+        // A crashed page stays blank otherwise. Reload the tabs on screen and those of `keepAlive`
+        // sites (at most once a minute, should a page crash again and again), put others to sleep.
         suspend(tab)
         tab.interactionState = nil
         tab.unresponsive = false
-        if tab === current {
+        if !isVisible(tab), config.keepsAlive(tab.url), Date().timeIntervalSince(tab.revived) > 60 {
+            tab.revived = Date()
+            wake(tab)
+            updateKeepAlive(tab)
+            log(displayTitle(tab) + ": " + why + "; loaded again in the background (keepAlive)")
+            refresh()
+        } else if tab === current {
             select(tab)
-            flash("page crashed, reloaded")
+            flash(displayTitle(tab) + ": " + why + "; reloaded")
+        } else if let pane = panes.first(where: { $0.tab === tab }) {
+            show(tab, in: pane)
+            log(displayTitle(tab) + ": " + why + "; reloaded")
+            refresh()
         } else {
-            if let pane = panes.first(where: { $0.tab === tab }) { show(tab, in: pane) }
+            log(displayTitle(tab) + ": " + why + "; reloads when shown")
             refresh()
         }
     }
@@ -2902,6 +2994,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             markFocusedPane()
             refresh()
         }
+        parkKeptAlive()
     }
 
     /// Moves the focus to the nearest pane in a direction (dy -1 is up).
@@ -3064,6 +3157,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         } else {
             refresh()
         }
+        parkKeptAlive()
         flash("moved to " + workspaces[i].name)
     }
 
@@ -3634,6 +3728,19 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         message = "download failed: " + error.localizedDescription
         updateStatus()
     }
+}
+
+/// Invisible view behind the page that holds the web views of `keepAlive` tabs while they are
+/// off screen, so WebKit keeps their pages running. Lets every click through.
+final class ParkingView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        alphaValue = 0
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func resizeSubviews(withOldSize oldSize: NSSize) { for v in subviews { v.frame = bounds } }
+    override func accessibilityIsIgnored() -> Bool { true }
 }
 
 /// Overlay of the `kittens` action; lets every click through.

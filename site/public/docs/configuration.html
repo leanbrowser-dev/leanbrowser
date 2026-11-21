@@ -82,7 +82,7 @@ runs with the default settings until the file is fixed; the file itself is left 
 </tr></thead><tbody>
 <tr><td><code>liveTabs</code></td><td><code>8</code></td><td>tabs that stay awake</td></tr>
 <tr><td><code>autoSuspendMinutes</code></td><td><code>0</code></td><td>puts tabs to sleep after this time; 0 is off</td></tr>
-<tr><td><code>keepAlive</code></td><td><code>[]</code></td><td>sites whose tabs are never put to sleep, such as <code>["web.whatsapp.com", "youtube.com"]</code>; a domain covers its subdomains</td></tr>
+<tr><td><code>keepAlive</code></td><td><code>[]</code></td><td>sites whose tabs are never put to sleep, such as <code>["web.whatsapp.com", "youtube.com"]</code>; a domain covers its subdomains. Write the host the site really runs on: Gmail is <code>mail.google.com</code>, not <code>gmail.com</code>. On the Mac their pages keep running off screen</td></tr>
 <tr><td><code>noDuplicates</code></td><td><code>false</code></td><td>opening a page that is open already in the same workspace (the same Jira issue, or the same address) shows its tab; opening it again right away makes the second tab</td></tr>
 <tr><td><code>singleTab</code>, <code>singleTabOn</code></td><td><code>[]</code>, <code>true</code></td><td>sites that are to be open in one tab only, such as <code>["web.whatsapp.com"]</code>; opening one again shows its tab</td></tr>
 <tr><td><code>closedTabs</code></td><td><code>25</code></td><td>how many closed tabs are kept for <kbd>X</kbd> and the list on <kbd>gx</kbd>, 0 to 500; 0 keeps none</td></tr>

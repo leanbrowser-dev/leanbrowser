@@ -223,8 +223,14 @@ A config usually names internal hosts; think before putting it into a public rep
   so in the status line. A link the page itself follows and tabs restored at start are not checked. `singleTabOn: false`
   turns the rule off and keeps the list.
 - `keepAlive` -- sites whose tabs are never suspended, such as `["web.whatsapp.com", "youtube.com"]`. A domain covers its
-  subdomains; an entry with a slash matches as part of the address (`"example.com/chat"`). Such tabs stay live once
-  they were opened, in addition to `liveTabs`; each costs its memory. After a restart a tab loads when first selected.
+  subdomains; an entry with a slash matches as part of the address (`"example.com/chat"`). Write the host the site
+  really runs on, as the address bar shows it: Gmail is `mail.google.com` (or `google.com`), not `gmail.com`. Such tabs
+  stay live once they were opened, in addition to `liveTabs`; each costs its memory. On the Mac their pages also keep
+  running off screen and while the window is covered: otherwise WebKit freezes the page of a tab that was not shown
+  for four minutes, and a chat or dashboard catches up only when shown again, which looks like a reload. Such a page
+  counts as visible for itself (not as focused), so it also keeps drawing and costs some CPU. After a restart a tab loads when first selected.
+  When a tab loses its page without being asked (suspended by `liveTabs` or `autoSuspendMinutes`, or its page process
+  ended by the system), the reason is in the messages (`g<`).
 - `closedTabs` -- how many closed tabs are kept for `X` and the list on `gx`, 0 to 500, default
   25; 0 keeps none. They are kept over a restart. Also in Settings, Tabs.
 - `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".

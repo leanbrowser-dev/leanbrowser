@@ -22,6 +22,8 @@ final class Tab {
     var playingSince = Date.distantPast
     /// `playPause` stopped it; it can start again and stays alive until then.
     var paused = false
+    /// When the page of this `keepAlive` tab was last loaded again after its process ended.
+    var revived = Date.distantPast
     /// Where a longer video in this tab was, so a reload or restart returns to it.
     var mediaPosition: (url: String, time: Double, duration: Double)?
     /// The Jira issue the tab shows and its last known status (name, colour).
@@ -650,6 +652,19 @@ final class Browser {
             self.refresh()
             if tab.unresponsive, tab === self.current { self.flash("page not responding: gX or Ctrl+Shift+R restarts it") }
         }
+        // The page's process ended (crash, out of memory). The view would stay blank: a tab on
+        // screen loads again, another one is suspended and loads when shown. Not when Lean ended
+        // it itself (restart), which takes care of the tab.
+        onInt(v, "web-process-terminated") { [weak self, weak tab] reason in
+            guard let self, let tab, reason != WEBKIT_WEB_PROCESS_TERMINATED_BY_API.rawValue else { return }
+            let why = reason == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT.rawValue
+                ? "page process used too much memory, ended by WebKit" : "page process crashed or was ended by the system"
+            // Not from inside the signal of the view that is being thrown away.
+            _ = after(0) { [weak self, weak tab] in
+                guard let self, let tab, tab.view == v else { return }
+                self.processEnded(tab, why: why)
+            }
+        }
         // Pages open tabs only after a click; Ctrl+click and middle click open a new tab.
         onCreate(v) { [weak self] action in
             guard let self, let action, webkit_navigation_action_is_user_gesture(P(action)) != 0,
@@ -691,11 +706,16 @@ final class Browser {
         let live = allTabs.filter { $0.view != nil && $0 !== current && !panes.isVisible($0) && !config.keepsAlive($0.url) && $0.playing.isEmpty && !$0.paused }
         let over = live.count + panes.count - max(1, config.liveTabs)
         guard over > 0 else { return }
-        for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(over) { suspend(tab) }
+        for tab in live.sorted(by: { $0.shown < $1.shown }).prefix(over) {
+            suspend(tab, why: "more than \(config.liveTabs) live tabs (liveTabs)")
+        }
     }
 
-    private func suspend(_ tab: Tab) {
+    /// Drops the tab's web view and its page process; the tab loads again when it is shown. `why`
+    /// goes into the messages (g<) for a tab that is put to sleep without being asked to.
+    private func suspend(_ tab: Tab, why: String? = nil) {
         guard let v = tab.view else { return }
+        if let why { log((tab.title.isEmpty ? tab.url : tab.title) + ": suspended, " + why + "; reloads when shown") }
         tab.history = History(v)
         tab.view = nil
         tab.loading = false
@@ -722,6 +742,31 @@ final class Browser {
         flash("tab restarted")
     }
 
+    /// A tab whose page process ended: see `web-process-terminated` in `liveView`.
+    private func processEnded(_ tab: Tab, why: String) {
+        let name = tab.title.isEmpty ? tab.url : tab.title
+        suspend(tab)
+        // A fresh start, as on the Mac and after a restart.
+        tab.history = nil
+        // A `keepAlive` site loads again at once (at most once a minute, should it crash again and again).
+        if tab !== current, !panes.isVisible(tab), config.keepsAlive(tab.url), Date().timeIntervalSince(tab.revived) > 60 {
+            tab.revived = Date()
+            _ = liveView(tab)
+            log(name + ": " + why + "; loaded again in the background (keepAlive)")
+            refresh()
+        } else if tab === current {
+            select(tab)
+            flash(name + ": " + why + "; reloaded")
+        } else if let pane = panes.pane(showing: tab) {
+            panes.show(tab, view: liveView(tab), in: pane)
+            log(name + ": " + why + "; reloaded")
+            refresh()
+        } else {
+            log(name + ": " + why + "; reloads when shown")
+            refresh()
+        }
+    }
+
     /// `autoSuspendMinutes`: once a minute, tabs not shown for that long give up their web view.
     private func scheduleIdle() {
         cancelIdle?()
@@ -740,7 +785,7 @@ final class Browser {
         var changed = false
         for t in allTabs where t !== current && !panes.isVisible(t) && t.view != nil && !t.loading && t.shown < limit
             && !config.keepsAlive(t.url) && t.playing.isEmpty && !t.paused {
-            suspend(t)
+            suspend(t, why: "not shown for \(config.autoSuspendMinutes) min (autoSuspendMinutes)")
             changed = true
         }
         if changed { refresh() }
@@ -1164,10 +1209,16 @@ final class Browser {
     /// The last messages of the status line, oldest first, for `messages` (g<).
     private var messageLog: [(at: Date, text: String)] = []
 
-    /// A short message in the status line.
-    func flash(_ s: String) {
+    /// Puts a note into the list of `messages` (g<) without showing it: for what happens to tabs
+    /// in the background, which would cover the status line of the tab on screen.
+    func log(_ s: String) {
         messageLog.append((Date(), s))
         if messageLog.count > 100 { messageLog.removeFirst() }
+    }
+
+    /// A short message in the status line.
+    func flash(_ s: String) {
+        log(s)
         flashText = s
         cancelFlash?()
         cancelFlash = after(3) { [weak self] in self?.flashText = nil; self?.updateStatus() }
