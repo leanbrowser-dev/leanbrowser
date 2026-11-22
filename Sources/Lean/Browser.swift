@@ -222,7 +222,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         config.adblockAllow = list
         Config.set("adblockAllow", list)
         flash(wasAllowed ? "Blocking ads on \(host) again …" : "Allowing ads on \(host) …")
-        adBlock.apply(enabled: true, allow: list) { [weak self, weak tab] in
+        adBlock.apply(enabled: true, allow: config.adblockExceptions(list)) { [weak self, weak tab] in
             tab?.webView?.reload()
             self?.flash(wasAllowed ? "Ads blocked on \(host)" : "Ads allowed on \(host); ga blocks them again")
         }
@@ -539,7 +539,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         badges.removeAll()
         if !sidebarScroll.isHidden { sidebarWidth.constant = CGFloat(max(120, c.sidebarWidth)) }
         let bad = keys.setBindings(c.keys)
-        adBlock.apply(enabled: c.adblock, allow: c.adblockAllow)
+        adBlock.apply(enabled: c.adblock, allow: c.adblockExceptions(c.adblockAllow))
         let (loaded, themeError) = Theme.load(c.theme)
         theme = loaded
         applyTheme()

@@ -176,6 +176,7 @@ A config usually names internal hosts; think before putting it into a public rep
 - `adblockAllow` -- sites on which nothing is blocked, such as `["example.com"]` (subdomains
   included). `ga` adds and removes the current site.
 - `adblockYouTube` -- skip YouTube's video ads (on; needs `adblock`). See "Ad blocking" below.
+- `adblockOnYouTube` -- let the lists block on YouTube too (off: YouTube stops playback when it notices an ad blocker; the video ads are skipped instead). See "Ad blocking" below.
 - `downloadsByGroup` -- a download from a tab in a project group goes to a folder named after the
   group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
   itself. `projects[].downloads` gives a group its own folder instead (`"~/Work/AUA/Downloads"`).
@@ -548,6 +549,9 @@ schedule and the per-site switch are shared in `Sources/Core/AdBlockLists.swift`
   YouTube. It follows YouTube's player markup and can stop working when YouTube changes it;
   YouTube's terms do not allow skipping its ads this way. A changed setting applies to pages
   loaded afterwards.
+- **The lists leave YouTube alone** (youtube.com, youtube-nocookie.com): YouTube stops playback
+  with "Ad blockers violate YouTube's Terms of Service" when it notices blocked requests, so there
+  only the script above skips the video ads. `"adblockOnYouTube": true` blocks there as well.
 - **What is not blocked:** the parts of the lists WebKit cannot express: regular expressions,
   script and HTML filters, procedural selectors. About 1,300 of 136,000 lines are left out.
 - **Files:** `~/Library/Caches/Lean/adblock` (Linux: `~/.cache/lean/adblock`, or under

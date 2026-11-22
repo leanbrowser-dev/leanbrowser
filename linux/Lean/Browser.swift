@@ -329,7 +329,7 @@ final class Browser {
     private func loadConfig() -> Bool {
         let (c, error) = Config.load()
         config = c
-        adBlock.apply(enabled: c.adblock, allow: c.adblockAllow)
+        adBlock.apply(enabled: c.adblock, allow: c.adblockExceptions(c.adblockAllow))
         let (colors, themeError) = ThemeFile.load(c.theme, systemIsDark: Browser.systemIsDark)
         theme = colors
         installScripts()
@@ -1916,7 +1916,7 @@ final class Browser {
         config.adblockAllow = list
         Config.set("adblockAllow", list)
         flash(wasAllowed ? "Blocking ads on \(host) again …" : "Allowing ads on \(host) …")
-        adBlock.apply(enabled: true, allow: list) { [weak self, weak tab] in
+        adBlock.apply(enabled: true, allow: config.adblockExceptions(list)) { [weak self, weak tab] in
             if let v = tab?.view { webkit_web_view_reload(P(v)) }
             self?.flash(wasAllowed ? "Ads blocked on \(host)" : "Ads allowed on \(host); ga blocks them again")
         }

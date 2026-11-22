@@ -135,6 +135,14 @@ struct Config: Codable {
     var adblockAllow: [String] = []
     /// Skip YouTube's own video ads, which no list can block. Needs `adblock`.
     var adblockYouTube: Bool = true
+    /// Block on YouTube too (off): YouTube stops playback when it notices blocked requests, so the
+    /// content blocker leaves youtube.com alone and the YouTube script skips its video ads instead.
+    var adblockOnYouTube: Bool = false
+    /// The sites the content blocker leaves alone: `list` (normally `adblockAllow`), plus YouTube
+    /// unless `adblockOnYouTube`.
+    func adblockExceptions(_ list: [String]) -> [String] {
+        adblockOnYouTube ? list : list + ["youtube.com", "youtube-nocookie.com"]
+    }
     /// Whether the YouTube script is to be injected: both settings on and YouTube not in `adblockAllow`.
     var skipsYouTubeAds: Bool {
         adblock && adblockYouTube && !adblockAllow.contains { $0.lowercased().hasSuffix("youtube.com") }
