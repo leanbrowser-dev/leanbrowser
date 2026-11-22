@@ -91,7 +91,7 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
     }
 
     /// Loads every configured extension. Runs after the window is up, off the start-up path.
-    func start(paths: [String]) {
+    func start(paths: [String], inspectable: Bool = false) {
         let report = self.report
         self.report = { NSLog("Lean: %@", $0); report($0) }
         for path in paths {
@@ -112,6 +112,9 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
                     ctx.baseURL = URL(string: "webkit-extension://\(uuid)/")!
                     for p in ext.requestedPermissions { ctx.setPermissionStatus(.grantedExplicitly, for: p) }
                     for m in ext.allRequestedMatchPatterns { ctx.setPermissionStatus(.grantedExplicitly, for: m) }
+                    // `extensionsInspectable`: the extension's background page and popup show up in
+                    // Safari's Develop menu under Lean, for finding out why something fails. Off by default.
+                    ctx.isInspectable = inspectable
                     try controller.load(ctx)
                     contexts.append(ctx)
                     NSLog("Lean: extension loaded: %@", ext.displayName ?? path)

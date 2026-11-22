@@ -3585,7 +3585,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             h.loadURL = { [weak self] t, u in self?.navigate(t, to: u.absoluteString) }
             h.report = { [weak self] text in self?.flash(text) }
             h.isOff = { [weak self] url in self?.extensionsOff(url) ?? false }
-            h.start(paths: config.extensions)
+            h.start(paths: config.extensions, inspectable: config.extensionsInspectable)
         }
     }
 

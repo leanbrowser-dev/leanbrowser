@@ -151,6 +151,8 @@ struct Config: Codable {
     /// (every address that belongs to a project), the name of a project or of a mark from
     /// `environments` (`TEST`, `LOCAL`), a domain, or a part of an address with a slash in it.
     var extensionsOff: [String] = []
+    /// Extensions can be inspected with Safari's Develop menu (background page, popup); for debugging.
+    var extensionsInspectable: Bool = false
     /// Safari web extensions to load (macOS 15.4 and later): paths to an app that contains one,
     /// such as "/Applications/Proton Pass for Safari.app", or to the .appex itself. Read at start.
     var extensions: [String] = []
@@ -315,8 +317,10 @@ private struct PartialConfig: Codable {
     var adblock: Bool?
     var adblockAllow: [String]?
     var adblockYouTube: Bool?
+    var adblockOnYouTube: Bool?
     var extensions: [String]?
     var extensionsOff: [String]?
+    var extensionsInspectable: Bool?
     var passboltUrl: String?
     var passboltApp: String?
     var passboltProfile: String?
@@ -365,8 +369,10 @@ private struct PartialConfig: Codable {
         if let v = adblock { c.adblock = v }
         if let v = adblockAllow { c.adblockAllow = v }
         if let v = adblockYouTube { c.adblockYouTube = v }
+        if let v = adblockOnYouTube { c.adblockOnYouTube = v }
         if let v = extensions { c.extensions = v }
         if let v = extensionsOff { c.extensionsOff = v }
+        if let v = extensionsInspectable { c.extensionsInspectable = v }
         if let v = passboltUrl { c.passboltUrl = v }
         if let v = passboltApp { c.passboltApp = v }
         if let v = passboltProfile { c.passboltProfile = v }

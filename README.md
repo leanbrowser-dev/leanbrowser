@@ -242,6 +242,7 @@ A config usually names internal hosts; think before putting it into a public rep
 - `extensionsOff` -- where extensions get no access, so a password manager shows nothing there, such as
   `["projects", "TEST", "LOCAL", "example.com"]`: `projects` (every address that belongs to a project), a project's
   name, a mark from `environments`, a domain, or a part of an address with a slash in it.
+- `extensionsInspectable` -- off. On, the extensions' background pages and popups appear in Safari's Develop menu under Lean (Safari > Settings > Advanced > Show features for web developers), to see why an extension fails. Only for debugging; read at start.
 - `keys` -- key sequence to action. Notation: `j`, `gg`, `G`, `<C-d>`, `<Space>`, `<C-Tab>`, `<C-S-Tab>`.
   Entries are merged over the defaults; map a sequence to `"none"` to unbind it.
 - `commands` -- command typed after `:` to action, see "Command line". Merged over the defaults;
@@ -645,7 +646,13 @@ How it is set up, and what it means:
   systems. Lean takes the access away before such a page loads, so the extension's scripts do not run there
   and its icon does not appear in login fields. WebKit keeps access per host: if one host has addresses inside
   and outside a project, the address loaded last decides for that host. A change applies to pages loaded after it.
-- Not on Linux: WebKitGTK has no extension support. Passkeys still do not work.
+- **Passkeys work through Proton Pass** (tested 22.11.2026 on webauthn.io, user verification
+  included): Proton's script in the page takes the site's passkey request and answers from the
+  vault. Proton Pass must be **unlocked** first: a locked Proton cannot ask for its PIN in that
+  moment, and the site reports "not allowed". Open it with `gl`, unlock, then sign in. Without
+  Proton (or on a site in `extensionsOff`) there are no passkeys: WebKit's own passkey support
+  needs a permission Apple grants to few browsers.
+- Not on Linux: WebKitGTK has no extension support, so no Proton Pass and no passkeys.
 
 ## Passbolt (hand-off, no vault access)
 
@@ -711,7 +718,7 @@ Left out of the browser so far:
 
 | # | Topic | State |
 | --- | --- | --- |
-| 1 | Passkeys | web views get them only with a permission Apple grants to few browsers |
+| 1 | Passkeys without Proton Pass | web views get them only with a permission Apple grants to few browsers; through Proton Pass they work (see Extensions and Proton Pass) |
 | 2 | Chrome extensions (including Passbolt's) | cannot be loaded; Safari extensions can |
 | 3 | History | none; `X` reopens the last 25 closed tabs |
 | 4 | Bookmarks | none; quick-launch entries in the config take their place |
