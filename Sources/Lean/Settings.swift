@@ -458,7 +458,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
             }),
             ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs. Write the host the site really runs on, as the address bar shows it: Gmail is mail.google.com, not gmail.com.")),
             ("", check("Do not open the same page twice", c.noDuplicates) { [weak self] v in self?.set("noDuplicates", v) }),
-            ("", note("Opening a Jira issue or an address that is open already shows its tab. Opening it again right away makes the second tab. Tabs that show a page twice have a ⧉ in the sidebar; :dedupe closes the extra ones.")),
+            ("", note("Opening a Jira issue or an address that is open already shows its tab. Opening it again right away makes the second tab. Tabs that show a page twice have a ⧉ in the sidebar; :dedupe closes the extra ones, :dedupe ws over all workspaces.")),
             ("Only once", text(c.singleTab.joined(separator: ", ")) { [weak self] v in
                 self?.set("singleTab", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             }),

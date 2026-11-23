@@ -214,11 +214,12 @@ A config usually names internal hosts; think before putting it into a public rep
   part after `#` (a route such as `#/list` counts). In the part after `?`, a number against caching (`_dc`, `_`) and
   a parameter without a value do not count either, so `/admin/` and `/admin/?_dc=17&perspective=` are one page. It covers `t`, `o`, quick-launch entries, clicked links that open a tab,
   Cmd-click, `X` and Claude Code's `open_url`. Each workspace counts for itself: the same page may be open in two
-  workspaces, and `:dedupe` and the `⧉` look at the workspace on screen only. Opening the page again within a few seconds makes the
+  workspaces, and `:dedupe` and the `⧉` look at the workspace on screen only; `:dedupe ws` looks at all workspaces together. Opening the page again within a few seconds makes the
   second tab. Not covered: a link followed inside a tab, and tabs restored at start.
   With or without the setting, tabs that show a page twice carry a `⧉` in the sidebar (`duplicate` in `list_tabs`), and
   `:dedupe` closes the extra ones: of each page the tab on screen stays, else a live one, else the one used last; `X`
-  brings a closed one back. On Linux the sign is `◫`, as `⧉` is missing from common Linux fonts.
+  brings a closed one back. `:dedupe ws` does so over all workspaces: of a page open in several, the tab in the workspace on
+  screen stays. A workspace hidden with `:wshide` is left alone while it is off screen. On Linux the sign is `◫`, as `⧉` is missing from common Linux fonts.
 - `singleTab` -- sites that are to be open in one tab only, such as `["web.whatsapp.com"]`, written like `keepAlive`. Opening
   one that is open already (`t`, `o`, a quick-launch entry, Cmd-click, `X`, Claude Code's `open_url`) shows its tab and says
   so in the status line. A link the page itself follows and tabs restored at start are not checked. `singleTabOn: false`
@@ -371,7 +372,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:closed` `:recent` | closedTabs |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
-| `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice) |
+| `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice; `:dedupe ws` over all workspaces) |
 | `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
 | `:b` `:ls` `:buffers` `:tabs` | tabSearch |
 | `:u` `:undo` | restoreTab |

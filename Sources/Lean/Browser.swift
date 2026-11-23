@@ -793,18 +793,30 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// Closes the extra tabs of pages that are open more than once. Of each page the tab on
-    /// screen stays, else a live one, else the one used last.
-    private func closeDuplicates() {
+    /// screen stays, else a live one, else the one used last. `scope` "ws" looks at all
+    /// workspaces together; there a tab of the workspace on screen stays before a live one elsewhere.
+    private func closeDuplicates(_ scope: String = "") {
+        let scope = scope.trimmingCharacters(in: .whitespaces).lowercased()
+        guard scope.isEmpty || scope == "ws" else { flash(":dedupe takes ws for all workspaces, or nothing"); return }
+        // Without `ws` the workspace on screen only: another workspace may have the same page on purpose.
+        var pool = tabs
+        if scope == "ws" {
+            // A workspace kept out of the tab search is kept out of this as well.
+            for (i, w) in workspaces.enumerated() where i != workspaceIndex && !w.hidden { pool += w.tabs }
+        }
+        let here = Set(tabs.map { ObjectIdentifier($0) })
         var byPage: [String: [Tab]] = [:]
-        // The workspace on screen only: another workspace may have the same page on purpose.
-        for t in tabs { if let k = pageKey(t.url) { byPage[k, default: []].append(t) } }
+        for t in pool { if let k = pageKey(t.url) { byPage[k, default: []].append(t) } }
         var count = 0
         for group in byPage.values where group.count > 1 {
-            func rank(_ t: Tab) -> Int { t === current ? 3 : isVisible(t) ? 2 : t.webView != nil ? 1 : 0 }
+            func rank(_ t: Tab) -> Int {
+                t === current ? 4 : isVisible(t) ? 3 : here.contains(ObjectIdentifier(t)) ? 2 : t.webView != nil ? 1 : 0
+            }
             let keep = group.max { (rank($0), $0.lastUsed) < (rank($1), $1.lastUsed) }
             for t in group where t !== keep { close(t); count += 1 }
         }
-        flash(count == 0 ? "no page is open twice" : count == 1 ? "closed 1 duplicate tab; X brings it back" : "closed \(count) duplicate tabs; X brings them back")
+        let none = scope == "ws" && workspaces.count > 1 ? "no page is open twice in the workspaces" : "no page is open twice"
+        flash(count == 0 ? none : count == 1 ? "closed 1 duplicate tab; X brings it back" : "closed \(count) duplicate tabs; X brings them back")
     }
 
     private func newTab(url: String, title: String? = nil) -> Tab {
@@ -2238,7 +2250,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .confluenceSearch:
             if RemoteSearch.confluence(config) == nil { flash("Confluence search: set confluenceHost first"); break }
             showPalette(text: "c " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "c ")
-        case .closeDuplicates: closeDuplicates()
+        case .closeDuplicates: closeDuplicates(argument)
         case .playPause: playPause()
         case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
