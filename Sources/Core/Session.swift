@@ -29,6 +29,8 @@ struct Session: Codable {
     /// nil in a session without workspaces.
     var workspace: String?
     var workspaceIndex: Int?
+    /// Whether that workspace is left out of the tab search of the other workspaces.
+    var workspaceHidden: Bool?
     /// The workspaces that were not on screen, in order.
     var workspaces: [SessionSpace]?
     /// Order of the sidebar groups after groups were moved by hand; nil for the usual order.
@@ -42,6 +44,8 @@ struct SessionSpace: Codable {
     var current: Int
     var collapsed: [String]?
     var layout: PaneNode?
+    /// Left out of the tab search of the other workspaces.
+    var hidden: Bool?
 }
 
 /// Saved pane layout: a leaf shows the tab at index `tab`; a split has `parts` side by side or

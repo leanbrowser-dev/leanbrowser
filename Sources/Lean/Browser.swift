@@ -670,10 +670,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             closed = (s.closed ?? []).map { ($0, nil) }
             var list = (s.workspaces ?? []).filter { !$0.tabs.isEmpty }.map { w in
                 Workspace(name: w.name, tabs: w.tabs.map { tab(from: $0) }, current: w.current,
-                          collapsed: Set(w.collapsed ?? []), layout: w.layout)
+                          collapsed: Set(w.collapsed ?? []), layout: w.layout, hidden: w.hidden ?? false)
             }
             workspaceIndex = max(0, min(list.count, s.workspaceIndex ?? 0))
-            list.insert(Workspace(name: s.workspace ?? Browser.firstWorkspace), at: workspaceIndex)
+            list.insert(Workspace(name: s.workspace ?? Browser.firstWorkspace, hidden: s.workspaceHidden ?? false), at: workspaceIndex)
             workspaces = list
             updateStrip()
             if let layout = s.layout, restoreLayout(layout) { return }
@@ -712,7 +712,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     func saveSession() {
         let others = workspaces.enumerated().filter { $0.offset != workspaceIndex }.map { _, w in
             SessionSpace(name: w.name, tabs: w.tabs.map { sessionTab($0) }, current: w.current,
-                         collapsed: w.collapsed.sorted(), layout: w.layout)
+                         collapsed: w.collapsed.sorted(), layout: w.layout, hidden: w.hidden ? true : nil)
         }
         let name = workspaces[workspaceIndex].name
         let s = Session(tabs: tabs.map { sessionTab($0) },
@@ -722,6 +722,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                         layout: currentLayout(),
                         workspace: others.isEmpty && name == Browser.firstWorkspace ? nil : name,
                         workspaceIndex: others.isEmpty ? nil : workspaceIndex,
+                        workspaceHidden: workspaces[workspaceIndex].hidden ? true : nil,
                         workspaces: others.isEmpty ? nil : others,
                         groupOrder: groupOrder.isEmpty ? nil : groupOrder)
         do {
@@ -740,7 +741,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// The tab that already has the site of `url`, if `singleTab` says the site is to be open once.
     private func singleTab(for url: String, except: Tab? = nil) -> Tab? {
         guard config.singleTabOn, let entry = config.singleTab.first(where: { Config.site($0, covers: url) }) else { return nil }
-        return allTabs.first { $0 !== except && Config.site(entry, covers: $0.url) }
+        return openTabs.first { $0 !== except && Config.site(entry, covers: $0.url) }
+    }
+
+    /// The tabs Lean may show by itself: all but those of hidden workspaces that are off screen.
+    /// A page that is open only there gets a second tab instead of a jump into that workspace.
+    private var openTabs: [Tab] {
+        workspaces.enumerated().flatMap { $0.offset == workspaceIndex ? tabs : $0.element.hidden ? [] : $0.element.tabs }
     }
 
     /// Shows the tab that has a once-only site and says so. Returns it.
@@ -2113,6 +2120,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .nextWorkspace: if times > 1 { openWorkspace(String(times)) } else { stepWorkspace(1) }
         case .prevWorkspace: stepWorkspace(-1)
         case .renameWorkspace: renameWorkspace(workspaceIndex, to: argument)
+        case .hideWorkspace: hideWorkspace(workspaceIndex)
         case .closeWorkspace: closeWorkspace(workspaceIndex)
         case .moveToWorkspace:
             guard let c = current else { break }
@@ -2462,7 +2470,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let here = workspaces.count > 1 ? workspaces[workspaceIndex].name : ""
         var items = groups.flatMap { $0 }.map { row($0, here) }
         // Tabs of the other workspaces can be found too; picking one switches there.
-        for (i, w) in workspaces.enumerated() where i != workspaceIndex {
+        // A hidden workspace is left out: its tabs are only found while it is on screen itself.
+        for (i, w) in workspaces.enumerated() where i != workspaceIndex && !w.hidden {
             items.append(contentsOf: w.tabs.map { row($0, w.name) })
         }
         for p in config.projects {
@@ -3048,6 +3057,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         var current = 0
         var collapsed: Set<String> = []
         var layout: PaneNode?
+        /// Left out of the tab search while another workspace is on screen, so its tabs do not
+        /// show up by accident, in a screen share for example.
+        var hidden = false
     }
 
     private static let firstWorkspace = "Main"
@@ -3073,7 +3085,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func updateStrip() {
-        strip.names = workspaces.map { $0.name }
+        strip.names = workspaces.map { $0.hidden ? $0.name + " ⊘" : $0.name }
         strip.colors = workspaceColors
         strip.active = workspaceIndex
         let show = workspaces.count > 1 && !sidebarScroll.isHidden
@@ -3180,6 +3192,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         flash("moved to " + workspaces[i].name)
     }
 
+    /// Keeps a workspace out of the tab search of the other workspaces, or lets it in again.
+    private func hideWorkspace(_ i: Int) {
+        guard workspaces.indices.contains(i) else { return }
+        workspaces[i].hidden.toggle()
+        let name = workspaces[i].name
+        flash(workspaces[i].hidden ? name + " is left out of the tab search while another workspace is on screen"
+              : name + " is in the tab search again")
+        updateStrip()
+        scheduleSave()
+    }
+
     private func renameWorkspace(_ i: Int, to text: String) {
         let name = String(text.trimmingCharacters(in: .whitespaces).prefix(24))
         guard workspaces.indices.contains(i) else { return }
@@ -3242,6 +3265,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         if let i {
             add("Rename…", #selector(menuRenameWorkspace(_:)), i)
+            add("Keep Out of the Tab Search", #selector(menuHideWorkspace(_:)), i)
+            menu.items.last?.state = workspaces[i].hidden ? .on : .off
             add("Close (tabs move to \(workspaces[i == 0 ? 1 : i - 1].name))", #selector(menuCloseWorkspace(_:)), i)
             menu.addItem(.separator())
         }
@@ -3250,6 +3275,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     @objc private func menuRenameWorkspace(_ sender: NSMenuItem) { askWorkspaceName(sender.tag) }
+    @objc private func menuHideWorkspace(_ sender: NSMenuItem) { hideWorkspace(sender.tag) }
     @objc private func menuCloseWorkspace(_ sender: NSMenuItem) { closeWorkspace(sender.tag) }
 
     // MARK: Passbolt hand-off

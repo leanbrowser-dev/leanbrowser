@@ -31,6 +31,7 @@ enum SettingsData {
         "workspace": "Workspace: switch to it or make it (:ws name)",
         "nextWorkspace": "Next workspace (2gw: the second)", "prevWorkspace": "Previous workspace",
         "renameWorkspace": "Rename the workspace (:wsrename name)",
+        "hideWorkspace": "Keep the workspace out of the tab search, or show it again",
         "closeWorkspace": "Close the workspace (its tabs move to the one before)",
         "moveToWorkspace": "Move the tab to a workspace (:wsmove name)",
         "devTools": "Developer tools", "devConsole": "JavaScript console", "restartTab": "Restart tab (kills a stuck page)",

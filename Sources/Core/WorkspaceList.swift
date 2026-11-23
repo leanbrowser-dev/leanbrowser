@@ -9,6 +9,9 @@ struct Workspace<Tab> {
     var current = 0
     var collapsed: Set<String> = []
     var layout: PaneNode?
+    /// Left out of the tab search while another workspace is on screen, so its tabs do not show
+    /// up by accident, in a screen share for example.
+    var hidden = false
 }
 
 /// The workspaces in order and which one is on screen; the bookkeeping that does not depend on
@@ -68,10 +71,10 @@ struct WorkspaceList<Tab> {
     init(session s: Session, tab: (SessionTab) -> Tab) {
         var list = (s.workspaces ?? []).filter { !$0.tabs.isEmpty }.map { w in
             Workspace(name: w.name, tabs: w.tabs.map(tab), current: w.current,
-                      collapsed: Set(w.collapsed ?? []), layout: w.layout)
+                      collapsed: Set(w.collapsed ?? []), layout: w.layout, hidden: w.hidden ?? false)
         }
         index = max(0, min(list.count, s.workspaceIndex ?? 0))
-        list.insert(Workspace(name: s.workspace ?? WorkspaceList.firstName), at: index)
+        list.insert(Workspace(name: s.workspace ?? WorkspaceList.firstName, hidden: s.workspaceHidden ?? false), at: index)
         all = list
     }
 
@@ -80,9 +83,10 @@ struct WorkspaceList<Tab> {
     func save(into s: inout Session, tab: (Tab) -> SessionTab) {
         let others = all.enumerated().filter { $0.offset != index }.map { _, w in
             SessionSpace(name: w.name, tabs: w.tabs.map(tab), current: w.current,
-                         collapsed: w.collapsed.sorted(), layout: w.layout)
+                         collapsed: w.collapsed.sorted(), layout: w.layout, hidden: w.hidden ? true : nil)
         }
         let name = all[index].name
+        s.workspaceHidden = all[index].hidden ? true : nil
         s.workspace = others.isEmpty && name == WorkspaceList.firstName ? nil : name
         s.workspaceIndex = others.isEmpty ? nil : index
         s.workspaces = others.isEmpty ? nil : others

@@ -113,6 +113,12 @@ extension Browser {
         case .nextWorkspace: if times > 1 { openWorkspace(String(times)) } else { stepWorkspace(1) }
         case .prevWorkspace: stepWorkspace(-1)
         case .renameWorkspace: renameWorkspace(spaces.index, to: argument)
+        case .hideWorkspace:
+            spaces.all[spaces.index].hidden.toggle()
+            flash(spaces.all[spaces.index].hidden ? spaces.currentName + " is left out of the tab search while another workspace is on screen"
+                  : spaces.currentName + " is in the tab search again")
+            updateStrip()
+            saveSession()
         case .closeWorkspace: closeWorkspace(spaces.index)
         case .moveToWorkspace:
             guard let c = current else { break }
@@ -188,7 +194,7 @@ extension Browser {
     }
 
     func updateStrip() {
-        strip.set(names: spaces.names, active: spaces.index, background: theme.background.hex)
+        strip.set(names: spaces.all.map { $0.hidden ? $0.name + " ⊘" : $0.name }, active: spaces.index, background: theme.background.hex)
     }
 
     /// The workspace's name for the status line, while the chips are hidden with the sidebar.
@@ -331,7 +337,8 @@ extension Browser {
     /// tag at its end; typing the workspace's name finds them too. Picking one switches there.
     func otherWorkspaceItems(_ query: String) -> [PaletteItem] {
         var items: [PaletteItem] = []
-        for (i, w) in spaces.all.enumerated() where i != spaces.index {
+        // A hidden workspace is left out: its tabs are only found while it is on screen itself.
+        for (i, w) in spaces.all.enumerated() where i != spaces.index && !w.hidden {
             items += w.tabs.compactMap { tab in tabItem(tab, workspace: i, query: query) { [weak self] in self?.reveal(tab) } }
         }
         return items

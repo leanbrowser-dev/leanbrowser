@@ -143,6 +143,7 @@
     "ws": "workspace",
     "workspace": "workspace",
     "wsrename": "renameWorkspace",
+    "wshide": "hideWorkspace",
     "wsclose": "closeWorkspace",
     "wsmove": "moveToWorkspace",
     "set": "settings",
