@@ -15,6 +15,9 @@ final class Tab {
     var jiraStatus: (name: String, color: NSColor)?
     /// Sidebar group the user dragged this tab into; nil lets the address decide.
     var group: String?
+    /// The kind of tabs the user put this tab next to; with `clusterTabs` it stays with them.
+    /// nil lets the address decide.
+    var kind: String?
     /// The page's process does not answer (endless script, for example).
     var unresponsive = false
     /// When the oldest unanswered script call was sent; nil if none is pending.
@@ -686,6 +689,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let lost = saved.url == "about:blank" && saved.title.range(of: "^https?://\\S+$", options: .regularExpression) != nil
         let tab = Tab(url: lost ? saved.title : saved.url, title: saved.title)
         tab.group = saved.group
+        tab.kind = saved.kind
         if let name = saved.jiraStatus, let color = saved.jiraColor.flatMap({ NSColor(hex: $0) }) {
             tab.jiraStatus = (name, color)
         }
@@ -695,7 +699,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func sessionTab(_ tab: Tab) -> SessionTab {
         SessionTab(url: tab.url, title: tab.title, jiraStatus: tab.jiraStatus?.name,
-                   jiraColor: tab.jiraStatus?.color.hex, group: tab.group,
+                   jiraColor: tab.jiraStatus?.color.hex, group: tab.group, kind: tab.kind,
                    mediaURL: tab.mediaPosition?.url, mediaTime: tab.mediaPosition?.time,
                    mediaDuration: tab.mediaPosition?.duration)
     }
@@ -1171,12 +1175,25 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         select(order[(i + delta + order.count) % order.count])
     }
 
+    /// The kind a tab is listed with inside its group: the one it was put next to by hand, else
+    /// the one of its address.
+    private func kind(of tab: Tab) -> String { tab.kind ?? placement(tab.url).kind }
+
+    /// A tab placed by hand next to `near` stays with that tab's kind, so sorting one kind
+    /// together (`clusterTabs`) does not move it away again.
+    private func keepPlace(_ tab: Tab, near: Tab?) {
+        guard let near, near !== tab else { return }
+        let wanted = kind(of: near)
+        tab.kind = wanted == placement(tab.url).kind ? nil : wanted
+    }
+
     /// Swaps the current tab with its neighbour inside its sidebar group.
     private func moveCurrent(_ delta: Int) {
         guard let cur = current, let group = groups.first(where: { $0.contains { $0 === cur } }),
               let g = group.firstIndex(where: { $0 === cur }), group.indices.contains(g + delta),
               let a = tabs.firstIndex(where: { $0 === cur }),
               let b = tabs.firstIndex(where: { $0 === group[g + delta] }) else { return }
+        keepPlace(cur, near: group[g + delta])
         tabs.swapAt(a, b)
         refresh()
     }
@@ -1293,6 +1310,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // Dropped into another group, the tab stays there whatever its address; dropped back into the
         // group its address belongs to, it follows the address again.
         tab.group = target.group == placement(tab.url).name ? nil : target.group
+        keepPlace(tab, near: target.before ?? target.last)
         tabs.remove(at: from)
         if let before = target.before, let i = tabs.firstIndex(where: { $0 === before }) {
             tabs.insert(tab, at: i)
@@ -1535,7 +1553,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if config.clusterTabs {
             // Inside a group, tabs of one kind (Jira issues, one system) stay together.
             for (name, list) in lists where list.count > 2 {
-                lists[name] = Grouping.clustered(list) { placement($0.url).kind }
+                lists[name] = Grouping.clustered(list) { kind(of: $0) }
             }
         }
         rows = []
@@ -2657,6 +2675,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         let tab = newTab(url: c.tab.url, title: c.tab.title)
         tab.group = c.tab.group
+        tab.kind = c.tab.kind
         tab.interactionState = c.state
         if let name = c.tab.jiraStatus, let color = c.tab.jiraColor.flatMap({ NSColor(hex: $0) }) {
             tab.jiraStatus = (name, color)

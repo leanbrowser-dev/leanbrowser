@@ -9,6 +9,8 @@ struct SessionTab: Codable {
     var jiraColor: String?
     /// Group the tab was dragged into, if it is not the one its address belongs to.
     var group: String?
+    /// Kind of tabs (see `clusterTabs`) the tab was put next to by hand, if not its own.
+    var kind: String?
     /// Where a longer video in the tab was (seconds), with its address and length to recognise it.
     var mediaURL: String?
     var mediaTime: Double?

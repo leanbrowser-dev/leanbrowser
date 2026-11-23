@@ -7,6 +7,8 @@ final class Tab {
     var title: String
     /// Group the tab was moved into, if not the one its address belongs to.
     var group: String?
+    /// The kind of tabs the user put this tab next to; with `clusterTabs` it stays with them.
+    var kind: String?
     var view: Widget?
     /// When the tab was last on screen; the oldest live tabs are suspended first.
     var shown = Date.distantPast
@@ -1006,7 +1008,19 @@ final class Browser {
     /// The tabs of a group as the sidebar lists them: with `clusterTabs`, one kind together.
     private func members(_ g: String) -> [Tab] {
         let list = tabs.filter { group(of: $0) == g }
-        return config.clusterTabs ? Grouping.clustered(list) { place($0.url).kind } : list
+        return config.clusterTabs ? Grouping.clustered(list) { kind(of: $0) } : list
+    }
+
+    /// The kind a tab is listed with inside its group: the one it was put next to by hand, else
+    /// the one of its address.
+    private func kind(of tab: Tab) -> String { tab.kind ?? place(tab.url).kind }
+
+    /// A tab placed by hand next to `near` stays with that tab's kind, so sorting one kind
+    /// together (`clusterTabs`) does not move it away again.
+    private func keepPlace(_ tab: Tab, near: Tab?) {
+        guard let near, near !== tab else { return }
+        let wanted = kind(of: near)
+        tab.kind = wanted == place(tab.url).kind ? nil : wanted
     }
 
     private func toggleGroup(_ g: String) {
@@ -1035,6 +1049,7 @@ final class Browser {
         let g = rowGroups[i]
         let last = members(g).last
         tab.group = g == place(tab.url).group ? nil : g
+        keepPlace(tab, near: before ?? last)
         tabs.remove(at: from)
         if let before, let at = tabs.firstIndex(where: { $0 === before }) {
             tabs.insert(tab, at: at)
@@ -1790,6 +1805,7 @@ final class Browser {
             let other = at + (action == .moveTabUp ? -1 : 1)
             guard other >= 0, other < list.count, let a = tabs.firstIndex(where: { $0 === c }),
                   let b = tabs.firstIndex(where: { $0 === list[other] }) else { break }
+            keepPlace(c, near: list[other])
             tabs.swapAt(a, b)
             refresh()
         case .open: openPalette(text: "", newTab: false, placeholder: "Open in this tab")
@@ -2204,6 +2220,7 @@ final class Browser {
         }
         let tab = newTab(url: c.tab.url, title: c.tab.title)
         tab.group = c.tab.group
+        tab.kind = c.tab.kind
         restoreExtras(tab, c.tab)
         // Back and forward work again, if it was closed since the start.
         tab.history = c.history
@@ -2404,6 +2421,7 @@ final class Browser {
         func tab(_ st: SessionTab) -> Tab {
             let t = Tab(url: st.url, title: st.title)
             t.group = st.group
+            t.kind = st.kind
             restoreExtras(t, st)
             return t
         }
@@ -2472,7 +2490,7 @@ final class Browser {
     }
 
     private func sessionTab(_ t: Tab) -> SessionTab {
-        SessionTab(url: t.url, title: t.title, jiraStatus: t.jiraStatus?.name, jiraColor: t.jiraStatus?.color, group: t.group,
+        SessionTab(url: t.url, title: t.title, jiraStatus: t.jiraStatus?.name, jiraColor: t.jiraStatus?.color, group: t.group, kind: t.kind,
                    mediaURL: t.mediaPosition?.url, mediaTime: t.mediaPosition?.time, mediaDuration: t.mediaPosition?.duration)
     }
 
