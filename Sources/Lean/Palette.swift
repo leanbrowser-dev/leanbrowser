@@ -166,7 +166,10 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
 
     func moveSelection(_ delta: Int) {
         guard !items.isEmpty else { return }
-        let row = max(0, min(items.count - 1, table.selectedRow + delta))
+        // Past either end the selection goes round: up from the first row lands on the last.
+        var row = table.selectedRow + delta
+        if row < 0 { row = table.selectedRow <= 0 ? items.count - 1 : 0 }
+        if row >= items.count { row = table.selectedRow >= items.count - 1 ? 0 : items.count - 1 }
         table.selectRowIndexes([row], byExtendingSelection: false)
         table.scrollRowToVisible(row)
     }
