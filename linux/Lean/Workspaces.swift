@@ -113,6 +113,21 @@ extension Browser {
         case .nextWorkspace: if times > 1 { openWorkspace(String(times)) } else { stepWorkspace(1) }
         case .prevWorkspace: stepWorkspace(-1)
         case .renameWorkspace: renameWorkspace(spaces.index, to: argument)
+        case .moveAllToWorkspace:
+            // A workspace without tabs does not exist, so the emptied one is closed.
+            let from = spaces.index
+            guard let i = spaces.find(argument, make: true) else { flash(":wsmoveall needs a workspace: its name or number"); break }
+            if i == from {
+                flash("the tabs are in that workspace")
+            } else if spaces.all[i].tabs.isEmpty {
+                // A new name, or a workspace without tabs: the same as giving this one that name.
+                let name = spaces.all[i].name
+                spaces.all.remove(at: i)
+                if i < spaces.index { spaces.index -= 1 }
+                renameWorkspace(spaces.index, to: name)
+            } else {
+                closeWorkspace(from, into: i)
+            }
         case .hideWorkspace:
             spaces.all[spaces.index].hidden.toggle()
             flash(spaces.all[spaces.index].hidden ? spaces.currentName + " is left out of the tab search while another workspace is on screen"
@@ -286,10 +301,11 @@ extension Browser {
     }
 
     /// Closes a workspace; its tabs move to the one before it (the first one's to the second).
-    func closeWorkspace(_ i: Int) {
+    func closeWorkspace(_ i: Int, into target: Int? = nil) {
         guard spaces.all.indices.contains(i) else { return }
         guard spaces.count > 1 else { flash("the only workspace stays"); return }
-        let into = WorkspaceList<Tab>.closeTarget(i)
+        let into = target ?? WorkspaceList<Tab>.closeTarget(i)
+        guard spaces.all.indices.contains(into), into != i else { return }
         if i == spaces.index { switchWorkspace(to: into) }
         let moved = spaces.all[i].tabs
         if into == spaces.index { tabs.append(contentsOf: moved) } else { spaces.all[into].tabs.append(contentsOf: moved) }

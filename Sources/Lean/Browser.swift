@@ -2141,6 +2141,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             guard let c = current else { break }
             guard let i = workspace(named: argument, make: true) else { flash(":wsmove needs a workspace: its name or number"); break }
             if i == workspaceIndex { flash("the tab is in that workspace") } else { move(c, toWorkspace: i) }
+        case .moveAllToWorkspace:
+            // A workspace without tabs does not exist, so the emptied one is closed.
+            let from = workspaceIndex
+            guard let i = workspace(named: argument, make: true) else { flash(":wsmoveall needs a workspace: its name or number"); break }
+            if i == from {
+                flash("the tabs are in that workspace")
+            } else if workspaces[i].tabs.isEmpty {
+                // A new name, or a workspace without tabs: the same as giving this one that name.
+                let name = workspaces[i].name
+                workspaces.remove(at: i)
+                if i < workspaceIndex { workspaceIndex -= 1 }
+                renameWorkspace(workspaceIndex, to: name)
+            } else {
+                closeWorkspace(from, into: i)
+            }
         case .devTools: inspector("show")
         case .devConsole: inspector("showConsole")
         case .restartTab: if let c = current { restart(c) }
@@ -3245,10 +3260,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// Closes a workspace; its tabs move to the one before it (the first one's to the second).
-    private func closeWorkspace(_ i: Int) {
+    /// Closes a workspace; its tabs move to `into`, without one to the workspace before it (the
+    /// first one's to the second).
+    private func closeWorkspace(_ i: Int, into target: Int? = nil) {
         guard workspaces.indices.contains(i) else { return }
         guard workspaces.count > 1 else { flash("the only workspace stays"); return }
-        let into = i == 0 ? 1 : i - 1
+        let into = target ?? (i == 0 ? 1 : i - 1)
+        guard workspaces.indices.contains(into), into != i else { return }
         if i == workspaceIndex { switchWorkspace(to: into) }
         let moved = workspaces[i].tabs
         if into == workspaceIndex { tabs.append(contentsOf: moved) } else { workspaces[into].tabs.append(contentsOf: moved) }

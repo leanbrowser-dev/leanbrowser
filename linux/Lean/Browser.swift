@@ -1910,7 +1910,7 @@ final class Browser {
         case .passbolt: passbolt.lookup(pageUrl: current?.url, config: config)
         case .kittens: if !kittens.show(over: window) { flash("kittens need the window's overlay") }
         case .splitRight, .splitDown, .paneLeft, .paneRight, .paneUp, .paneDown, .paneNext, .closePane, .closeOtherPanes,
-             .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace, .hideWorkspace:
+             .workspace, .nextWorkspace, .prevWorkspace, .renameWorkspace, .closeWorkspace, .moveToWorkspace, .moveAllToWorkspace, .hideWorkspace:
             _ = runPanes(action, argument: argument)
         case .zoomIn: changeZoom(1)
         case .zoomOut: changeZoom(-1)

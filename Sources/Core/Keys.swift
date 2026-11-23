@@ -15,7 +15,7 @@ enum Action: String, CaseIterable {
     case settings, showKeys, togglePaint, randomTheme, adblockSite, clearCache, zoomIn, zoomOut, zoomReset
     case extensionPopup, passbolt
     case splitRight, splitDown, paneLeft, paneRight, paneUp, paneDown, paneNext, closePane, closeOtherPanes
-    case workspace, nextWorkspace, prevWorkspace, renameWorkspace, closeWorkspace, moveToWorkspace, hideWorkspace
+    case workspace, nextWorkspace, prevWorkspace, renameWorkspace, closeWorkspace, moveToWorkspace, moveAllToWorkspace, hideWorkspace
     case devTools, devConsole, restartTab
     case command, quit, saveSession
     case playPause, goToPlaying, jiraSearch, refreshJira, confluenceSearch, closeDuplicates

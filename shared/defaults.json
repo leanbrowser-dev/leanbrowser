@@ -146,6 +146,7 @@
     "wshide": "hideWorkspace",
     "wsclose": "closeWorkspace",
     "wsmove": "moveToWorkspace",
+    "wsmoveall": "moveAllToWorkspace",
     "set": "settings",
     "note": "notes",
     "notes": "notes",

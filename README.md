@@ -380,6 +380,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:close` / `:on` `:only` | closePane, closeOtherPanes |
 | `:ws name` `:workspace name` | workspace (switch to it, or make it; `:ws 2` by position, `:ws` lists them) |
 | `:wsrename name` / `:wsclose` / `:wsmove name` | renameWorkspace, closeWorkspace, moveToWorkspace |
+| `:wsmoveall name` | moveAllToWorkspace (all tabs of the workspace on screen move to the named one, which is made if it is not there; the emptied workspace is closed) |
 | `:wshide` | hideWorkspace (keeps the workspace on screen out of the tab search of the other workspaces, or lets it in again) |
 | `:set` / `:so` `:source` | settings, reloadConfig |
 | `:h` `:help` `:keys` | showKeys |
@@ -462,6 +463,7 @@ chip is the one on screen.
 | `gw` `gW`, click on a chip | next and previous workspace; `2gw` or `:ws 2` goes to the second |
 | `:wsmove name`, tab dragged onto a chip | move the tab there |
 | `:wsrename name`, right click on a chip | rename |
+| `:wsmoveall name` | move all tabs to that workspace and close this one |
 | `:wshide`, right click on a chip | keep the workspace out of the tab search, or let it in again |
 | `:wsclose`, right click on a chip | close; its tabs move to the workspace before it |
 

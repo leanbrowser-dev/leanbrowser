@@ -34,6 +34,7 @@ enum SettingsData {
         "hideWorkspace": "Keep the workspace out of the tab search, or show it again",
         "closeWorkspace": "Close the workspace (its tabs move to the one before)",
         "moveToWorkspace": "Move the tab to a workspace (:wsmove name)",
+        "moveAllToWorkspace": "Move all tabs to a workspace and close this one (:wsmoveall name)",
         "devTools": "Developer tools", "devConsole": "JavaScript console", "restartTab": "Restart tab (kills a stuck page)",
         "command": "Command line (:q, :tabnew ...)", "quit": "Quit Lean", "saveSession": "Save the session now",
         "jiraSearch": "Search issues in Jira", "refreshJira": "Update the Jira status of all issue tabs", "confluenceSearch": "Search pages in Confluence", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
