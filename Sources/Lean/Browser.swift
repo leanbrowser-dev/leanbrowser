@@ -1177,7 +1177,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func step(_ delta: Int) {
         // Only tabs visible in the sidebar; folded groups are skipped.
+        // Tabs on screen in other panes are skipped too: selecting one would move the focus to its
+        // pane, and the next step would then change that pane instead of this one.
         let order: [Tab] = rows.compactMap { if case .tab(let t) = $0 { return t } else { return nil } }
+            .filter { t in t === current || !panes.contains { $0 !== focused && $0.tab === t } }
         guard order.count > 1, let i = order.firstIndex(where: { $0 === current }) else { return }
         select(order[(i + delta + order.count) % order.count])
     }
@@ -2870,10 +2873,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func focusClicked(_ e: NSEvent) {
-        // What the click really hit: a click on something that lies over a pane (a row of the tab
-        // search) is not a click into that pane.
-        guard let content = window.contentView, let frame = content.superview,
-              var view = content.hitTest(frame.convert(e.locationInWindow, from: nil)) else { return }
+        // A click on the tab search, which lies over the panes, is not a click into the pane under it.
+        if palette.isOpen, let over = palette.superview, palette.frame.contains(over.convert(e.locationInWindow, from: nil)) { return }
+        guard let content = container.superview,
+              var view = container.hitTest(content.convert(e.locationInWindow, from: nil)) else { return }
         while !(view is PaneView), let up = view.superview { view = up }
         if let pane = view as? PaneView, pane !== focused { focus(pane) }
     }
