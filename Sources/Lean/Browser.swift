@@ -2641,7 +2641,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             runCommand(name, typed: rest.trimmingCharacters(in: .whitespaces))
             return
         case .tab(let tab):
-            reveal(tab)
+            reveal(tab, bring: true)
             return
         case .url(let u): url = u
         case .input: url = resolve(text)
@@ -2870,8 +2870,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func focusClicked(_ e: NSEvent) {
-        guard let content = container.superview,
-              var view = container.hitTest(content.convert(e.locationInWindow, from: nil)) else { return }
+        // What the click really hit: a click on something that lies over a pane (a row of the tab
+        // search) is not a click into that pane.
+        guard let content = window.contentView, let frame = content.superview,
+              var view = content.hitTest(frame.convert(e.locationInWindow, from: nil)) else { return }
         while !(view is PaneView), let up = view.superview { view = up }
         if let pane = view as? PaneView, pane !== focused { focus(pane) }
     }
@@ -3157,10 +3159,23 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if strip.isHidden { flash("workspace: " + next.name) }
     }
 
-    /// Selects a tab, switching to its workspace first if it is in another one.
-    private func reveal(_ tab: Tab) {
+    /// Selects a tab, switching to its workspace first if it is in another one. With `bring`
+    /// and the page area split into panes, the tab moves into the workspace on screen instead
+    /// and opens in the pane in focus, so the panes stay.
+    private func reveal(_ tab: Tab, bring: Bool = false) {
         if !tabs.contains(where: { $0 === tab }),
            let i = workspaces.indices.first(where: { $0 != workspaceIndex && workspaces[$0].tabs.contains { $0 === tab } }) {
+            if bring, panes.count > 1 {
+                workspaces[i].tabs.removeAll { $0 === tab }
+                // The saved splits name tabs by position, which has shifted.
+                workspaces[i].layout = nil
+                workspaces[i].current = 0
+                tabs.append(tab)
+                select(tab)
+                flash("moved here from " + workspaces[i].name)
+                scheduleSave()
+                return
+            }
             switchWorkspace(to: i)
         }
         if tabs.contains(where: { $0 === tab }) { select(tab) }
