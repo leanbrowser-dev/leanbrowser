@@ -102,20 +102,26 @@ enum Grouping {
         return status + " (" + resolution + ")"
     }
 
-    /// Whether a tab passes the sidebar filter: every word has to match. `open`, `closed`, `done`
-    /// and `cancelled` ask for the Jira state of an issue tab; any other word is looked for in
-    /// `text` (title, address, group, marks, status name).
+    /// Whether a tab passes the sidebar filter: every word has to match. A word can name several
+    /// terms joined by `+` (`mam+shopware+pim`), of which one has to match. `open`, `closed`,
+    /// `done` and `cancelled` ask for the Jira state of an issue tab; any other term is looked for
+    /// in `text` (title, address, group, marks, status name).
     static func passes(filter: String, text: String, jiraStatus: String?, jiraDone: Bool) -> Bool {
         let hay = text.lowercased()
         let dropped = jiraStatus.map { jiraDropped($0) } ?? false
-        for word in filter.lowercased().split(separator: " ") {
-            switch word {
-            case "open": if jiraStatus == nil || jiraDone || dropped { return false }
-            case "closed": if jiraStatus == nil || !(jiraDone || dropped) { return false }
-            case "done": if jiraStatus == nil || !jiraDone || dropped { return false }
-            case "cancelled", "canceled": if !dropped { return false }
-            default: if !hay.contains(word) { return false }
+        func matches(_ term: Substring) -> Bool {
+            switch term {
+            case "open": return jiraStatus != nil && !jiraDone && !dropped
+            case "closed": return jiraStatus != nil && (jiraDone || dropped)
+            case "done": return jiraStatus != nil && jiraDone && !dropped
+            case "cancelled", "canceled": return dropped
+            default: return hay.contains(term)
             }
+        }
+        for word in filter.lowercased().split(separator: " ") {
+            let terms = word.split(separator: "+")
+            // A lone "+" is no term at all.
+            if !terms.isEmpty, !terms.contains(where: matches) { return false }
         }
         return true
     }

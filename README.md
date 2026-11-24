@@ -371,7 +371,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:defaultbrowser` | defaultBrowser (macOS asks whether Lean is to open web links from now on; on Linux it runs `xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop`, the launcher entry that `linux/build.sh install` and the Arch package install; a link clicked in another program then opens as a new tab in the workspace on screen) |
 | `:messages` `:mes` | messages |
 | `:closed` `:recent` | closedTabs |
-| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word, and the current tab; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `:filter` alone shows all tabs again; not kept over a restart) |
+| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word, and the current tab; terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `:filter` alone shows all tabs again; not kept over a restart) |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice; `:dedupe ws` over all workspaces) |
