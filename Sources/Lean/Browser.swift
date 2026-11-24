@@ -1610,6 +1610,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         for p in found { add(p.name, p.color, lists[p.name] ?? []) }
         suppressSelection = true
         sidebar.reloadData()
+        // One tooltip area per row, asked for its text when it is shown: a tooltip set on the
+        // row's view could outlive the row and show the address of a tab that is not there any more.
+        sidebar.removeAllToolTips()
+        for r in rows.indices { if case .tab = rows[r] { sidebar.addToolTip(sidebar.rect(ofRow: r), owner: self, userData: nil) } }
         if let r = rows.firstIndex(where: { if case .tab(let t) = $0 { return t === current } else { return false } }) {
             sidebar.selectRowIndexes([r], byExtendingSelection: false)
             sidebar.scrollRowToVisible(r)
@@ -1658,6 +1662,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         text.append(NSAttributedString(string: parts.last ?? "", attributes: base))
         status.attributedStringValue = text
+    }
+
+    /// The address of the tab under the mouse, for the sidebar's tooltip.
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
+        let r = sidebar.row(at: point)
+        if r >= 0, r < rows.count, case .tab(let tab) = rows[r] { return tab.url }
+        return ""
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
@@ -1711,7 +1722,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 s.append(NSAttributedString(string: "  " + st.name, attributes: [
                     .foregroundColor: look?.color ?? st.color, .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold)]))
             }
-            cell.toolTip = tab.url
         }
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byTruncatingTail
