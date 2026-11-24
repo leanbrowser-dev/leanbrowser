@@ -2268,7 +2268,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .openNewTab: showPalette(text: "", newTab: true, inputFirst: true, placeholder: "Open in new tab")
         case .blankTab: run(.openNewTab, argument: "about:blank")
         case .editUrl: showPalette(text: current?.url ?? "", newTab: false, inputFirst: true, placeholder: "Edit URL")
-        case .tabSearch: showPalette(text: "", newTab: true, inputFirst: false, placeholder: "Search tabs")
+        case .tabSearch: showPalette(text: argument, newTab: true, inputFirst: false, placeholder: "Search tabs")
         case .hints, .hintsNewTab, .hintsCopy:
             let chars = config.hintChars.filter { $0.isLetter || $0.isNumber }
             let kind = action == .hintsNewTab ? "tab" : action == .hintsCopy ? "copy" : ""
@@ -2729,6 +2729,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // Every action is a command under its own name as well.
         for a in Action.allCases where table[a.rawValue] == nil && a != .command {
             items.append(PaletteItem(title: a.rawValue, detail: "action", color: nil, target: .command(a.rawValue)))
+        }
+        // `:bo text` suggests the matching bookmarks while typing, `:b text` the matching tabs.
+        let saved = Bookmarks.load()
+        paletteNewTab = true
+        palette.onArgument = { [weak self] word, rest in
+            guard let self, case .run(let action, _) = self.config.command(word, typed: "") else { return nil }
+            if action == .bookmarks { return Bookmarks.find(rest, in: saved).map { self.bookmarkRow($0) } }
+            if action == .tabSearch {
+                let words = rest.lowercased().split(separator: " ")
+                let others = self.workspaces.enumerated().filter { $0.offset != self.workspaceIndex && !$0.element.hidden }.flatMap { $0.element.tabs }
+                return (self.groups.flatMap { $0 } + others).filter { t in
+                    let hay = (t.title + " " + t.url).lowercased()
+                    return words.allSatisfy { hay.contains($0) }
+                }.map { PaletteItem(title: self.displayTitle($0), detail: $0.url, color: self.color(of: $0), target: .tab($0)) }
+            }
+            return nil
         }
         palette.show(source: items, text: text, placeholder: ":", inputFirst: false, command: true)
         if !text.isEmpty { palette.cursorToEnd() }

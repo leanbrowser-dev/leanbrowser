@@ -46,6 +46,9 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
     var onFilter: (([PaletteItem]) -> Void)?
     /// Called with the text whenever the user changes it; for searches that run elsewhere.
     var onType: ((String) -> Void)?
+    /// `:` prompt: asked once a command word and a space are typed, with the word and what
+    /// follows. Rows it returns are listed in place of the command names (nil: no suggestions).
+    var onArgument: ((String, String) -> [PaletteItem]?)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -190,6 +193,18 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         let text = field.stringValue.trimmingCharacters(in: .whitespaces)
         let tokens = text.lowercased().split(separator: " ").map(String.init)
         if commandMode {
+            // Behind a command that suggests things (bookmarks, tabs): those, narrowed by what follows.
+            let raw = field.stringValue
+            if let space = raw.firstIndex(of: " "),
+               let rows = onArgument?(raw[..<space].lowercased(), String(raw[raw.index(after: space)...])) {
+                items = rows
+                table.reloadData()
+                if !items.isEmpty {
+                    table.selectRowIndexes([0], byExtendingSelection: false)
+                    table.scrollRowToVisible(0)
+                }
+                return
+            }
             // Commands that start with the typed word; the exact one first, so Enter runs what was typed.
             let word = tokens.first ?? ""
             let hits = source.filter { $0.title.lowercased().hasPrefix(word) }
