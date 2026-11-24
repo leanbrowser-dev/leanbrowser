@@ -88,6 +88,38 @@ enum Grouping {
 
     /// `clusterTabs`: tabs of one kind (Jira issues, one system) stay together. Kinds are ordered
     /// by their first tab, so the order the user made is kept as far as possible.
+    /// Whether a Jira status or resolution name says the issue was dropped and not done.
+    static func jiraDropped(_ name: String) -> Bool {
+        let n = name.lowercased()
+        return ["cancel", "abgebrochen", "storn", "reject", "abgelehnt", "won't", "won’t", "wont", "declin", "verworfen",
+                "duplicat", "duplikat", "cannot reproduce", "obsolet", "invalid"].contains { n.contains($0) }
+    }
+
+    /// The status name to keep for an issue. Jira often closes a cancelled issue as "Closed" or
+    /// "Done" and says why only in the resolution ("Won't Do"); that resolution is added then.
+    static func jiraName(status: String, resolution: String?) -> String {
+        guard let resolution, !resolution.isEmpty, jiraDropped(resolution), !jiraDropped(status) else { return status }
+        return status + " (" + resolution + ")"
+    }
+
+    /// Whether a tab passes the sidebar filter: every word has to match. `open`, `closed`, `done`
+    /// and `cancelled` ask for the Jira state of an issue tab; any other word is looked for in
+    /// `text` (title, address, group, marks, status name).
+    static func passes(filter: String, text: String, jiraStatus: String?, jiraDone: Bool) -> Bool {
+        let hay = text.lowercased()
+        let dropped = jiraStatus.map { jiraDropped($0) } ?? false
+        for word in filter.lowercased().split(separator: " ") {
+            switch word {
+            case "open": if jiraStatus == nil || jiraDone || dropped { return false }
+            case "closed": if jiraStatus == nil || !(jiraDone || dropped) { return false }
+            case "done": if jiraStatus == nil || !jiraDone || dropped { return false }
+            case "cancelled", "canceled": if !dropped { return false }
+            default: if !hay.contains(word) { return false }
+            }
+        }
+        return true
+    }
+
     static func clustered<T>(_ list: [T], kind: (T) -> String) -> [T] {
         guard list.count > 2 else { return list }
         var order: [String] = []

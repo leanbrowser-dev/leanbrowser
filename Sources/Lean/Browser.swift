@@ -1553,6 +1553,25 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
     }
 
+    /// Words of `:filter`; while not empty the sidebar lists only the tabs that pass.
+    private var tabFilter = ""
+
+    private func passesFilter(_ tab: Tab) -> Bool {
+        let p = placement(of: tab)
+        let text = [tab.title, tab.url, p.name, p.label ?? "", markNames(tab.url), tab.jiraStatus?.name ?? ""].joined(separator: " ")
+        return Grouping.passes(filter: tabFilter, text: text, jiraStatus: tab.jiraStatus?.name,
+                               jiraDone: tab.jiraStatus?.color.hex.lowercased() == "#22a06b")
+    }
+
+    /// `:filter words` lists only the matching tabs in the sidebar; without words it ends the filter.
+    private func filterTabs(_ words: String) {
+        tabFilter = words.trimmingCharacters(in: .whitespaces)
+        refresh()
+        if !tabFilter.isEmpty {
+            flash("\(tabs.filter { passesFilter($0) }.count) of \(tabs.count) tabs match; :filter or gF shows all again")
+        }
+    }
+
     /// Pages that are open in more than one tab; their rows carry a sign.
     private var twice: Set<String> = []
 
@@ -1562,7 +1581,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         for t in tabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
         var lists: [String: [Tab]] = [:]
         var found: [Placement] = []
-        for t in tabs {
+        // With a filter, only the tabs that pass it are listed, and the current one.
+        for t in tabs where tabFilter.isEmpty || t === current || passesFilter(t) {
             let p = placement(of: t)
             if lists[p.name] == nil { found.append(p) }
             lists[p.name, default: []].append(t)
@@ -1604,6 +1624,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if current?.webView?.isLoading ?? false { parts.append("loading") }
         if !keys.pending.isEmpty { parts.append(keys.pending) }
         parts.append("\(tabs.count) tabs, \(live) live")
+        if !tabFilter.isEmpty { parts.append("filter: " + tabFilter) }
         if workspaces.count > 1, strip.isHidden { parts.append("[" + workspaces[workspaceIndex].name + "]") }
         // What plays out of sight, so the source of a sound is never a search.
         if let t = playingTabs.first(where: { !isVisible($0) }) {
@@ -1742,12 +1763,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private static let reviewColor = NSColor(hex: "#E2B203") ?? .systemYellow
 
     /// Sign and colour of an issue in the sidebar and the tab search: a diamond in the status colour
-    /// while it is open or in progress (yellow while in review), a tick when done, a struck circle
+    /// while it is open or in progress (yellow while in review), a tick when done, a small x
     /// in grey when cancelled.
     private func jiraLook(_ status: (name: String, color: NSColor)) -> (sign: String, color: NSColor) {
         let name = status.name.lowercased()
-        let dropped = ["cancel", "abgebrochen", "storn", "reject", "abgelehnt", "won't", "wont", "declin", "verworfen"]
-        if dropped.contains(where: { name.contains($0) }) { return ("⊘", theme.dim) }
+        if Grouping.jiraDropped(name) { return ("✕", theme.dim) }
         if status.color.hex.lowercased() == "#22a06b" { return ("✓", status.color) }
         // Jira files "In Review" under in progress (blue); it is waiting on someone else, so it stands out.
         if name.contains("review") { return ("◆", Browser.reviewColor) }
@@ -1773,7 +1793,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             guard let self else { return }
             var left = byKey.count, updated = 0
             for (key, tabs) in byKey {
-                guard let url = URL(string: search.root + "/rest/api/2/issue/" + key + "?fields=status"), let host = url.host else { left -= 1; continue }
+                guard let url = URL(string: search.root + "/rest/api/2/issue/" + key + "?fields=status,resolution"), let host = url.host else { left -= 1; continue }
                 // What a browser would send to this address, as in the Jira search.
                 let cookies = all.filter { c in
                     let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
@@ -1790,8 +1810,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                     var status: (name: String, category: String)?
                     if let data, (response as? HTTPURLResponse)?.statusCode == 200,
                        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let s = (json["fields"] as? [String: Any])?["status"] as? [String: Any], let name = s["name"] as? String {
-                        status = (name, (s["statusCategory"] as? [String: Any])?["key"] as? String ?? "")
+                       let fields = json["fields"] as? [String: Any],
+                       let s = fields["status"] as? [String: Any], let name = s["name"] as? String {
+                        let resolution = (fields["resolution"] as? [String: Any])?["name"] as? String
+                        status = (Grouping.jiraName(status: name, resolution: resolution), (s["statusCategory"] as? [String: Any])?["key"] as? String ?? "")
                     }
                     DispatchQueue.main.async {
                         guard let self else { return }
@@ -1828,7 +1850,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                   let text = value as? String, !text.isEmpty else { return }
             let parts = text.split(separator: "|").map(String.init)
             let category = parts.count > 1 ? parts[1] : ""
-            tab.jiraStatus = self.jiraStatus(name: parts[0], category: category)
+            let name = Grouping.jiraName(status: parts[0], resolution: parts.count > 2 ? parts[2] : nil)
+            tab.jiraStatus = self.jiraStatus(name: name, category: category)
             self.refresh()
         }
     }
@@ -2270,6 +2293,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
         case .messages: messagesPalette()
+        case .filterTabs:
+            // The key alone: ends a filter, or opens the command line to type one.
+            if argument.isEmpty, tabFilter.isEmpty { showCommands(text: "filter ") } else { filterTabs(argument) }
         case .save: saveCurrent()
         case .toggleGroup: if let c = current { toggleGroup(groupName(c)) }
         case .foldAll:
@@ -2641,7 +2667,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     // MARK: `:` commands
 
     /// Action and fixed argument of a `commands` entry such as "closeTab" or "openNewTab https://host/%s".
-    private func showCommands() {
+    private func showCommands(text: String = "") {
         let table = config.commands
         var items = table.keys.sorted().map {
             PaletteItem(title: $0, detail: table[$0] ?? "", color: nil, target: .command($0))
@@ -2650,7 +2676,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         for a in Action.allCases where table[a.rawValue] == nil && a != .command {
             items.append(PaletteItem(title: a.rawValue, detail: "action", color: nil, target: .command(a.rawValue)))
         }
-        palette.show(source: items, text: "", placeholder: ":", inputFirst: false, command: true)
+        palette.show(source: items, text: text, placeholder: ":", inputFirst: false, command: true)
+        if !text.isEmpty { palette.cursorToEnd() }
     }
 
     /// - Parameters:

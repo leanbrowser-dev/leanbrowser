@@ -285,6 +285,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gs` | toggleSidebar |
 | `gw` `gW` | nextWorkspace, prevWorkspace (`2gw`: the second one; see Workspaces) |
 | `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after a few seconds; Return copies one; kept until Lean quits) |
+| `gF` | filterTabs (opens the command line with `filter `; with a filter on, it ends the filter) |
 | `gx` | closedTabs (the closed tabs, the one closed last on top; Return opens one again; how many are kept is `closedTabs` in the config, default 25) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces) |
@@ -370,6 +371,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:defaultbrowser` | defaultBrowser (macOS asks whether Lean is to open web links from now on; on Linux it runs `xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop`, the launcher entry that `linux/build.sh install` and the Arch package install; a link clicked in another program then opens as a new tab in the workspace on screen) |
 | `:messages` `:mes` | messages |
 | `:closed` `:recent` | closedTabs |
+| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word, and the current tab; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `:filter` alone shows all tabs again; not kept over a restart) |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice; `:dedupe ws` over all workspaces) |

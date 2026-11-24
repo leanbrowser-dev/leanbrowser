@@ -962,11 +962,10 @@ final class Browser {
     // MARK: Jira status
 
     /// Sign and colour of an issue: a diamond in the status colour while it is open or in progress
-    /// (yellow while in review), a tick when done, a struck circle in grey when cancelled.
+    /// (yellow while in review), a tick when done, a small x in grey when cancelled.
     private func jiraLook(_ status: (name: String, color: String)) -> (sign: String, color: String) {
         let name = status.name.lowercased()
-        let dropped = ["cancel", "abgebrochen", "storn", "reject", "abgelehnt", "won't", "wont", "declin", "verworfen"]
-        if dropped.contains(where: { name.contains($0) }) { return ("⊘", theme.dim.hex) }
+        if Grouping.jiraDropped(name) { return ("✕", theme.dim.hex) }
         if status.color.lowercased() == "#22a06b" { return ("✓", status.color) }
         if name.contains("review") { return ("◆", "#E2B203") }
         return ("◆", status.color)
@@ -990,7 +989,8 @@ final class Browser {
             guard let self, let tab, tab.jiraKey == key, let text = result.string, !text.isEmpty else { return }
             let parts = text.split(separator: "|").map(String.init)
             let category = parts.count > 1 ? parts[1] : ""
-            tab.jiraStatus = (parts[0], Browser.jiraColor(category))
+            let name = Grouping.jiraName(status: parts[0], resolution: parts.count > 2 ? parts[2] : nil)
+            tab.jiraStatus = (name, Browser.jiraColor(category))
             self.refresh()
         }
     }
@@ -1927,6 +1927,8 @@ final class Browser {
             flash("groups in their usual order")
         case .extensionPopup:
             flash("extensions do not exist on Linux: WebKitGTK cannot load them")
+        case .filterTabs:
+            flash("\(action.rawValue) is not in the Linux version yet")
         }
     }
 
@@ -2158,7 +2160,7 @@ final class Browser {
         guard !byKey.isEmpty else { flash("Jira status: no issue is open as a tab"); return }
         let total = byKey.count
         flash("Jira status: asking for \(total) issues…")
-        let address = { (key: String) in search.root + "/rest/api/2/issue/" + key + "?fields=status" }
+        let address = { (key: String) in search.root + "/rest/api/2/issue/" + key + "?fields=status,resolution" }
         // Every request goes below the same path of the same address, so one lookup of the cookies serves all.
         cookieHeader(for: address(byKey.keys.first!), cancellable: nil) { [weak self] header in
             guard let self else { return }
@@ -2168,7 +2170,9 @@ final class Browser {
                 self.getRemote(address(key), cookie: header, cancellable: nil) { [weak self] status, body in
                     guard let self else { return }
                     if status == 200, let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-                       let st = (json["fields"] as? [String: Any])?["status"] as? [String: Any], let name = st["name"] as? String {
+                       let fields = json["fields"] as? [String: Any],
+                       let st = fields["status"] as? [String: Any], let plain = st["name"] as? String {
+                        let name = Grouping.jiraName(status: plain, resolution: (fields["resolution"] as? [String: Any])?["name"] as? String)
                         let category = (st["statusCategory"] as? [String: Any])?["key"] as? String ?? ""
                         updated += 1
                         // A tab that went elsewhere meanwhile keeps what it has.
