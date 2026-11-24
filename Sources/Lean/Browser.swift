@@ -524,6 +524,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
         palette.onPick = { [weak self] item, text in self?.picked(item, text: text) }
         palette.onClose = { [weak self] in
+            self?.listingBookmarks = false
             self?.palette.onFilter = nil
             self?.palette.onType = nil
             self?.remoteTimer?.invalidate()
@@ -1936,6 +1937,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // The field lost the cursor (a page or a click took it): a key gets it back and is
             // typed there, instead of going to the page.
             palette.takeFocus()
+            // List of bookmarks: Cmd+Backspace removes the selected one.
+            if listingBookmarks, e.keyCode == 51, e.modifierFlags.contains(.command),
+               case .url(let u)? = palette.selectedItem?.target {
+                var list = Bookmarks.load()
+                list.removeAll { $0.url == u }
+                Bookmarks.save(list)
+                palette.replaceSource(Bookmarks.find("", in: list).map { bookmarkRow($0) })
+                return nil
+            }
             // Downloads palette: Cmd+Return shows the file in Finder, Shift+Return opens the page it
             // came from, Option+Return copies its path.
             if pickingDownloads, e.keyCode == 36 || e.keyCode == 76,
@@ -2246,6 +2256,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .restoreTab:
             if closed.isEmpty { flash("no closed tab") } else { restoreClosed(at: closed.count - 1) }
         case .closedTabs: closedPalette()
+        case .bookmark: bookmarkPage(argument)
+        case .bookmarks: openBookmark(argument)
+        case .removeBookmark:
+            var list = Bookmarks.load()
+            guard let c = current, let i = list.firstIndex(where: { $0.url == c.url }) else { flash("this page is not bookmarked"); break }
+            list.remove(at: i)
+            Bookmarks.save(list)
+            flash("bookmark removed")
         case .open: showPalette(text: "", newTab: false, inputFirst: true, placeholder: "Open in this tab")
         case .openNewTab: showPalette(text: "", newTab: true, inputFirst: true, placeholder: "Open in new tab")
         case .blankTab: run(.openNewTab, argument: "about:blank")
@@ -2555,8 +2573,34 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // it arrives. `remote`: a search asked for by its own key (its prefix), which counts for
         // this one search even with its setting off.
         let searches = inputFirst ? [] : RemoteSearch.all(config, asked: remote)
-        palette.onType = searches.isEmpty ? nil : { [weak self] typed in self?.searchRemote(typed, in: searches, under: items) }
+        // Bookmarks: listed with the tabs only if the setting says so; else behind the prefix "b ".
+        let saved = inputFirst ? [] : Bookmarks.load()
+        let base = items
+        if config.bookmarksInSearch { items += Bookmarks.find("", in: saved).map { bookmarkRow($0) } }
+        let withAll = items
+        var showsBookmarks = false
+        palette.onType = searches.isEmpty && saved.isEmpty ? nil : { [weak self] typed in
+            guard let self else { return }
+            if !saved.isEmpty, let query = Bookmarks.query(in: typed.trimmingCharacters(in: .whitespaces)) {
+                // The typed text stands in their rows, so the list's own filter keeps them.
+                let rows = Bookmarks.find(query, in: saved).map { b -> PaletteItem in
+                    var item = self.bookmarkRow(b)
+                    item.late = true
+                    item.badgeName += " " + typed
+                    return item
+                }
+                showsBookmarks = true
+                self.palette.replaceSource(base + rows)
+                return
+            }
+            if showsBookmarks {
+                showsBookmarks = false
+                self.palette.replaceSource(withAll)
+            }
+            if !searches.isEmpty { self.searchRemote(typed, in: searches, under: withAll) }
+        }
         let hint = searches.map { "   ·   " + $0.prefix + "text: search " + $0.name }.joined()
+            + (saved.isEmpty ? "" : "   ·   " + Bookmarks.prefix + "text: bookmarks")
         palette.show(source: items, text: text, placeholder: placeholder + hint, inputFirst: inputFirst)
         // The prefix stays; what is typed goes behind it.
         if remote != nil { palette.cursorToEnd() }
@@ -2757,6 +2801,53 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             tab.jiraStatus = (name, color)
         }
         select(tab)
+    }
+
+    // MARK: bookmarks
+
+    /// `:bm words`: saves the page with these keywords; again on the same page adds keywords.
+    private func bookmarkPage(_ words: String) {
+        guard let c = current, !c.url.isEmpty, c.url != "about:blank" else { flash("no page to bookmark"); return }
+        var list = Bookmarks.load()
+        let was = Bookmarks.add(url: c.url, title: c.title, words: words, to: &list)
+        Bookmarks.save(list)
+        let kept = list.first { $0.url == c.url }?.words.joined(separator: " ") ?? ""
+        flash((was ? "bookmark updated" : "bookmarked") + (kept.isEmpty ? "; :bm keywords adds words to find it by" : ": " + kept))
+    }
+
+    /// A bookmark as a row: picking it opens the page, or shows its tab if it is open.
+    private func bookmarkRow(_ b: Bookmark) -> PaletteItem {
+        var item = PaletteItem(title: b.title.isEmpty ? b.url : b.title,
+                               detail: (b.words.isEmpty ? "" : b.words.joined(separator: " ") + " · ") + b.url,
+                               color: theme.accent, target: .url(b.url))
+        item.sign = "★"
+        // TEST, PROD or LOCAL in front of the title, as on tab rows.
+        item.badge = marks(b.url, on: theme.sidebar, dimmed: false, lineFont: paletteFont, compact: true)
+        item.badgeName = markNames(b.url)
+        return item
+    }
+
+    /// Whether the list on screen is the list of bookmarks, where Cmd+Backspace removes one.
+    private var listingBookmarks = false
+
+    /// `:bo text`: one bookmark matches, it opens; several, they are listed; `:bo` lists all.
+    private func openBookmark(_ query: String) {
+        let all = Bookmarks.load()
+        let found = Bookmarks.find(query, in: all)
+        if all.isEmpty { flash("no bookmarks yet; :bm keywords saves this page"); return }
+        if found.isEmpty { flash("no bookmark matches " + query); return }
+        if found.count == 1, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+            if let has = duplicate(of: found[0].url) { _ = showDuplicate(has) } else { select(newTab(url: found[0].url, title: found[0].title)) }
+            return
+        }
+        pickingDownloads = false
+        pickingMessages = false
+        pickingClosed = false
+        palette.onFilter = nil
+        palette.onType = nil
+        paletteNewTab = true
+        palette.show(source: found.map { bookmarkRow($0) }, text: "", placeholder: "Bookmarks, newest first   ⏎ open   ⌘⌫ remove", inputFirst: false, input: false)
+        listingBookmarks = true
     }
 
     /// gx: the closed tabs, the one closed last on top. Return opens one again.

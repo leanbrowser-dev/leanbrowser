@@ -235,6 +235,11 @@ A config usually names internal hosts; think before putting it into a public rep
   ended by the system), the reason is in the messages (`g<`).
 - `closedTabs` -- how many closed tabs are kept for `X` and the list on `gx`, 0 to 500, default
   25; 0 keeps none. They are kept over a restart. Also in Settings, Tabs.
+- `bookmarksInSearch` -- the tab search lists the bookmarks below the tabs (off). Bookmarks have
+  no bar and no menu: `:bm keywords` saves the page, `:bo text` opens one, and in the tab search
+  `b ` and a text looks through them. Rows carry the marks for test, production and local
+  systems as tabs do. They are kept in `bookmarks.json` next to the config, readable by you only.
+  macOS only so far.
 - `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".
 - `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
@@ -371,6 +376,9 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:defaultbrowser` | defaultBrowser (macOS asks whether Lean is to open web links from now on; on Linux it runs `xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop`, the launcher entry that `linux/build.sh install` and the Arch package install; a link clicked in another program then opens as a new tab in the workspace on screen) |
 | `:messages` `:mes` | messages |
 | `:closed` `:recent` | closedTabs |
+| `:bm keywords` | bookmark (saves the page with these keywords; again on the same page adds keywords) |
+| `:bo text` `:bookmarks text` | bookmarks (one bookmark has every word in its keywords, title or address: it opens; several: they are listed; without text all are listed, newest first, and Cmd+Backspace removes the selected one) |
+| `:bmdel` | removeBookmark (removes the bookmark of the page on screen) |
 | `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word, and the current tab; terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `:filter` alone shows all tabs again; not kept over a restart) |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |

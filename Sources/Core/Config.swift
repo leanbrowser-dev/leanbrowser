@@ -115,6 +115,9 @@ struct Config: Codable {
     /// Opening a page that is open already shows its tab instead of making a second one. The same
     /// page: the same Jira issue, or the same address (see `Grouping.pageKey`).
     var noDuplicates: Bool = false
+    /// Whether the tab search lists the bookmarks below the tabs. Off: only with the prefix `b `
+    /// or `:bo`, so no bookmark shows by accident.
+    var bookmarksInSearch: Bool = false
     /// Sites that are to be open in one tab only (written like `keepAlive`): opening one again
     /// shows the tab that has it. `singleTabOn` turns the rule off without losing the list.
     var singleTab: [String] = []
@@ -308,6 +311,7 @@ private struct PartialConfig: Codable {
     var keepAlive: [String]?
     var singleTab: [String]?
     var noDuplicates: Bool?
+    var bookmarksInSearch: Bool?
     var singleTabOn: Bool?
     var paintPages: Bool?
     var accentFromProject: Bool?
@@ -360,6 +364,7 @@ private struct PartialConfig: Codable {
         if let v = keepAlive { c.keepAlive = v }
         if let v = singleTab { c.singleTab = v }
         if let v = noDuplicates { c.noDuplicates = v }
+        if let v = bookmarksInSearch { c.bookmarksInSearch = v }
         if let v = singleTabOn { c.singleTabOn = v }
         if let v = paintPages { c.paintPages = v }
         if let v = accentFromProject { c.accentFromProject = v }
