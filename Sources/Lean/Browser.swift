@@ -2905,10 +2905,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// The folders the downloads palette offers, as it was opened last.
     private var downloadFolders: [URL] = []
 
-    private static var downloadsDir: URL {
-        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+    /// ~/Downloads, or for an ephemeral test instance a folder in the temporary directory,
+    /// so test runs do not leave files in the user's Downloads.
+    private static let downloadsDir: URL = {
+        if ProcessInfo.processInfo.environment["LEAN_EPHEMERAL"] == "1" {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lean-downloads", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        }
+        return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
-    }
+    }()
 
     /// gf: past downloads, newest first. Return opens the file, Cmd+Return shows it in Finder,
     /// Shift+Return opens the page it came from, Option+Return copies the path. Below them the
@@ -3762,8 +3769,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
                   completionHandler: @escaping (URL?) -> Void) {
-        let base = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser
+        let base = Browser.downloadsDir
         // The tab it came from decides the folder: its sidebar group, unless that is "Other".
         let tab = download.webView.flatMap { wv in allTabs.first { $0.webView === wv } }
         let group = tab.map { groupName($0) }.flatMap { $0 == "Other" ? nil : $0 }
