@@ -188,6 +188,8 @@
     "mes": "messages",
     "closed": "closedTabs",
     "filter": "filterTabs",
+    "mem": "tabMemory",
+    "memory": "tabMemory",
     "bm": "bookmark",
     "bo": "bookmarks",
     "bookmarks": "bookmarks",

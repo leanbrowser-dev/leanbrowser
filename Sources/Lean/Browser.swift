@@ -525,6 +525,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         palette.onPick = { [weak self] item, text in self?.picked(item, text: text) }
         palette.onClose = { [weak self] in
             self?.listingBookmarks = false
+            self?.listingMemory = false
             self?.palette.onFilter = nil
             self?.palette.onType = nil
             self?.remoteTimer?.invalidate()
@@ -1938,6 +1939,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // The field lost the cursor (a page or a click took it): a key gets it back and is
             // typed there, instead of going to the page.
             palette.takeFocus()
+            // Memory list: Cmd+Backspace suspends the selected tab, or restarts it if it is on screen.
+            if listingMemory, e.keyCode == 51, e.modifierFlags.contains(.command),
+               case .tab(let tab)? = palette.selectedItem?.target {
+                if isVisible(tab) { restart(tab) } else { suspend(tab, why: "freed from the memory list") }
+                palette.replaceSource(memoryRows().items)
+                return nil
+            }
             // List of bookmarks: Cmd+Backspace removes the selected one.
             if listingBookmarks, e.keyCode == 51, e.modifierFlags.contains(.command),
                case .url(let u)? = palette.selectedItem?.target {
@@ -2257,6 +2265,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .restoreTab:
             if closed.isEmpty { flash("no closed tab") } else { restoreClosed(at: closed.count - 1) }
         case .closedTabs: closedPalette()
+        case .tabMemory: memoryPalette()
         case .bookmark: bookmarkPage(argument)
         case .bookmarks: openBookmark(argument)
         case .removeBookmark:
@@ -2818,6 +2827,60 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             tab.jiraStatus = (name, color)
         }
         select(tab)
+    }
+
+    // MARK: memory of the live tabs
+
+    /// Megabytes of physical memory a process holds, the number Activity Monitor shows; nil if unreadable.
+    private static func footprint(_ pid: pid_t) -> Double? {
+        var info = rusage_info_v2()
+        let ok = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
+        }
+        return ok == 0 ? Double(info.ri_phys_footprint) / 1_048_576 : nil
+    }
+
+    /// The process that runs a tab's page, as WebKit names it; nil for a suspended tab.
+    private func pagePid(_ tab: Tab) -> pid_t? {
+        guard let wv = tab.webView, wv.responds(to: Selector(("_webProcessIdentifier"))),
+              let pid = wv.value(forKey: "_webProcessIdentifier") as? Int, pid > 0 else { return nil }
+        return pid_t(pid)
+    }
+
+    /// Whether the list on screen is the memory list, where Cmd+Backspace frees a tab's memory.
+    private var listingMemory = false
+
+    /// `:mem`: the live tabs with the memory of their page, the heaviest first. Return goes to
+    /// the tab; Cmd+Backspace suspends it, or restarts it if it is on screen.
+    private func memoryPalette() {
+        let rows = memoryRows()
+        guard !rows.items.isEmpty else { flash("no live tab's memory can be read"); return }
+        pickingDownloads = false
+        pickingMessages = false
+        pickingClosed = false
+        palette.onFilter = nil
+        palette.onType = nil
+        palette.show(source: rows.items, text: "", placeholder: String(format: "Live tabs by memory, %.0f MB in all   ⏎ go to tab   ⌘⌫ free it", rows.total),
+                     inputFirst: false, input: false)
+        listingMemory = true
+    }
+
+    private func memoryRows() -> (items: [PaletteItem], total: Double) {
+        // Tabs of a hidden workspace that is off screen stay out, as in the tab search.
+        var seen: Set<pid_t> = []
+        var total = 0.0
+        var found: [(mb: Double, shared: Bool, tab: Tab)] = []
+        for t in openTabs {
+            guard let pid = pagePid(t), let mb = Browser.footprint(pid) else { continue }
+            let first = seen.insert(pid).inserted
+            if first { total += mb }
+            found.append((mb, !first, t))
+        }
+        let items = found.sorted { $0.mb > $1.mb }.map { f -> PaletteItem in
+            let size = String(format: "%5.0f MB", f.mb) + (f.shared ? " (shared)" : "")
+            return PaletteItem(title: size + "   " + displayTitle(f.tab), detail: f.tab.url, color: color(of: f.tab), target: .tab(f.tab))
+        }
+        return (items, total)
     }
 
     // MARK: bookmarks

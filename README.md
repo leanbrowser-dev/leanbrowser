@@ -376,6 +376,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:defaultbrowser` | defaultBrowser (macOS asks whether Lean is to open web links from now on; on Linux it runs `xdg-settings set default-web-browser dev.leanbrowser.Lean.desktop`, the launcher entry that `linux/build.sh install` and the Arch package install; a link clicked in another program then opens as a new tab in the workspace on screen) |
 | `:messages` `:mes` | messages |
 | `:closed` `:recent` | closedTabs |
+| `:mem` `:memory` | tabMemory (the live tabs with the memory of their page, the heaviest first; Return goes to the tab, Cmd+Backspace suspends it, or restarts it if it is on screen) |
 | `:bm keywords` | bookmark (saves the page with these keywords; again on the same page adds keywords) |
 | `:bo text` `:bookmarks text` | bookmarks (one bookmark has every word in its keywords, title or address: it opens; several: they are listed; without text all are listed, newest first, and Cmd+Backspace removes the selected one) |
 | `:bmdel` | removeBookmark (removes the bookmark of the page on screen) |
