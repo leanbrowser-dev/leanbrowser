@@ -467,7 +467,10 @@ document.querySelectorAll(".bars").forEach((bars) => {
       form.classList.add("done");
       line("$ lean alpha request --email " + email, "cmd");
       line("request received", "ok");
-      if (data.full) {
+      if (data.confirm) {
+        line("Check your inbox: a link to confirm is on its way.", "big");
+        line("Your request counts once you open the link and press the button there. The link works for 48 hours. No mail? Look in the spam folder, or check the address and send again.", "dim");
+      } else if (data.full) {
         line("The first round of 50 seats is taken. You are on the waiting list.", "big");
         line("Seats open up in later rounds, in the order the requests came in. If you had already asked, your place is unchanged.", "dim");
       } else {

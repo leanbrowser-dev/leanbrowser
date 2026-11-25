@@ -1,13 +1,18 @@
-// POST /api/alpha -- stores a request for the closed alpha in the KV namespace bound as ALPHA.
-// Stored with a request: email, the optional answers, the time, the number in the queue.
-// Stored apart from it, for one hour: a one-way hash of the sender's IP address, to limit abuse.
+// POST /api/alpha -- takes a request for the closed alpha (KV namespace bound as ALPHA).
+// A new address is not on the list yet: it gets a mail with a link, and the request counts once
+// the person confirms it on the page behind that link (functions/api/confirm.js). So a mistyped
+// address never reaches the list, and nobody is put on it with someone else's address.
 //
-// Keys:  alpha:<email>   one request
-//        meta:count      {n, day, today}: requests in total, and how many on `day`
-//        rl:<hash>       new requests from one address in the last hour (expires by itself)
+// Keys:  pending:<token>        a request waiting for its confirmation, 48 hours (expires by itself)
+//        pending-email:<email>  the token of that request, so an address gets one mail per 48 hours
+//        alpha:<email>          a confirmed request: email, the optional answers, times, number
+//        meta:count             {n, day, today}: confirmed requests in total, new requests on `day`
+//        rl:<hash>              new requests from one IP address in the last hour (expires by itself)
 //
-// What one anonymous request can cost is fixed: three reads, and for a new address three writes.
-// Nothing here lists the store, so the cost does not grow with the number of requests.
+// What one anonymous request can cost is fixed: four reads, and for a new address four writes and
+// one mail. Nothing here lists the store, so the cost does not grow with the number of requests.
+// Without the secret RESEND_API_KEY no mail can go out; then a request is stored at once, as
+// before the confirmation existed.
 //
 // The answer is the same for a new address and for one that is already stored, and the limits
 // are checked before the lookup, so the form cannot be used to find out who is on the list.
@@ -15,8 +20,11 @@
 // Seats in the first round of invitations. Requests after that are stored the same way and are
 // told that they are on the waiting list.
 const ROUND_SEATS = 50;
-// New requests per day. Three writes each stays under the 1000 writes a day of the free KV plan.
-const DAILY_CAP = 300;
+// New requests per day (confirmation mails included). Four writes each stays under the 1000
+// writes a day of the free KV plan, with room for the confirmations.
+const DAILY_CAP = 200;
+// How long a confirmation link works, and how long an address waits before it can get another.
+const PENDING_SECONDS = 48 * 3600;
 // New requests per hour from one IP address.
 const IP_CAP = 3;
 const MAX_BODY = 4096;
@@ -89,50 +97,43 @@ async function limitKey(ip, day) {
   return "rl:" + [...new Uint8Array(bytes)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Tells the owner that a request came in: one mail to NOTICE_TO, sent through Resend
-// (resend.com) if the secret RESEND_API_KEY is set. Without the secret nothing is sent.
-// The mail carries the number in the queue and nothing else: no address, no answers, no IP.
-// So nothing a person typed into the form leaves Cloudflare, and privacy.html stays true.
-// A failure is swallowed; the request is stored either way.
-const NOTICE_TO = "hello@leanbrowser.dev";
-const NOTICE_FROM = "Lean alpha <alpha@leanbrowser.dev>";
+import { send, OWNER } from "../../lib/resend.js";
 
-async function notify(env, n) {
-  // The log lines hold the number and Resend's answer, never an address. Read them with
-  //   npx wrangler pages deployment tail --project-name leanbrowser
-  if (!env.RESEND_API_KEY) {
-    console.log(`notice ${n}: not sent, the secret RESEND_API_KEY is not set in this deployment`);
-    return;
-  }
-  // A pasted key can carry a space, a line end or quotes around it.
-  const key = String(env.RESEND_API_KEY).trim().replace(/^["']|["']$/g, "");
+// Tells the owner that a request is on the list. The mail carries the number in the queue and
+// nothing else: no address, no answers, no IP.
+export async function notify(env, n) {
   const seats = n <= ROUND_SEATS ? `Seat ${n} of ${ROUND_SEATS} in the first round.` : `Waiting list, the first ${ROUND_SEATS} seats are taken.`;
-  try {
-    const answer = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: NOTICE_FROM,
-        to: [NOTICE_TO],
-        subject: `Lean alpha: request ${n}`,
-        text: `Request ${n} for the closed alpha came in. ${seats}\n\n`
-          + `Who it is, from the folder site/ of the repository:\n\n`
-          + `  npx wrangler kv key list --binding ALPHA --remote --prefix "alpha:"\n`,
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    const said = (await answer.text()).slice(0, 300);
-    console.log(`notice ${n}: Resend answered ${answer.status} ${answer.ok ? "" : said}`);
-    // Enough to see a wrong paste, without showing the key: its length and whether it looks like one.
-    if (answer.status === 401) {
-      console.log(`notice ${n}: the stored key has ${key.length} characters, `
-        + `${/^re_[A-Za-z0-9_]+$/.test(key) ? "and the form of a Resend key" : "and not the form of a Resend key (re_...)"}`
-        + `${key.length !== String(env.RESEND_API_KEY).length ? "; spaces or quotes around it were removed" : ""}`);
-    }
-  } catch (e) {
-    // The mail service is down or slow. The request is in the store; the notice is lost.
-    console.log(`notice ${n}: Resend was not reached (${e && e.name})`);
+  await send(env, {
+    to: OWNER,
+    subject: `Lean alpha: request ${n}`,
+    text: `Request ${n} for the closed alpha came in and its address is confirmed. ${seats}\n\n`
+      + `Who it is, from the folder site/ of the repository:\n\n`
+      + `  npx wrangler kv key list --binding ALPHA --remote --prefix "alpha:"\n`,
+  }, `notice ${n}`);
+}
+
+export { ROUND_SEATS };
+
+// 26 random base32 characters (130 bits): the link cannot be guessed.
+function token() {
+  const bytes = crypto.getRandomValues(new Uint8Array(17));
+  const abc = "abcdefghijklmnopqrstuvwxyz234567";
+  let bits = 0, value = 0, out = "";
+  for (const b of bytes) {
+    value = (value << 8) | b; bits += 8;
+    while (bits >= 5) { out += abc[(value >>> (bits - 5)) & 31]; bits -= 5; }
   }
+  return out.slice(0, 26);
+}
+
+function confirmationMail(link) {
+  return "Hello,\n\n"
+    + "someone, probably you, asked for a seat in the closed alpha of Lean, the keyboard browser, with\n"
+    + "this address. To confirm it, open this link and press the button there:\n\n"
+    + link + "\n\n"
+    + "The link works for 48 hours. If you did not ask, ignore this mail: without the confirmation\n"
+    + "the request is deleted by itself and you will not hear from us again.\n\n"
+    + "Lean - https://www.leanbrowser.dev\n";
 }
 
 const sameHost = (origin, url) => {
@@ -198,25 +199,43 @@ export async function onRequestPost({ request, env, waitUntil }) {
 
   // A second request from the same address keeps the first date and number, and is answered
   // like a first one.
-  if (existing) return json({ ok: true, full });
+  const confirm = Boolean(env.RESEND_API_KEY);
+  if (existing) return json({ ok: true, full, confirm });
+
+  const answers = {
+    email,
+    browser: text(data.browser, 40),
+    vim: text(data.vim, 20),
+    note: text(data.note, 300),
+    at: new Date().toISOString(),
+  };
+  if (confirm) {
+    // One mail per address and 48 hours, so the form cannot be used to flood someone's inbox.
+    if (await kv.get("pending-email:" + email)) return json({ ok: true, full, confirm });
+    const t = token();
+    await Promise.all([
+      kv.put("pending:" + t, JSON.stringify(answers), { expirationTtl: PENDING_SECONDS }),
+      kv.put("pending-email:" + email, t, { expirationTtl: PENDING_SECONDS }),
+      kv.put("meta:count", JSON.stringify({ n: meta.n, day, today: today + 1 })),
+      kv.put(ipKey, JSON.stringify(sent + 1), { expirationTtl: 3600 }),
+    ]);
+    const link = new URL("/confirm?t=" + t, request.url).toString();
+    const mail = send(env, { to: email, subject: "Confirm your request for the Lean alpha", text: confirmationMail(link), replyTo: OWNER }, "confirmation");
+    if (waitUntil) waitUntil(mail);
+    return json({ ok: true, full, confirm });
+  }
 
   // Not atomic: two requests in the same instant can get the same number. The date decides then.
   const n = meta.n + 1;
   await Promise.all([
-    kv.put(key, JSON.stringify({
-      email, n,
-      browser: text(data.browser, 40),
-      vim: text(data.vim, 20),
-      note: text(data.note, 300),
-      at: new Date().toISOString(),
-    })),
+    kv.put(key, JSON.stringify({ ...answers, n })),
     kv.put("meta:count", JSON.stringify({ n, day, today: today + 1 })),
     kv.put(ipKey, JSON.stringify(sent + 1), { expirationTtl: 3600 }),
   ]);
   // After the answer, so a slow mail service does not keep the sender waiting.
   const notice = notify(env, n);
   if (waitUntil) waitUntil(notice);
-  return json({ ok: true, full });
+  return json({ ok: true, full, confirm });
 }
 
 export const onRequest = () => json({ ok: false }, 405);

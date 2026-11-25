@@ -57,8 +57,14 @@
   address is not stored with the request.</p>
   <p>To keep the form from being flooded, a one-way hash of your IP address is kept for one hour,
   apart from your request and not linked to it. The address cannot be read back from it.</p>
-  <p>The email address is used to send you the invitation and messages about the alpha. It is not
-  passed on and not used for anything else.</p>
+  <p>Before a request counts, the address is confirmed: you get one mail with a link, and the
+  request is stored once you press the button behind it. Until then it waits for at most 48 hours
+  and is then deleted by itself; an address gets at most one such mail in that time. The mail is
+  sent through Resend (resend.com), a mail service, which gets your address and that mail, and
+  nothing else.</p>
+  <p>The email address is used to send you the confirmation, the invitation and messages about the
+  alpha. It is not passed on, except to Resend for the confirmation mail, and not used for
+  anything else.</p>
 
   <h2>Who is responsible</h2>
   <p>The person responsible for this data is named in the <a href="/imprint">imprint</a> and

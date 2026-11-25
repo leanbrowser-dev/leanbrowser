@@ -186,14 +186,23 @@ and matching on the path. A 5 second period is not offered there. The counters l
 before the block starts. If junk still arrives, add Cloudflare Turnstile to the form and verify
 its token in `alpha.js`.
 
-### A mail for each new request (optional)
+### Confirmation mail and the notice for each request
 
-`alpha.js` sends one mail to hello@leanbrowser.dev for each new request, through Resend
-(resend.com), if the secret `RESEND_API_KEY` exists. The mail holds the number in the queue and
-nothing a person typed: no address, no answers, no IP address. So no personal data goes to
-Resend and the privacy page needs no change. Keep it that way, or change `privacy.html` first.
-A second request from a stored address sends nothing. If Resend is down the request is stored
-and the notice is lost.
+With the secret `RESEND_API_KEY`, the form confirms an address before the request counts
+(since 25.11.2026; a mistyped address had bounced):
+
+1. `alpha.js` stores the request as `pending:<token>` (and `pending-email:<email>`) for 48 hours
+   and sends one mail with the link `/confirm?t=<token>` to the address, through Resend.
+   An address gets at most one such mail in 48 hours, so the form cannot flood someone's inbox.
+2. `functions/confirm.js`: opening the link shows a page with a button and changes nothing, as
+   mail services open links to scan them. The button moves the request to `alpha:<email>` with
+   the next number and removes the pending keys.
+3. Then one notice goes to hello@leanbrowser.dev: the number in the queue and nothing a person
+   typed.
+
+The confirmation mail gives Resend the address; `privacy.html` says so. Unconfirmed requests
+expire by themselves. Without the secret, a request is stored at once, as before, and no mail
+goes out. `lib/resend.js` sends both mails; a failure is logged and swallowed.
 
 Set up once:
 
