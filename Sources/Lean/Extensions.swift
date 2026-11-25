@@ -46,6 +46,12 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
     var isOff: (String) -> Bool = { _ in false }
     /// Hosts the extensions are currently denied.
     private var denied: Set<String> = []
+    /// What was loaded from each configured path, to notice when its app is updated.
+    private var loaded: [String: (ctx: WKWebExtensionContext, stamp: String)] = [:]
+    private var reloading: Set<String> = []
+    private var inspectable = false
+    private var windowOpened = false
+    private var watch: Timer?
 
     override init() {
         // Extension storage (and so a password manager's sign-in) lives in this store; a fixed
@@ -90,47 +96,106 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
         return dict[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
+    /// Version and modification time of the extension's Info.plist; changes when its app is
+    /// updated. Nil while the bundle is missing (in the middle of an update).
+    static func stamp(of appex: URL) -> String? {
+        let plist = appex.appendingPathComponent("Contents/Info.plist")
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: plist.path),
+              let date = attrs[.modificationDate] as? Date,
+              let info = NSDictionary(contentsOf: plist) else { return nil }
+        let version = info["CFBundleVersion"] as? String ?? ""
+        return "\(version) \(date.timeIntervalSince1970)"
+    }
+
     /// Loads every configured extension. Runs after the window is up, off the start-up path.
     func start(paths: [String], inspectable: Bool = false) {
         let report = self.report
         self.report = { NSLog("Lean: %@", $0); report($0) }
-        for path in paths {
-            guard let appex = Self.appex(at: path) else { report("extension not found: \(path)"); continue }
-            guard let team = Self.team(of: appex), let bundle = Bundle(url: appex), let bundleId = bundle.bundleIdentifier else {
-                report("extension not loaded, its signature is missing or broken: \(path)")
-                continue
-            }
-            Task { @MainActor in
-                do {
-                    let ext = try await WKWebExtension(appExtensionBundle: bundle)
-                    let ctx = WKWebExtensionContext(for: ext)
-                    // Safari's id for the extension: its sites address it by this name.
-                    ctx.uniqueIdentifier = "\(bundleId) (\(team))"
-                    // A fixed address per extension keeps its storage across launches.
-                    let digest = Array(Insecure.MD5.hash(data: Data(ctx.uniqueIdentifier.utf8)))
-                    let uuid = NSUUID(uuidBytes: digest).uuidString.lowercased()
-                    ctx.baseURL = URL(string: "webkit-extension://\(uuid)/")!
-                    for p in ext.requestedPermissions { ctx.setPermissionStatus(.grantedExplicitly, for: p) }
-                    for m in ext.allRequestedMatchPatterns { ctx.setPermissionStatus(.grantedExplicitly, for: m) }
-                    // `extensionsInspectable`: the extension's background page and popup show up in
-                    // Safari's Develop menu under Lean, for finding out why something fails. Off by default.
-                    ctx.isInspectable = inspectable
-                    try controller.load(ctx)
-                    contexts.append(ctx)
-                    NSLog("Lean: extension loaded: %@", ext.displayName ?? path)
-                    if contexts.count == 1 {
-                        controller.didOpenWindow(window)
-                        controller.didFocusWindow(window)
-                    }
-                    // Tabs that were loading before the extension was: their hosts are settled now.
-                    for t in allTabs() { if let u = URL(string: t.url) { navigating(to: u) } }
-                    for t in allTabs() { ctx.didOpenTab(adapter(t)) }
-                    if let a = activeTab() { ctx.didActivateTab(adapter(a), previousActiveTab: nil) }
-                } catch {
-                    report("extension not loaded: \(path): \(error.localizedDescription)")
+        self.inspectable = inspectable
+        for path in paths { load(path) }
+        // An app update replaces the extension's files under the running one: its popup then
+        // comes up empty. Checked once a minute and before the popup opens.
+        watch = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.reloadUpdated() }
+        }
+    }
+
+    /// Loads the extension at `path`, in place of the one loaded from there before if any.
+    /// `done` runs once it is loaded. Returns false if loading could not start.
+    @discardableResult
+    private func load(_ path: String, replacing old: WKWebExtensionContext? = nil, done: (() -> Void)? = nil) -> Bool {
+        guard let appex = Self.appex(at: path) else { report("extension not found: \(path)"); return false }
+        guard let stamp = Self.stamp(of: appex), let team = Self.team(of: appex),
+              let bundle = Bundle(url: appex), let bundleId = bundle.bundleIdentifier else {
+            // During an update the bundle is half written: the old one stays, the next check tries again.
+            if old == nil { report("extension not loaded, its signature is missing or broken: \(path)") }
+            return false
+        }
+        reloading.insert(path)
+        Task { @MainActor in
+            defer { reloading.remove(path) }
+            do {
+                let ext = try await WKWebExtension(appExtensionBundle: bundle)
+                let ctx = WKWebExtensionContext(for: ext)
+                // Safari's id for the extension: its sites address it by this name.
+                ctx.uniqueIdentifier = "\(bundleId) (\(team))"
+                // A fixed address per extension keeps its storage (and sign-in) across launches and updates.
+                let digest = Array(Insecure.MD5.hash(data: Data(ctx.uniqueIdentifier.utf8)))
+                let uuid = NSUUID(uuidBytes: digest).uuidString.lowercased()
+                ctx.baseURL = URL(string: "webkit-extension://\(uuid)/")!
+                for p in ext.requestedPermissions { ctx.setPermissionStatus(.grantedExplicitly, for: p) }
+                for m in ext.allRequestedMatchPatterns { ctx.setPermissionStatus(.grantedExplicitly, for: m) }
+                for host in denied {
+                    if let u = URL(string: "https://\(host)/") { ctx.setPermissionStatus(.deniedExplicitly, for: u) }
                 }
+                // `extensionsInspectable`: the extension's background page and popup show up in
+                // Safari's Develop menu under Lean, for finding out why something fails. Off by default.
+                ctx.isInspectable = inspectable
+                if let old {
+                    popover?.close()
+                    try? controller.unload(old)
+                    contexts.removeAll { $0 === old }
+                }
+                try controller.load(ctx)
+                contexts.append(ctx)
+                loaded[path] = (ctx, stamp)
+                let name = ext.displayName ?? path
+                NSLog("Lean: extension loaded: %@", name)
+                if old != nil {
+                    let version = ext.version.map { " \($0)" } ?? ""
+                    report("\(name) was updated to\(version) and reloaded")
+                }
+                if !windowOpened {
+                    windowOpened = true
+                    controller.didOpenWindow(window)
+                    controller.didFocusWindow(window)
+                }
+                // Tabs that were loading before the extension was: their hosts are settled now.
+                for t in allTabs() { if let u = URL(string: t.url) { navigating(to: u) } }
+                for t in allTabs() { ctx.didOpenTab(adapter(t)) }
+                if let a = activeTab() { ctx.didActivateTab(adapter(a), previousActiveTab: nil) }
+                done?()
+            } catch {
+                report("extension not loaded: \(path): \(error.localizedDescription)")
             }
         }
+        return true
+    }
+
+    /// Reloads every extension whose app was updated since it was loaded. `then` runs once all
+    /// of them are loaded again. Returns whether any is being reloaded.
+    @discardableResult
+    private func reloadUpdated(then: (() -> Void)? = nil) -> Bool {
+        var pending = 0
+        for (path, entry) in loaded where !reloading.contains(path) {
+            guard let appex = Self.appex(at: path), let now = Self.stamp(of: appex), now != entry.stamp else { continue }
+            let started = load(path, replacing: entry.ctx) {
+                pending -= 1
+                if pending == 0 { then?() }
+            }
+            if started { pending += 1 }
+        }
+        return pending > 0
     }
 
     /// Called before a tab loads an address: takes the extensions' access to its host away, or
@@ -167,6 +232,8 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
     /// Returns an error text or nil.
     func performAction(_ name: String) -> String? {
         guard !contexts.isEmpty else { return "no extension loaded; add one under Settings → General → Extensions" }
+        // An extension updated since it was loaded shows an empty popup: load the new one first.
+        if reloadUpdated(then: { [weak self] in _ = self?.performAction(name) }) { return nil }
         let ctx = name.isEmpty ? contexts.first : contexts.first {
             ($0.webExtension.displayName ?? "").localizedCaseInsensitiveContains(name)
         }

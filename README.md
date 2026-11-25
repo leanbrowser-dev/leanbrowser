@@ -651,6 +651,8 @@ How it is set up, and what it means:
   websites is in Safari. Only add extensions you would trust in Safari.
 - Lean loads a bundle only if its code signature is intact, and gives it Safari's identity
   (`<bundle id> (<team>)`), which the vendor's websites use to talk to it.
+- When the App Store updates the extension while Lean runs, Lean loads the new version within a
+  minute, or at once when its popup is opened, and says so in the status line. The sign-in stays.
 - Its storage, including the Proton sign-in, is kept by WebKit in Lean's data folder
   (`~/Library/WebKit/local.lean.browser`), as Safari keeps it in its own.
 - Messages the extension sends to its own Mac app are dropped unread; Proton Pass sends its

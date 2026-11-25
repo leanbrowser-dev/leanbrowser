@@ -1567,6 +1567,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// `:filter words` lists only the matching tabs in the sidebar; without words it ends the filter.
     private func filterTabs(_ words: String) {
         tabFilter = words.trimmingCharacters(in: .whitespaces)
+        updateStrip()
         refresh()
         if !tabFilter.isEmpty {
             flash("\(tabs.filter { passesFilter($0) }.count) of \(tabs.count) tabs match; :filter or gF shows all again")
@@ -3268,10 +3269,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func updateStrip() {
-        strip.names = workspaces.map { $0.hidden ? $0.name + " ⊘" : $0.name }
+        // The chip of the workspace on screen says when its list is narrowed by a filter.
+        strip.names = workspaces.enumerated().map { i, w in
+            w.name + (w.hidden ? " ⊘" : "") + (i == workspaceIndex && !tabFilter.isEmpty ? " ⌕" : "")
+        }
         strip.colors = workspaceColors
         strip.active = workspaceIndex
-        let show = workspaces.count > 1 && !sidebarScroll.isHidden
+        // A single workspace has no chip, except while a filter is on, so the sign has a place.
+        let show = (workspaces.count > 1 || !tabFilter.isEmpty) && !sidebarScroll.isHidden
         strip.isHidden = !show
         stripHeight.constant = show ? WorkspaceStrip.height : 0
     }
