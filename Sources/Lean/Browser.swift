@@ -114,6 +114,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var config = Config.defaults()
     private var theme = Theme.fallback
     private var window: NSWindow!
+    /// Keys whose press Lean used; their release is kept from the page.
+    private var usedKeys: Set<UInt16> = []
     private let sidebar = NSTableView()
     private let sidebarScroll = NSScrollView()
     private var sidebarWidth: NSLayoutConstraint!
@@ -343,7 +345,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         keys.onPendingChange = { [weak self] in self?.updateStatus() }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self else { return e }
-            return self.handleKey(e)
+            let passed = self.handleKey(e)
+            if passed == nil, e.window === self.window { self.usedKeys.insert(e.keyCode) } else { self.usedKeys.remove(e.keyCode) }
+            return passed
+        }
+        // The release of a key Lean used stays away from the page too: a focused button clicks
+        // itself when Space is let go, and YouTube's player started again right after Space paused it.
+        NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] e in
+            guard let self, e.window === self.window, self.usedKeys.remove(e.keyCode) != nil else { return e }
+            return nil
         }
         // A click into another pane moves the focus there.
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
