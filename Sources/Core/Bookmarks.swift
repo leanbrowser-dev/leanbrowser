@@ -39,12 +39,15 @@ enum Bookmarks {
         return text.lowercased().split(separator: " ").map(String.init).filter { seen.insert($0).inserted }
     }
 
-    /// Saves a page, or updates the one with the same address: new keywords are added to its own,
-    /// and the title follows the page. Returns whether it was there before.
+    /// Saves a page, or updates the one that is the same page: new keywords are added to its own,
+    /// and the title follows the page. `key` says what counts as the same page (the default: the
+    /// very same address). Returns whether it was there before.
     @discardableResult
-    static func add(url: String, title: String, words: String, to list: inout [Bookmark], now: Date = Date()) -> Bool {
+    static func add(url: String, title: String, words: String, to list: inout [Bookmark], now: Date = Date(),
+                    key: (String) -> String = { $0 }) -> Bool {
         let new = keywords(words)
-        if let i = list.firstIndex(where: { $0.url == url }) {
+        let wanted = key(url)
+        if let i = list.firstIndex(where: { key($0.url) == wanted }) {
             list[i].title = title
             list[i].words += new.filter { !list[i].words.contains($0) }
             return true

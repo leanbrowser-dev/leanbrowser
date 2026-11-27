@@ -1789,7 +1789,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             let dot = look?.color ?? color(of: tab)
             let loading = tab.webView?.isLoading ?? false
             // Issues carry their own sign, so a finished one cannot be mistaken for a green project dot.
-            let sign = tab.unresponsive ? "✕ " : loading ? "↻ " : (look.map { $0.sign + " " } ?? (bookmarked.contains(tab.url) ? (live ? "★ " : "☆ ") : (live ? "● " : "○ ")))
+            let sign = tab.unresponsive ? "✕ " : loading ? "↻ " : (look.map { $0.sign + " " } ?? (isBookmarked(tab.url) ? (live ? "★ " : "☆ ") : (live ? "● " : "○ ")))
             s.append(NSAttributedString(string: sign, attributes: [
                 .foregroundColor: dot, .font: NSFont.systemFont(ofSize: 10, weight: look == nil ? .regular : .bold)]))
             if let m = marks(tab.url, on: theme.sidebar, dimmed: !live, lineFont: tabFont, compact: true) {
@@ -1797,7 +1797,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 s.append(NSAttributedString(string: " ", attributes: [.font: tabFont]))
             }
             // An issue keeps its status sign; its bookmark star stands behind it.
-            if look != nil, bookmarked.contains(tab.url) {
+            if look != nil, isBookmarked(tab.url) {
                 s.append(NSAttributedString(string: "★ ", attributes: [.foregroundColor: dot, .font: NSFont.systemFont(ofSize: 10)]))
             }
             if !tab.playing.isEmpty {
@@ -2359,7 +2359,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .bookmarks: openBookmark(argument)
         case .removeBookmark:
             var list = Bookmarks.load()
-            guard let c = current, let i = list.firstIndex(where: { $0.url == c.url }) else { flash("this page is not bookmarked"); break }
+            guard let c = current, let i = list.firstIndex(where: { bookmarkKey($0.url) == bookmarkKey(c.url) }) else { flash("this page is not bookmarked"); break }
             list.remove(at: i)
             saveBookmarks(list)
             flash("bookmark removed")
@@ -2637,7 +2637,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             var item = PaletteItem(title: displayTitle(tab), detail: (jira.map { $0.name + " · " } ?? "") + tab.url,
                                    color: look?.color ?? color(of: tab), target: .tab(tab))
             // A bookmarked tab has the star; an issue keeps its status sign with the star behind it.
-            if let look { item.sign = look.sign + (bookmarked.contains(tab.url) ? " ★" : "") } else if bookmarked.contains(tab.url) { item.sign = "★" }
+            if let look { item.sign = look.sign + (isBookmarked(tab.url) ? " ★" : "") } else if isBookmarked(tab.url) { item.sign = "★" }
             item.badge = marks(tab.url, on: theme.sidebar, dimmed: false, lineFont: paletteFont, compact: true)
             item.badgeName = markNames(tab.url)
             if !place.isEmpty {
@@ -2976,11 +2976,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     // MARK: bookmarks
 
     /// The addresses that are bookmarked; their tabs carry a star in place of the dot.
-    private lazy var bookmarked: Set<String> = Set(Bookmarks.load().map { $0.url })
+    private lazy var bookmarked: Set<String> = Set(Bookmarks.load().map { bookmarkKey($0.url) })
+
+    /// What makes two addresses the same page for a bookmark: the rule of the no-duplicates
+    /// setting, so an empty `#` at the end, a trailing slash or a cache number make no difference.
+    private func bookmarkKey(_ url: String) -> String { Grouping.pageKey(url, jiraHost: config.jiraHost) ?? url }
+
+    private func isBookmarked(_ url: String) -> Bool { !bookmarked.isEmpty && bookmarked.contains(bookmarkKey(url)) }
 
     private func saveBookmarks(_ list: [Bookmark]) {
         Bookmarks.save(list)
-        bookmarked = Set(list.map { $0.url })
+        bookmarked = Set(list.map { bookmarkKey($0.url) })
         refresh()
     }
 
@@ -2988,9 +2994,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func bookmarkPage(_ words: String) {
         guard let c = current, !c.url.isEmpty, c.url != "about:blank" else { flash("no page to bookmark"); return }
         var list = Bookmarks.load()
-        let was = Bookmarks.add(url: c.url, title: c.title, words: words, to: &list)
+        let was = Bookmarks.add(url: c.url, title: c.title, words: words, to: &list) { [unowned self] in self.bookmarkKey($0) }
         saveBookmarks(list)
-        let kept = list.first { $0.url == c.url }?.words.joined(separator: " ") ?? ""
+        let kept = list.first { bookmarkKey($0.url) == bookmarkKey(c.url) }?.words.joined(separator: " ") ?? ""
         flash((was ? "bookmark updated" : "bookmarked") + (kept.isEmpty ? "; :bm keywords adds words to find it by" : ": " + kept))
     }
 
