@@ -1,6 +1,6 @@
 (function () {
     // Tells Lean whether this frame plays something with sound, so the tab can be marked,
-    // found and paused. Media events do not bubble, but they pass the document while capturing.
+    // found and paused.
     if (window.__leanMedia) { return; }
     var frame = Math.random().toString(36).slice(2);
     var playing = new Set();
@@ -27,10 +27,6 @@
         report();
     }
 
-    ["play", "playing", "pause", "ended", "emptied", "volumechange"].forEach(function (name) {
-        document.addEventListener(name, update, true);
-    });
-
     // Tells Lean once that this frame has a video, so Space can play and pause it there and
     // opens the tab search on pages without one, with no question to the page.
     var video = false;
@@ -41,14 +37,12 @@
             window.webkit.messageHandlers.lean.postMessage({ type: "mediaVideo", frame: frame, present: present, top: window === window.top });
         } catch (e) {}
     }
-    ["loadedmetadata", "play"].forEach(function (name) {
-        document.addEventListener(name, function (event) {
-            if (event.target instanceof HTMLVideoElement) { hasVideo(true); }
-        }, true);
-    });
+    function videoSeen(event) {
+        if (event.target instanceof HTMLVideoElement) { hasVideo(true); }
+    }
 
     window.addEventListener("pagehide", function () {
-        document.querySelectorAll("video, audio").forEach(position);
+        media().forEach(position);
         playing.clear();
         report();
         hasVideo(false);
@@ -86,33 +80,79 @@
         asked.set(el, el.duration);
         post({ type: "mediaAsk", duration: el.duration });
     }
-    // timeupdate as well: after an ad, YouTube puts the video into the same element, and the
-    // other events can pass while the player still counts as showing the ad.
-    ["loadedmetadata", "durationchange", "playing", "timeupdate"].forEach(function (name) {
-        document.addEventListener(name, ask, true);
-    });
-    ["pause", "seeked", "ended"].forEach(function (name) {
-        document.addEventListener(name, function (event) {
-            if (event.target instanceof HTMLMediaElement) { position(event.target); }
-        }, true);
-    });
-    setInterval(function () {
-        document.querySelectorAll("video, audio").forEach(function (el) {
-            if (!el.paused && !el.ended) { position(el); }
+    function stopped(event) {
+        if (event.target instanceof HTMLMediaElement) { position(event.target); }
+    }
+
+    // Media events do not bubble, but they pass the document while capturing. timeupdate as
+    // well: after an ad, YouTube puts the video into the same element, and the other events can
+    // pass while the player still counts as showing the ad.
+    var handlers = [
+        [update, ["play", "playing", "pause", "ended", "emptied", "volumechange"]],
+        [videoSeen, ["loadedmetadata", "play"]],
+        [ask, ["loadedmetadata", "durationchange", "playing", "timeupdate"]],
+        [stopped, ["pause", "seeked", "ended"]]
+    ];
+    var listening = new WeakSet();
+    function listen(root) {
+        listening.add(root);
+        handlers.forEach(function (h) {
+            h[1].forEach(function (name) { root.addEventListener(name, h[0], true); });
         });
-    }, 10000);
+    }
+    listen(document);
+
+    // Media events do not leave a shadow root either, so a player that keeps its video in one
+    // (joyn.at) is listened to inside it. Such roots are found by looking through the page a few
+    // times after it loads and after a click in it; Space and gm look as well.
+    var hidden = new Set();
 
     // Every video and audio element of the page, also those in open shadow roots.
     function deep() {
         var found = [];
         (function walk(root) {
             root.querySelectorAll("*").forEach(function (el) {
-                if (el instanceof HTMLMediaElement) { found.push(el); }
-                if (el.shadowRoot) { walk(el.shadowRoot); }
+                if (el instanceof HTMLMediaElement) {
+                    found.push(el);
+                    if (root !== document && !hidden.has(el)) { hidden.add(el); seen(el); }
+                }
+                if (el.shadowRoot) {
+                    if (!listening.has(el.shadowRoot)) { listen(el.shadowRoot); }
+                    walk(el.shadowRoot);
+                }
             });
         })(document);
         return found;
     }
+
+    // What the events would have told about an element found late.
+    function seen(el) {
+        var event = { target: el };
+        if (el.readyState >= 1) { videoSeen(event); ask(event); }
+        if (!el.paused) { videoSeen(event); update(event); }
+    }
+
+    // The media elements known without looking through the shadow roots again.
+    function media() {
+        var found = Array.from(document.querySelectorAll("video, audio"));
+        hidden.forEach(function (el) {
+            if (el.isConnected) { found.push(el); } else { hidden.delete(el); }
+        });
+        return found;
+    }
+
+    [1000, 4000, 12000, 30000].forEach(function (t) { setTimeout(deep, t); });
+    var again = 0;
+    window.addEventListener("click", function () {
+        clearTimeout(again);
+        again = setTimeout(deep, 1500);
+    }, true);
+
+    setInterval(function () {
+        media().forEach(function (el) {
+            if (!el.paused && !el.ended) { position(el); }
+        });
+    }, 10000);
 
     // The biggest video on screen, if it is big enough to be what the page is about.
     function mainVideo(media) {
@@ -162,7 +202,7 @@
         },
         // Lean's answer to a question: the position to go to, or -1 if it has none.
         seek: function (time, duration) {
-            document.querySelectorAll("video, audio").forEach(function (el) {
+            media().forEach(function (el) {
                 if (!isFinite(el.duration) || Math.abs(el.duration - duration) >= 2) { return; }
                 answered.set(el, el.duration);
                 if (time >= 0 && lasting(el) && Math.abs(el.currentTime - time) > 5) { el.currentTime = time; }

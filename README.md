@@ -464,7 +464,9 @@ alone. The position is at most ten seconds old. `resumeMedia: false` turns it of
 
 Lean learns about playback from the page's `<video>` and `<audio>` elements. Muted videos do not
 count. Sound a page makes without such an element (Web Audio, as in some games and meeting
-tools) is not seen.
+tools) is not seen. Players that keep their video inside a web component (joyn.at, for example)
+are found too: Lean looks through the page's open shadow roots a few times in the first 30
+seconds after it loads and after each click in it.
 
 ## Workspaces
 
