@@ -30,10 +30,28 @@
     ["play", "playing", "pause", "ended", "emptied", "volumechange"].forEach(function (name) {
         document.addEventListener(name, update, true);
     });
+
+    // Tells Lean once that this frame has a video, so Space can play and pause it there and
+    // opens the tab search on pages without one, with no question to the page.
+    var video = false;
+    function hasVideo(present) {
+        if (present === video) { return; }
+        video = present;
+        try {
+            window.webkit.messageHandlers.lean.postMessage({ type: "mediaVideo", frame: frame, present: present, top: window === window.top });
+        } catch (e) {}
+    }
+    ["loadedmetadata", "play"].forEach(function (name) {
+        document.addEventListener(name, function (event) {
+            if (event.target instanceof HTMLVideoElement) { hasVideo(true); }
+        }, true);
+    });
+
     window.addEventListener("pagehide", function () {
         document.querySelectorAll("video, audio").forEach(position);
         playing.clear();
         report();
+        hasVideo(false);
     });
 
     // Position of a longer video or recording, so Lean can return to it after a reload or a
@@ -84,7 +102,49 @@
         });
     }, 10000);
 
+    // Every video and audio element of the page, also those in open shadow roots.
+    function deep() {
+        var found = [];
+        (function walk(root) {
+            root.querySelectorAll("*").forEach(function (el) {
+                if (el instanceof HTMLMediaElement) { found.push(el); }
+                if (el.shadowRoot) { walk(el.shadowRoot); }
+            });
+        })(document);
+        return found;
+    }
+
+    // The biggest video on screen, if it is big enough to be what the page is about.
+    function mainVideo(media) {
+        var best = null, size = 0;
+        media.forEach(function (el) {
+            if (!(el instanceof HTMLVideoElement)) { return; }
+            var r = el.getBoundingClientRect();
+            var w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+            var h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+            if (r.width < 160 || r.height < 90 || w <= 0 || h <= 0) { return; }
+            if (w * h > size) { size = w * h; best = el; }
+        });
+        return best;
+    }
+
     var commands = {
+        // Space: pauses what plays in this frame, or plays the main video on screen, or what
+        // this paused last. Answers what it did ("paused", "played"), "" for nothing.
+        toggle: function () {
+            var media = deep();
+            var on = media.filter(function (el) { return !el.paused && !el.ended; });
+            if (on.length) {
+                last = on;
+                on.forEach(function (el) { try { el.pause(); } catch (e) {} });
+                return "paused";
+            }
+            var main = mainVideo(media);
+            var again = main ? [main] : last.filter(function (el) { return el.isConnected; });
+            if (!again.length) { return ""; }
+            again.forEach(function (el) { try { el.play(); } catch (e) {} });
+            return "played";
+        },
         pause: function () {
             var now = Array.from(playing);
             if (now.length) { last = now; }
@@ -93,13 +153,7 @@
         // For players the events above never reach (a video inside a player's shadow root):
         // looks through the page and the open shadow roots in it and pauses what plays there.
         pauseDeep: function () {
-            var found = [];
-            (function walk(root) {
-                root.querySelectorAll("*").forEach(function (el) {
-                    if (el instanceof HTMLMediaElement && !el.paused && !el.ended) { found.push(el); }
-                    if (el.shadowRoot) { walk(el.shadowRoot); }
-                });
-            })(document);
+            var found = deep().filter(function (el) { return !el.paused && !el.ended; });
             if (found.length) { last = found; }
             found.forEach(function (el) { try { el.pause(); } catch (e) {} });
         },
@@ -137,6 +191,7 @@
         seek: commands.seek,
         pause: commands.pause,
         pauseDeep: commands.pauseDeep,
+        toggle: commands.toggle,
         // A command for this frame and every frame below it.
         all: function (name, args) {
             if (!Object.prototype.hasOwnProperty.call(commands, name)) { return; }

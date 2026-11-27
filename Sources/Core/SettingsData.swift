@@ -37,7 +37,7 @@ enum SettingsData {
         "moveAllToWorkspace": "Move all tabs to a workspace and close this one (:wsmoveall name)",
         "devTools": "Developer tools", "devConsole": "JavaScript console", "restartTab": "Restart tab (kills a stuck page)",
         "command": "Command line (:q, :tabnew ...)", "quit": "Quit Lean", "saveSession": "Save the session now",
-        "jiraSearch": "Search issues in Jira", "refreshJira": "Update the Jira status of all issue tabs", "confluenceSearch": "Search pages in Confluence", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "goToPlaying": "Go to the tab that is playing",
+        "jiraSearch": "Search issues in Jira", "refreshJira": "Update the Jira status of all issue tabs", "confluenceSearch": "Search pages in Confluence", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "playPauseHere": "Play or pause the video on this page (the tab search where there is none)", "goToPlaying": "Go to the tab that is playing",
         "kittens": "Kittens, for 5 seconds"
     ]
 

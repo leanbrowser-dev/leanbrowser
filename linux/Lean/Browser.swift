@@ -20,6 +20,8 @@ final class Tab {
     var ucm: OpaquePointer?
     /// Frames of the page that play something with sound, by the id their script reports.
     var playing: Set<String> = []
+    /// Frames of the page that have a video, for Space (`playPauseHere`); true for the top frame.
+    var videos: [String: Bool] = [:]
     /// When the tab last started playing; the newest one is "the" playing tab.
     var playingSince = Date.distantPast
     /// `playPause` stopped it; it can start again and stays alive until then.
@@ -723,6 +725,7 @@ final class Browser {
         tab.loading = false
         tab.unresponsive = false
         tab.playing = []
+        tab.videos = [:]
         tab.paused = false
         panes.remove(v)
         if let u = tab.ucm {
@@ -1297,6 +1300,11 @@ final class Browser {
                 tab.playing.remove(frame)
             }
             refresh()
+        case "mediaVideo":
+            guard let frame = jsProperty(value, "frame").string, case .bool(let present) = jsProperty(value, "present") else { return }
+            var top = false
+            if case .bool(let t) = jsProperty(value, "top") { top = t }
+            tab.videos[frame] = present ? top : nil
         case "mediaPosition", "mediaAsk":
             guard config.resumeMedia, let url = jsProperty(value, "url").string,
                   case .number(let duration) = jsProperty(value, "duration") else { return }
@@ -1358,6 +1366,24 @@ final class Browser {
             t.paused = false
         }
         flash("Playing: " + title(paused[0]))
+    }
+
+    /// Space: plays or pauses the video of the page in front; the tab search on a page that never
+    /// reported a video. Lean reaches only the top frame: when nothing happens there, the frames
+    /// below are told through media.js.
+    private func playPauseHere() {
+        guard let tab = current, let view = tab.view, !(tab.videos.isEmpty && tab.playing.isEmpty) else {
+            run(.tabSearch); return
+        }
+        evaluate(view, "window.__leanMedia ? window.__leanMedia.toggle() : ''") { [weak self] result in
+            guard let self, (result.string ?? "").isEmpty else { return }
+            // A frame below with a video, or one playing that is not the top one: pass it on.
+            if tab.videos.values.contains(false) || !tab.playing.isEmpty {
+                evaluate(view, "window.__leanMedia && window.__leanMedia.all('toggle')")
+            } else {
+                self.run(.tabSearch)
+            }
+        }
     }
 
     /// gM: shows the tab that is playing (not the one in front), or the one `playPause` stopped.
@@ -1895,6 +1921,7 @@ final class Browser {
             }
         case .clearCache: clearCache(everything: argument.lowercased() == "all")
         case .playPause: playPause()
+        case .playPauseHere: playPauseHere()
         case .goToPlaying: goToPlaying()
         case .closeDuplicates: closeDuplicates(argument)
         case .jiraSearch:

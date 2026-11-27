@@ -31,7 +31,7 @@
     "O": "openNewTab",
     "t": "openNewTab",
     "T": "tabSearch",
-    "<Space>": "tabSearch",
+    "<Space>": "playPauseHere",
     "f": "hints",
     "F": "hintsNewTab",
     "yf": "hintsCopy",

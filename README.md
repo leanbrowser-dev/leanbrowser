@@ -181,7 +181,7 @@ A config usually names internal hosts; think before putting it into a public rep
   group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
   itself. `projects[].downloads` gives a group its own folder instead (`"~/Work/AUA/Downloads"`).
 - `jiraHost` -- issue tabs on this host show the Jira status in the sidebar.
-- `jiraSearch` -- in the tab search (`Space`, `T`, Cmd+K), text after the prefix `j ` is looked up in Jira: `j checkout`,
+- `jiraSearch` -- in the tab search (`T`, Cmd+K, `Space` on a page without a video), text after the prefix `j ` is looked up in Jira: `j checkout`,
   `j WEB-214` (off). Only what follows the prefix is sent, once the typing pauses, to the issue picker of `jiraHost`, with the
   Jira cookies of Lean's own store; redirects are refused. Text without the prefix is never sent anywhere. The issues come
   under the tabs with a `◇`; Return opens one in a new tab. Without a sign-in at Jira nothing is asked.
@@ -276,7 +276,8 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `o` | open (current tab) |
 | `O` `t` | openNewTab |
 | `gB` | blankTab (a new tab with an empty page, `about:blank`) |
-| `T` `<Space>` | tabSearch |
+| `T` | tabSearch |
+| `<Space>` | playPauseHere (plays or pauses the video of the page in front, also in an embedded player; on a page without a video, the tab search) |
 | `f` `F` `yf` | hints, hintsNewTab, hintsCopy (copies the link's address) |
 | `i` | insertMode |
 | `gi` | focusInput (the first text field on screen) |
@@ -446,6 +447,10 @@ sight, the status line names it (`♪ title`), so the source of a sound is never
 - `gm` (or `:pause`, `:play`) pauses what is playing, in whatever tab it is; pressed again, it
   starts the same thing again.
 - `gM` (or `:playing`) shows the tab that is playing, or the one `gm` paused.
+- `Space` plays or pauses the video of the page in front, on any site and in embedded players:
+  it pauses what plays there, or starts the biggest video on screen, or the one it paused. A page
+  that has no video gets the tab search, as before; `T` always opens it. Lean asks the page only
+  when it has reported a video, so Space stays instant everywhere else.
 - A playing tab is not suspended, neither by `liveTabs` nor by `autoSuspendMinutes`; it may put
   the number of live tabs over the limit. A tab paused with `gm` is kept alive as well, until
   the idle time is over.

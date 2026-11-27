@@ -28,6 +28,8 @@ final class Tab {
     var observers: [NSKeyValueObservation] = []
     /// Frames of the page that play something with sound, by the id their script reports.
     var playing: [String: WKFrameInfo] = [:]
+    /// Frames of the page that have a video, for Space (`playPauseHere`).
+    var videos: [String: WKFrameInfo] = [:]
     /// When the tab last started playing; the newest one is "the" playing tab.
     var playingSince = Date.distantPast
     /// Frames that `playPause` stopped and can start again.
@@ -964,6 +966,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.waitingSince = nil
         tab.unresponsive = false
         tab.playing = [:]
+        tab.videos = [:]
         tab.resumable = []
         tab.pausedUnseen = false
     }
@@ -1047,6 +1050,24 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
             self.flash("Playing: " + self.displayTitle(paused[0]))
         }
+    }
+
+    /// Space: plays or pauses the video of the page in front. A page that never reported a video
+    /// (or whose frames find nothing to play) gets the tab search instead, without waiting for it.
+    private func playPauseHere() {
+        guard let tab = current, let web = tab.webView else { run(.tabSearch); return }
+        // Frames that play something first, so Space stops them before it starts anything.
+        var frames = Array(tab.playing.values)
+        frames += tab.videos.filter { tab.playing[$0.key] == nil }.map(\.value)
+        guard !frames.isEmpty else { run(.tabSearch); return }
+        func next(_ i: Int) {
+            guard i < frames.count else { run(.tabSearch); return }
+            web.evaluateJavaScript("window.__leanMedia ? window.__leanMedia.toggle() : ''", in: frames[i], in: .defaultClient) { result in
+                if case .success(let did as String) = result, !did.isEmpty { return }
+                next(i + 1)
+            }
+        }
+        next(0)
     }
 
     /// Shows the tab that is playing (not the one in front), or the one `playPause` stopped.
@@ -2417,6 +2438,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             showPalette(text: "c " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "c ")
         case .closeDuplicates: closeDuplicates(argument)
         case .playPause: playPause()
+        case .playPauseHere: playPauseHere()
         case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
         case .messages: messagesPalette()
@@ -3757,6 +3779,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 tab.playing[frame] = nil
             }
             refresh()
+            return
+        }
+        if body["type"] as? String == "mediaVideo" {
+            guard let frame = body["frame"] as? String, let present = body["present"] as? Bool,
+                  let tab = msg.webView.flatMap({ tab(for: $0) }) else { return }
+            tab.videos[frame] = present ? msg.frameInfo : nil
             return
         }
         if body["type"] as? String == "mediaPosition" || body["type"] as? String == "mediaAsk" {
