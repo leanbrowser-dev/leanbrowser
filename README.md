@@ -460,7 +460,8 @@ sight, the status line names it (`♪ title`), so the source of a sound is never
 after a reload (`r`), a restart of Lean, a wake from suspension and a reopened tab (`X`).
 Lean keeps the position with the tab in `session.json` and moves the player there once the same
 video is loaded again at the same address; YouTube's ads, live streams and short clips are left
-alone. The position is at most ten seconds old. `resumeMedia: false` turns it off.
+alone. A player that puts the video back to its start after loading (joyn.at does, after its ad)
+is moved there again. The position is at most ten seconds old. `resumeMedia: false` turns it off.
 
 Lean learns about playback from the page's `<video>` and `<audio>` elements. Muted videos do not
 count. Sound a page makes without such an element (Web Audio, as in some games and meeting

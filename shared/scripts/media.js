@@ -65,7 +65,24 @@
     // that starts at 0:00 would otherwise overwrite the position it is about to be moved to.
     var answered = new WeakMap();
 
+    // Where Lean moved a video to, until the move has held. Players such as joyn.at's put the
+    // video back to its start once their ad is over; the move is made again then, and nothing
+    // is reported meanwhile, or the start would overwrite the position kept.
+    var target = new WeakMap();
+    function hold(event) {
+        var el = event.target, t = target.get(el);
+        if (t === undefined || !lasting(el)) { return; }
+        if (Math.abs(el.currentTime - t.time) < 5) {
+            // Playing at the right place for a moment: the move has held.
+            if (!el.paused && ++t.seen > 3) { target.delete(el); }
+            return;
+        }
+        if (el.currentTime < 5 && t.tries < 5) { t.tries++; t.seen = 0; el.currentTime = t.time; }
+        else { target.delete(el); }
+    }
+
     function position(el) {
+        if (target.has(el)) { return; }
         if (lasting(el) && el.currentTime > 0 && Math.abs((answered.get(el) || 0) - el.duration) < 2) {
             post({ type: "mediaPosition", time: el.currentTime, duration: el.duration });
         }
@@ -91,7 +108,8 @@
         [update, ["play", "playing", "pause", "ended", "emptied", "volumechange"]],
         [videoSeen, ["loadedmetadata", "play"]],
         [ask, ["loadedmetadata", "durationchange", "playing", "timeupdate"]],
-        [stopped, ["pause", "seeked", "ended"]]
+        [stopped, ["pause", "seeked", "ended"]],
+        [hold, ["playing", "timeupdate"]]
     ];
     var listening = new WeakSet();
     function listen(root) {
@@ -205,7 +223,10 @@
             media().forEach(function (el) {
                 if (!isFinite(el.duration) || Math.abs(el.duration - duration) >= 2) { return; }
                 answered.set(el, el.duration);
-                if (time >= 0 && lasting(el) && Math.abs(el.currentTime - time) > 5) { el.currentTime = time; }
+                if (time >= 0 && lasting(el) && Math.abs(el.currentTime - time) > 5) {
+                    el.currentTime = time;
+                    target.set(el, { time: time, tries: 0, seen: 0 });
+                }
             });
         }
     };
