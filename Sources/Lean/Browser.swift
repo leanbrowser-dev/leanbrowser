@@ -78,6 +78,12 @@ final class SidebarHandle: NSView {
 }
 
 /// One page area. The window shows one pane, or several side by side after a split.
+/// The title in the title bar, drawn by Lean so the page's icon can stand in front of it. Clicks
+/// go through to the title bar, which keeps dragging and the double click.
+final class TitleLabel: NSTextField {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class PaneView: NSView {
     weak var tab: Tab?
 
@@ -384,6 +390,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                           backing: .buffered, defer: false)
         window.title = "Lean \(Config.version)"
         window.delegate = self
+        // The system's own title is hidden; `titleLabel` shows it with the page's icon in front.
+        // `window.title` is still set, for the Window menu and Mission Control.
+        window.titleVisibility = .hidden
+        if let bar = window.standardWindowButton(.closeButton)?.superview {
+            titleLabel.translatesAutoresizingMaskIntoConstraints = false
+            titleLabel.lineBreakMode = .byTruncatingTail
+            titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            bar.addSubview(titleLabel)
+            let centre = titleLabel.centerXAnchor.constraint(equalTo: bar.centerXAnchor)
+            centre.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                centre, titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+                titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: bar.leadingAnchor, constant: 78),
+                titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -12)
+            ])
+        }
         window.setFrameAutosaveName("LeanMain")
         if !window.setFrameUsingName("LeanMain") { window.center() }
         let content = window.contentView!
@@ -1623,6 +1645,69 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         suppressSelection = false
         window.title = (current.map { displayTitle($0) } ?? "Lean") + "  ·  " + Config.version
+        updateTitle()
+    }
+
+    // MARK: title bar
+
+    private let titleLabel = TitleLabel(labelWithString: "")
+    /// Icons of sites by host, kept until Lean quits; and the hosts already asked, found or not.
+    private var favicons: [String: NSImage] = [:]
+    private var faviconAsked: Set<String> = []
+
+    private static func siteKey(_ url: String) -> String? {
+        guard let c = URLComponents(string: url), c.scheme == "http" || c.scheme == "https", let host = c.host else { return nil }
+        return host.lowercased() + (c.port.map { ":\($0)" } ?? "")
+    }
+
+    /// The title bar: the icon of the page on screen, if it is known, and the window's title.
+    private func updateTitle() {
+        let text = NSMutableAttributedString()
+        let font = NSFont.titleBarFont(ofSize: 0)
+        if let c = current, let key = Browser.siteKey(c.url) {
+            if let icon = favicons[key] {
+                let mark = NSTextAttachment()
+                mark.image = icon
+                // On the baseline of the text, a little below it, so it sits in the middle of the line.
+                mark.bounds = NSRect(x: 0, y: font.descender + 1, width: 14, height: 14)
+                text.append(NSAttributedString(attachment: mark))
+                text.append(NSAttributedString(string: "  "))
+            } else {
+                askFavicon(c, key)
+            }
+        }
+        text.append(NSAttributedString(string: window.title))
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byTruncatingTail
+        text.addAttributes([.font: font, .foregroundColor: NSColor.labelColor.withAlphaComponent(0.85), .paragraphStyle: para],
+                           range: NSRange(location: 0, length: text.length))
+        titleLabel.attributedStringValue = text
+    }
+
+    /// Asks the page for its icon, once per site and run. The page fetches it itself, so a site
+    /// behind a sign-in gives its icon too and no other server is asked.
+    private func askFavicon(_ tab: Tab, _ key: String) {
+        guard let wv = tab.webView, !wv.isLoading, tab.failedURL == nil, !faviconAsked.contains(key) else { return }
+        faviconAsked.insert(key)
+        let script = """
+        try {
+            const links = Array.from(document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'));
+            const href = (links.find(l => /icon/.test(l.rel) && !/apple/.test(l.rel)) || links[0] || {}).href || location.origin + "/favicon.ico";
+            const r = await fetch(href, { credentials: "include" });
+            if (!r.ok) { return ""; }
+            const b = await r.blob();
+            if (b.size === 0 || b.size > 300000) { return ""; }
+            return await new Promise(done => { const f = new FileReader(); f.onload = () => done(String(f.result)); f.onerror = () => done(""); f.readAsDataURL(b); });
+        } catch (e) { return ""; }
+        """
+        wv.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, case .success(let value) = result, let text = value as? String,
+                  let comma = text.firstIndex(of: ","), text.hasPrefix("data:"),
+                  let data = Data(base64Encoded: String(text[text.index(after: comma)...])),
+                  let image = NSImage(data: data), image.isValid, image.size.width > 0 else { return }
+            self.favicons[key] = image
+            if let c = self.current, Browser.siteKey(c.url) == key { self.updateTitle() }
+        }
     }
 
     private func updateStatus() {
@@ -1704,12 +1789,16 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             let dot = look?.color ?? color(of: tab)
             let loading = tab.webView?.isLoading ?? false
             // Issues carry their own sign, so a finished one cannot be mistaken for a green project dot.
-            let sign = tab.unresponsive ? "✕ " : loading ? "↻ " : (look.map { $0.sign + " " } ?? (live ? "● " : "○ "))
+            let sign = tab.unresponsive ? "✕ " : loading ? "↻ " : (look.map { $0.sign + " " } ?? (bookmarked.contains(tab.url) ? (live ? "★ " : "☆ ") : (live ? "● " : "○ ")))
             s.append(NSAttributedString(string: sign, attributes: [
                 .foregroundColor: dot, .font: NSFont.systemFont(ofSize: 10, weight: look == nil ? .regular : .bold)]))
             if let m = marks(tab.url, on: theme.sidebar, dimmed: !live, lineFont: tabFont, compact: true) {
                 s.append(m)
                 s.append(NSAttributedString(string: " ", attributes: [.font: tabFont]))
+            }
+            // An issue keeps its status sign; its bookmark star stands behind it.
+            if look != nil, bookmarked.contains(tab.url) {
+                s.append(NSAttributedString(string: "★ ", attributes: [.foregroundColor: dot, .font: NSFont.systemFont(ofSize: 10)]))
             }
             if !tab.playing.isEmpty {
                 s.append(NSAttributedString(string: "♪ ", attributes: [.foregroundColor: theme.accent, .font: tabFont]))
@@ -1951,7 +2040,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                case .url(let u)? = palette.selectedItem?.target {
                 var list = Bookmarks.load()
                 list.removeAll { $0.url == u }
-                Bookmarks.save(list)
+                saveBookmarks(list)
                 palette.replaceSource(Bookmarks.find("", in: list).map { bookmarkRow($0) })
                 return nil
             }
@@ -2272,7 +2361,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             var list = Bookmarks.load()
             guard let c = current, let i = list.firstIndex(where: { $0.url == c.url }) else { flash("this page is not bookmarked"); break }
             list.remove(at: i)
-            Bookmarks.save(list)
+            saveBookmarks(list)
             flash("bookmark removed")
         case .open: showPalette(text: "", newTab: false, inputFirst: true, placeholder: "Open in this tab")
         case .openNewTab: showPalette(text: "", newTab: true, inputFirst: true, placeholder: "Open in new tab")
@@ -2547,7 +2636,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             let look = jira.map { self.jiraLook($0) }
             var item = PaletteItem(title: displayTitle(tab), detail: (jira.map { $0.name + " · " } ?? "") + tab.url,
                                    color: look?.color ?? color(of: tab), target: .tab(tab))
-            if let look { item.sign = look.sign }
+            // A bookmarked tab has the star; an issue keeps its status sign with the star behind it.
+            if let look { item.sign = look.sign + (bookmarked.contains(tab.url) ? " ★" : "") } else if bookmarked.contains(tab.url) { item.sign = "★" }
             item.badge = marks(tab.url, on: theme.sidebar, dimmed: false, lineFont: paletteFont, compact: true)
             item.badgeName = markNames(tab.url)
             if !place.isEmpty {
@@ -2885,12 +2975,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     // MARK: bookmarks
 
+    /// The addresses that are bookmarked; their tabs carry a star in place of the dot.
+    private lazy var bookmarked: Set<String> = Set(Bookmarks.load().map { $0.url })
+
+    private func saveBookmarks(_ list: [Bookmark]) {
+        Bookmarks.save(list)
+        bookmarked = Set(list.map { $0.url })
+        refresh()
+    }
+
     /// `:bm words`: saves the page with these keywords; again on the same page adds keywords.
     private func bookmarkPage(_ words: String) {
         guard let c = current, !c.url.isEmpty, c.url != "about:blank" else { flash("no page to bookmark"); return }
         var list = Bookmarks.load()
         let was = Bookmarks.add(url: c.url, title: c.title, words: words, to: &list)
-        Bookmarks.save(list)
+        saveBookmarks(list)
         let kept = list.first { $0.url == c.url }?.words.joined(separator: " ") ?? ""
         flash((was ? "bookmark updated" : "bookmarked") + (kept.isEmpty ? "; :bm keywords adds words to find it by" : ": " + kept))
     }
