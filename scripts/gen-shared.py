@@ -20,6 +20,7 @@ SCRIPTS = [
     ("jiraStatus", "jira-status.js"),
     ("youtube", "youtube.js"),
     ("media", "media.js"),
+    ("googleDocs", "google-docs.js"),
 ]
 
 

@@ -18,6 +18,11 @@ enum Scripts {
     /// Reports whether a frame plays something with sound, and starts it again on request. All frames.
     static let media = Shared.media
 
+    /// Tells docs.google.com the browser is Chrome, so it draws documents at full resolution
+    /// (`sharpGoogleDocs`). The only script that runs in the page's own world: it holds nothing
+    /// of Lean. All frames, for documents embedded in other sites.
+    static let googleDocs = Shared.googleDocs
+
     /// Adds (`on`) or removes a stylesheet with the theme colours (`paintPages`). A constructed
     /// stylesheet is used because a page's content security policy can block injected <style>
     /// elements. Colours are "#rrggbb"; `field` is the background of inputs and buttons.

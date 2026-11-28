@@ -266,15 +266,24 @@ def test_source():
     everything = "\n".join(sources.values())
 
     # Every script Lean runs in a page, and every script it installs, names the isolated world.
+    # The one exception is Scripts.googleDocs (decided 28.11.2026), checked below.
     loose = []
     for name, text in sources.items():
         for m in re.finditer(r"(evaluateJavaScript|callAsyncJavaScript|WKUserScript)\(", text):
-            if ".defaultClient" not in text[m.start():m.start() + 400]:
+            call = text[m.start():m.start() + 400]
+            if ".defaultClient" not in call and not call.startswith("WKUserScript(source: Scripts.googleDocs,"):
                 loose.append("%s:%d" % (name, text.count("\n", 0, m.start()) + 1))
     record(not loose, "source: scripts run in the isolated world", ", ".join(loose) or "all calls name it")
 
     page_world = re.findall(r"WKContentWorld\.page|in: \.page\b|contentWorld: \.page\b", everything)
-    record(not page_world, "source: nothing is put into the page's world", "%d uses" % len(page_world))
+    docs_page = re.findall(r"WKUserScript\(source: Scripts\.googleDocs,[^)]*in: \.page\)", everything)
+    record(len(page_world) == len(docs_page) <= 1, "source: only the Google Docs script is in the page's world",
+           "%d uses, %d of them the Google Docs script" % (len(page_world), len(docs_page)))
+    docs_script = open(os.path.join(ROOT, "shared", "scripts", "google-docs.js")).read()
+    docs_code = re.sub(r"//.*", "", docs_script)
+    record("location.hostname !== \"docs.google.com\"" in docs_code
+           and not re.search(r"webkit|messageHandlers|__lean|postMessage|window\.lean", docs_code),
+           "source: the Google Docs script runs on docs.google.com only and holds nothing of Lean", "")
 
     handlers = re.findall(r"\.add\(\s*self\s*,[^)]*\)", everything)
     exposed = [h for h in handlers if "name:" in h and ".defaultClient" not in h]
@@ -292,6 +301,9 @@ def test_source():
     linux_browser = sources.get("linux/Browser.swift", "")
     if linux_browser:
         scripts_in = re.findall(r"webkit_user_script_new_for_world\((?:.|\n)*?nil, nil\)", linux_browser)
+        plain = re.findall(r"webkit_user_script_new\(([^,]*),", linux_browser)
+        record(all(p.strip() == "Scripts.googleDocs" for p in plain),
+               "source: Linux puts only the Google Docs script into the page's world", ", ".join(plain) or "none")
         record(bool(scripts_in) and all("leanWorld" in c for c in scripts_in)
                and any("register_script_message_handler(" in l and "leanWorld" in l for l in linux_browser.splitlines()),
                "source: Linux scripts and message channel are in the isolated world", "%d scripts" % len(scripts_in))

@@ -326,6 +326,14 @@ final class Browser {
             webkit_user_content_manager_add_script(P(ucm), script)
             webkit_user_script_unref(script)
         }
+        // The one exception to Lean's world (decided 28.11.2026): Google Docs reads the browser's
+        // name from the page's own navigator. The script holds nothing of Lean.
+        if config.sharpGoogleDocs {
+            let script = webkit_user_script_new(Scripts.googleDocs, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                                WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nil, nil)
+            webkit_user_content_manager_add_script(P(ucm), script)
+            webkit_user_script_unref(script)
+        }
     }
 
     /// Reads config.json again. False when it reported a problem in the status line.

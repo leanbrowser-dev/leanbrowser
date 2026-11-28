@@ -420,6 +420,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 self?.set("scrollStep", Int(v))
             }),
             ("", check("Smooth scrolling", c.smoothScroll) { [weak self] v in self?.set("smoothScroll", v) }),
+            ("", check("Sharp Google Docs", c.sharpGoogleDocs) { [weak self] v in self?.set("sharpGoogleDocs", v) }),
+            ("", note("Google Docs draws documents at half the resolution for WebKit browsers. Lean tells docs.google.com it is Chrome, there only, so they are drawn sharp. Applies to pages loaded after the change.")),
             ("Ad blocking", check("Block ads and trackers", c.adblock) { [weak self] v in self?.set("adblock", v) }),
             ("", note("EasyList and EasyPrivacy, downloaded once a week from easylist.to and applied by WebKit itself. ga turns it off and on for the current site\(c.adblockAllow.isEmpty ? "" : " (off now on " + c.adblockAllow.joined(separator: ", ") + ")").")),
             ("", check("Skip YouTube's video ads", c.adblockYouTube) { [weak self] v in self?.set("adblockYouTube", v) }),

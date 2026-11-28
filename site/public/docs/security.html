@@ -60,6 +60,9 @@ engine of its own, so security fixes for it arrive with macOS and Safari updates
 <ul>
   <li>The scripts Lean adds to a page (for scrolling, link labels, filling logins) run in a world
   of their own. The page cannot see or call them.</li>
+  <li>One exception: on docs.google.com a small script in the page's own world tells Google Docs
+  the browser is Chrome, so documents are drawn sharp (<code>sharpGoogleDocs</code>, on). It changes
+  the browser name the page reads and holds nothing else of Lean.</li>
   <li>A page cannot open new tabs unless you clicked.</li>
   <li>Downloads are marked as coming from the internet, so macOS checks them when you open them.</li>
 </ul>

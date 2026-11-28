@@ -64,6 +64,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Notepad (`gn`) with its Vim keys | yes | yes |
 | Ad blocking (`ga`) | yes | yes |
 | Skipping YouTube's video ads (`adblockYouTube`) | yes | yes |
+| Sharp Google Docs (`sharpGoogleDocs`) | yes | yes |
 | Downloads into group folders, downloads palette (`gf`), save (`gS`) | yes | yes |
 | Session, Web Inspector | yes | yes; `gD` opens the inspector, not its console: WebKitGTK has no call for that, Ctrl+Alt+C in the inspector shows it |
 | Counts, marks, visual mode, `^`, `gi`, `gu`/`gU`, `yf`, `g]`/`g[` | yes | yes |
@@ -176,6 +177,11 @@ A config usually names internal hosts; think before putting it into a public rep
 - `adblockAllow` -- sites on which nothing is blocked, such as `["example.com"]` (subdomains
   included). `ga` adds and removes the current site.
 - `adblockYouTube` -- skip YouTube's video ads (on; needs `adblock`). See "Ad blocking" below.
+- `sharpGoogleDocs` -- Google Docs draws documents at half the resolution for WebKit browsers,
+  blurry on a sharp screen, also when a document is embedded in another site. With this on (the
+  default) Lean tells docs.google.com, and only it, that the browser is Chrome, and documents are
+  drawn sharp. This is the one script of Lean's that runs in the page's own world: it changes the
+  browser name the page reads and holds nothing else of Lean. See "Security".
 - `adblockOnYouTube` -- let the lists block on YouTube too (off: YouTube stops playback when it notices an ad blocker; the video ads are skipped instead). See "Ad blocking" below.
 - `downloadsByGroup` -- a download from a tab in a project group goes to a folder named after the
   group in Downloads (`~/Downloads/AUA/`), default on; tabs in "Other" download to Downloads
@@ -720,6 +726,11 @@ front, no Dock icon, its own web data), so it can run while you work in Lean, an
 MCP endpoint refuses requests without the token, from web pages and under a foreign host name,
 that it is not reachable from the network and opens http(s) only, that a page cannot see Lean's
 scripts, and that the guards in the code are still there. It exits with 1 if a check fails.
+
+Lean's scripts run in a script world of their own, which pages cannot see. The one exception is
+the `sharpGoogleDocs` script: it runs in the page's world on docs.google.com only and changes the
+browser name the page reads, nothing else; `security-test.py` checks that it stays the only one
+and holds no part of Lean.
 
 The advanced part (`endpoint+`, `page+`, `files+`) tries look-alike host names such as
 `127.0.0.1.evil.example`, the token in any other form, oversized and deeply nested requests,

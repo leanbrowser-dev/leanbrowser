@@ -138,6 +138,9 @@ struct Config: Codable {
     var adblockAllow: [String] = []
     /// Skip YouTube's own video ads, which no list can block. Needs `adblock`.
     var adblockYouTube: Bool = true
+    /// Google Docs is told the browser is Chrome, so it draws documents sharp instead of at half
+    /// the resolution it gives WebKit. The only script in the page's world (see Scripts.googleDocs).
+    var sharpGoogleDocs: Bool = true
     /// Block on YouTube too (off): YouTube stops playback when it notices blocked requests, so the
     /// content blocker leaves youtube.com alone and the YouTube script skips its video ads instead.
     var adblockOnYouTube: Bool = false
@@ -321,6 +324,7 @@ private struct PartialConfig: Codable {
     var adblock: Bool?
     var adblockAllow: [String]?
     var adblockYouTube: Bool?
+    var sharpGoogleDocs: Bool?
     var adblockOnYouTube: Bool?
     var extensions: [String]?
     var extensionsOff: [String]?
@@ -374,6 +378,7 @@ private struct PartialConfig: Codable {
         if let v = adblock { c.adblock = v }
         if let v = adblockAllow { c.adblockAllow = v }
         if let v = adblockYouTube { c.adblockYouTube = v }
+        if let v = sharpGoogleDocs { c.sharpGoogleDocs = v }
         if let v = adblockOnYouTube { c.adblockOnYouTube = v }
         if let v = extensions { c.extensions = v }
         if let v = extensionsOff { c.extensionsOff = v }

@@ -329,6 +329,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             ucc.addUserScript(WKUserScript(source: paintScript(on: true), injectionTime: .atDocumentStart,
                                            forMainFrameOnly: false, in: .defaultClient))
         }
+        // The one exception to the isolated world (decided 28.11.2026): Google Docs reads the
+        // browser's name from the page's own navigator. The script holds nothing of Lean.
+        if config.sharpGoogleDocs {
+            ucc.addUserScript(WKUserScript(source: Scripts.googleDocs, injectionTime: .atDocumentStart,
+                                           forMainFrameOnly: false, in: .page))
+        }
     }
 
     /// Script that adds or removes a stylesheet with the theme colours (shared with Linux).
