@@ -40,6 +40,22 @@
             window.webkit.messageHandlers.lean.postMessage({ type: "focus", editable: on, frame: frame, top: top });
         } catch (e) {}
     }
+    // Proton Pass's box at a login field asks for its PIN, and its script puts the cursor into the
+    // first digit, but WebKit keeps the keyboard with the page around the box: the box looks ready
+    // and the digits go elsewhere. When the PIN field appears in such a box, Lean hands the
+    // keyboard to it (focusWanted); Proton's own script then puts the cursor there. Only for the
+    // PIN field, so a box of suggestions never takes the keyboard from a field being typed in.
+    if (!top && /extension/.test(location.protocol)) {
+        var asked = new WeakSet();
+        var claim = function () {
+            var pin = document.querySelector(".pass-pin--input input");
+            if (!pin || asked.has(pin) || document.hasFocus() || !pin.getClientRects().length) { return; }
+            asked.add(pin);
+            try { window.webkit.messageHandlers.lean.postMessage({ type: "focusWanted" }); } catch (e) {}
+        };
+        new MutationObserver(claim).observe(document, { childList: true, subtree: true });
+        setTimeout(claim, 0);
+    }
     window.__leanReport = report;
     window.__leanBlur = function () { var el = active(); if (el && el.blur) { el.blur(); } };
     document.addEventListener("focusin", report, true);

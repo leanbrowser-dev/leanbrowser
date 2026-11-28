@@ -3820,6 +3820,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
             return
         }
+        // An extension's box in the page focused its field without having the keyboard (Proton
+        // Pass's PIN): a script Lean runs counts as the user's doing, so the frame may take it.
+        if body["type"] as? String == "focusWanted", let web = msg.webView, web === current?.webView,
+           msg.frameInfo.securityOrigin.protocol.contains("extension") {
+            web.evaluateJavaScript("window.focus()",
+                                   in: msg.frameInfo, in: .defaultClient) { _ in }
+            return
+        }
         guard body["type"] as? String == "focus",
               let editable = body["editable"] as? Bool,
               msg.webView === current?.webView, mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findActive else { return }
