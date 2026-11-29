@@ -97,6 +97,7 @@
     "gk": "confluenceSearch",
     "gm": "playPause",
     "gM": "goToPlaying",
+    "gv": "fullscreenVideo",
     "gw": "nextWorkspace",
     "gW": "prevWorkspace"
   },

@@ -310,6 +310,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gJ` | refreshJira (asks Jira for the status of every issue that is open as a tab, in all workspaces, suspended tabs included, without loading a page; only the issue keys are sent, to `jiraHost`, with your sign-in there) |
 | `gk` | confluenceSearch (the tab search with the prefix `c ` set, so what you type is looked up in Confluence; works with `confluenceSearch` off) |
 | `gm` `gM` | playPause (pauses what is playing in any tab, or starts it again), goToPlaying (shows the tab that is playing) |
+| `gv` | fullscreenVideo (shows the video of the page in fullscreen with the site's own controls, also in an embedded player; `gv` again or Esc leaves it; Space and `gm` work in fullscreen) |
 | `gf` | downloads (see below) |
 | `gS` | save what the tab shows: an image, a PDF, the page itself |
 | `g,` | settings |

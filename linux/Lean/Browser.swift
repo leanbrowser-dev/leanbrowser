@@ -1394,6 +1394,15 @@ final class Browser {
         }
     }
 
+    /// gv: leaves fullscreen, or shows the main video of the page in fullscreen. Without one, the
+    /// biggest embedded frame (a player from another site): Lean can only run this in the top frame.
+    private func fullscreenVideo() {
+        guard let view = current?.view else { return }
+        evaluate(view, "window.__leanMedia ? window.__leanMedia.fullscreen(true) : ''") { [weak self] result in
+            if (result.string ?? "").isEmpty { self?.flash("No video on this page") }
+        }
+    }
+
     /// gM: shows the tab that is playing (not the one in front), or the one `playPause` stopped.
     private func goToPlaying() {
         let target = playingTabs.first { $0 !== current } ?? allTabs.first { $0.paused && $0 !== current }
@@ -1930,6 +1939,7 @@ final class Browser {
         case .clearCache: clearCache(everything: argument.lowercased() == "all")
         case .playPause: playPause()
         case .playPauseHere: playPauseHere()
+        case .fullscreenVideo: fullscreenVideo()
         case .goToPlaying: goToPlaying()
         case .closeDuplicates: closeDuplicates(argument)
         case .jiraSearch:

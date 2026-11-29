@@ -352,13 +352,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self else { return e }
             let passed = self.handleKey(e)
-            if passed == nil, e.window === self.window { self.usedKeys.insert(e.keyCode) } else { self.usedKeys.remove(e.keyCode) }
+            if passed == nil, self.ownsKeys(e.window) { self.usedKeys.insert(e.keyCode) } else { self.usedKeys.remove(e.keyCode) }
             return passed
         }
         // The release of a key Lean used stays away from the page too: a focused button clicks
         // itself when Space is let go, and YouTube's player started again right after Space paused it.
         NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] e in
-            guard let self, e.window === self.window, self.usedKeys.remove(e.keyCode) != nil else { return e }
+            guard let self, self.ownsKeys(e.window), self.usedKeys.remove(e.keyCode) != nil else { return e }
             return nil
         }
         // A click into another pane moves the focus there.
@@ -1079,6 +1079,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         func next(_ i: Int) {
             guard i < frames.count else { run(.tabSearch); return }
             web.evaluateJavaScript("window.__leanMedia ? window.__leanMedia.toggle() : ''", in: frames[i], in: .defaultClient) { result in
+                if case .success(let did as String) = result, !did.isEmpty { return }
+                next(i + 1)
+            }
+        }
+        next(0)
+    }
+
+    /// gv: leaves fullscreen, or shows the main video of the page in fullscreen. The page itself
+    /// first (it also sees a frame in fullscreen), then the frames that play or have a video.
+    private func fullscreenVideo() {
+        guard let tab = current, let web = tab.webView else { return }
+        var frames: [WKFrameInfo?] = [nil]
+        frames += Array(tab.playing.values) + tab.videos.filter { tab.playing[$0.key] == nil }.map(\.value)
+        func next(_ i: Int) {
+            guard i < frames.count else { flash("No video on this page"); return }
+            web.evaluateJavaScript("window.__leanMedia ? window.__leanMedia.fullscreen() : ''", in: frames[i], in: .defaultClient) { result in
                 if case .success(let did as String) = result, !did.isEmpty { return }
                 next(i + 1)
             }
@@ -2057,6 +2073,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
             return nil
         }
+        if let w = e.window, w !== window, w === current?.webView?.window { return fullscreenKey(e) }
         guard e.window === window, window.attachedSheet == nil else { return e }
         // The notepad has its own keys; only Ctrl+Tab stays Lean's.
         if note.hasFocus, e.keyCode != 48 || !e.modifierFlags.contains(.control) { return e }
@@ -2167,6 +2184,24 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             case .wait: return nil
             case .none: return e
             }
+        }
+    }
+
+    /// Lean's window, or WebKit's window of a video in fullscreen.
+    private func ownsKeys(_ w: NSWindow?) -> Bool {
+        w != nil && (w === window || w === current?.webView?.window)
+    }
+
+    /// A key while a video is in fullscreen (WebKit shows it in a window of its own): only the
+    /// video keys (Space, gv, gm) are Lean's there, the rest goes to the player.
+    private func fullscreenKey(_ e: NSEvent) -> NSEvent? {
+        guard !e.modifierFlags.contains(.command), let key = KeyMapper.name(for: e), key != "<Esc>" else {
+            keys.reset(); return e
+        }
+        switch keys.feed(key) {
+        case .action(let a) where [.playPauseHere, .fullscreenVideo, .playPause].contains(a): run(a); return nil
+        case .wait: return nil
+        default: return e
         }
     }
 
@@ -2455,6 +2490,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .closeDuplicates: closeDuplicates(argument)
         case .playPause: playPause()
         case .playPauseHere: playPauseHere()
+        case .fullscreenVideo: fullscreenVideo()
         case .goToPlaying: goToPlaying()
         case .downloads: downloadsPalette()
         case .messages: messagesPalette()

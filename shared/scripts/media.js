@@ -173,16 +173,30 @@
     }, 10000);
 
     // The biggest video on screen, if it is big enough to be what the page is about.
-    function mainVideo(media) {
+    function mainVideo(media, any) {
         var best = null, size = 0;
         media.forEach(function (el) {
-            if (!(el instanceof HTMLVideoElement)) { return; }
+            if (!any && !(el instanceof HTMLVideoElement)) { return; }
             var r = el.getBoundingClientRect();
             var w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
             var h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
             if (r.width < 160 || r.height < 90 || w <= 0 || h <= 0) { return; }
             if (w * h > size) { size = w * h; best = el; }
         });
+        return best;
+    }
+
+    // The player around a video: the outermost element of the same size, so the site's own
+    // controls stay over the video in fullscreen. Crosses shadow roots (joyn.at).
+    function player(el) {
+        var r = el.getBoundingClientRect(), best = el, at = el;
+        for (var i = 0; i < 12; i++) {
+            var up = at.parentElement || (at.getRootNode && at.getRootNode().host);
+            if (!up || up === document.body || up === document.documentElement) { break; }
+            var u = up.getBoundingClientRect();
+            if (Math.abs(u.width - r.width) > 3 || Math.abs(u.height - r.height) > 3) { break; }
+            best = up; at = up;
+        }
         return best;
     }
 
@@ -202,6 +216,29 @@
             if (!again.length) { return ""; }
             again.forEach(function (el) { try { el.play(); } catch (e) {} });
             return "played";
+        },
+        // gv: leaves fullscreen, or shows the main video of this frame (or what plays in it) in
+        // fullscreen. Without one and with `frames` (Linux, where the command runs in the top
+        // frame only) the biggest embedded frame instead, which is usually a player.
+        // Answers "left", "entered", "" for nothing.
+        fullscreen: function (frames) {
+            var d = document;
+            if (d.fullscreenElement || d.webkitFullscreenElement) {
+                try { (d.exitFullscreen || d.webkitExitFullscreen).call(d); } catch (e) {}
+                return "left";
+            }
+            var media = deep();
+            var el = mainVideo(media) || media.filter(function (m) {
+                return m instanceof HTMLVideoElement && !m.paused && !m.ended;
+            })[0];
+            if (el) {
+                el = player(el);
+            } else if (frames) {
+                el = mainVideo(Array.from(d.querySelectorAll("iframe")), true);
+            }
+            if (!el) { return ""; }
+            try { (el.requestFullscreen || el.webkitRequestFullscreen).call(el); } catch (e) { return ""; }
+            return "entered";
         },
         pause: function () {
             var now = Array.from(playing);
@@ -253,6 +290,7 @@
         pause: commands.pause,
         pauseDeep: commands.pauseDeep,
         toggle: commands.toggle,
+        fullscreen: commands.fullscreen,
         // A command for this frame and every frame below it.
         all: function (name, args) {
             if (!Object.prototype.hasOwnProperty.call(commands, name)) { return; }
