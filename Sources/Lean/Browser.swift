@@ -10,6 +10,8 @@ final class Tab {
     var title: String
     var webView: WKWebView?
     var lastUsed = Date()
+    /// When the tab was last in front; tabs opened behind and not looked at yet have none.
+    var shown = Date.distantPast
     var interactionState: Any?
     var jiraKey: String?
     var jiraStatus: (name: String, color: NSColor)?
@@ -1138,6 +1140,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             extensions { $0.activated(tab, previous: previous) }
         }
         tab.lastUsed = Date()
+        tab.shown = Date()
         show(tab, in: focused)
         markFocusedPane()
         enforceLimit()
@@ -1255,13 +1258,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if closed.count > config.closedTabs { closed.removeFirst(closed.count - config.closedTabs) }
     }
 
-    /// The tab to show when `tab` leaves the sidebar: the neighbour below, else above; tabs on
-    /// screen in other panes are skipped.
+    /// The tab to show when `tab` leaves the sidebar: the one the user was on before it, else
+    /// the neighbour below, else above; tabs on screen in other panes are skipped.
     private func neighbour(of tab: Tab) -> Tab? {
         let order = groups.flatMap { $0 }
         guard let o = order.firstIndex(where: { $0 === tab }) else { return nil }
-        let candidates = Array(order[(o + 1)...]) + order[..<o].reversed()
-        return candidates.first { t in tabs.contains { $0 === t } && !panes.contains { $0.tab === t } }
+        let candidates = (Array(order[(o + 1)...]) + order[..<o].reversed())
+            .filter { t in tabs.contains { $0 === t } && !panes.contains { $0.tab === t } }
+        let before = candidates.filter { $0.shown > .distantPast }.max { $0.shown < $1.shown }
+        return before ?? candidates.first
     }
 
     private func step(_ delta: Int) {

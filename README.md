@@ -274,7 +274,7 @@ A config usually names internal hosts; think before putting it into a public rep
 | `J` `K` / `gt` `gT` / `<C-Tab>` `<C-S-Tab>` | nextTab, prevTab (visible tabs only); Ctrl+Tab also works in insert mode |
 | `^` `<C-6>` | lastTab (the tab used before this one; again to return) |
 | `]` `[` | nextProject, prevProject |
-| `x` `X` | closeTab, restoreTab |
+| `x` `X` | closeTab (then shows the tab you were on before), restoreTab |
 | `<<` `>>` | moveTabUp, moveTabDown (inside the tab's group; dragging in the sidebar does the same) |
 
 Dragging a tab onto another group, or between its tabs, moves it there for good, whatever its

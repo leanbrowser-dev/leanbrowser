@@ -173,13 +173,15 @@ extension Browser {
         if let p = panes.nearest(dx: dx, dy: dy) { focus(p) }
     }
 
-    /// The tab to show when `tab` leaves the sidebar: the neighbour below, else above; tabs on
-    /// screen in other panes are skipped.
+    /// The tab to show when `tab` leaves the sidebar: the one the user was on before it, else
+    /// the neighbour below, else above; tabs on screen in other panes are skipped.
     func neighbour(of tab: Tab) -> Tab? {
         let order = visibleOrder()
         guard let o = order.firstIndex(where: { $0 === tab }) else { return nil }
-        let candidates = Array(order[(o + 1)...]) + order[..<o].reversed()
-        return candidates.first { t in tabs.contains { $0 === t } && !panes.isVisible(t) }
+        let candidates = (Array(order[(o + 1)...]) + order[..<o].reversed())
+            .filter { t in tabs.contains { $0 === t } && !panes.isVisible(t) }
+        let before = candidates.filter { $0.shown > .distantPast }.max { $0.shown < $1.shown }
+        return before ?? candidates.first
     }
 
     /// Rebuilds saved splits. False, leaving the single pane, if the layout does not fit the tabs.
