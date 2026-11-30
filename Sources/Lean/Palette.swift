@@ -31,6 +31,9 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
     private let field = NSTextField()
     private let table = NSTableView()
     private let scroll = NSScrollView()
+    /// The full address (or detail) of the selected row, wrapped, under the list: the rows cut
+    /// long addresses off at their end.
+    private let footer = NSTextField(wrappingLabelWithString: "")
     private var items: [PaletteItem] = []
     private var source: [PaletteItem] = []
     private var inputFirst = true
@@ -84,8 +87,16 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         scroll.drawsBackground = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
+        footer.font = NSFont.systemFont(ofSize: 11)
+        footer.maximumNumberOfLines = 3
+        footer.lineBreakMode = .byCharWrapping
+        footer.isSelectable = true
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        footer.setContentCompressionResistancePriority(.required, for: .vertical)
+
         addSubview(field)
         addSubview(scroll)
+        addSubview(footer)
         NSLayoutConstraint.activate([
             field.topAnchor.constraint(equalTo: topAnchor, constant: 10),
             field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
@@ -93,7 +104,10 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
             scroll.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 8),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)
+            footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
+            footer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            footer.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
         ])
         isHidden = true
     }
@@ -107,7 +121,17 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         layer?.backgroundColor = t.sidebar.cgColor
         layer?.borderColor = t.selection.cgColor
         field.textColor = t.foreground
+        footer.textColor = t.dim
         table.reloadData()
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) { updateFooter() }
+
+    /// Shows the selected row's detail in full; nothing when there is none.
+    private func updateFooter() {
+        let detail = selectedItem?.detail ?? ""
+        footer.stringValue = detail
+        footer.isHidden = detail.isEmpty
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
@@ -180,6 +204,7 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
     /// Swaps the list under an open palette, keeping the typed text and the selected row.
     func replaceSource(_ source: [PaletteItem]) {
         guard isOpen else { return }
+        defer { updateFooter() }
         let row = table.selectedRow
         self.source = source
         refilter(notify: false)
@@ -190,6 +215,8 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
     }
 
     private func refilter(notify: Bool = true) {
+        // The selection can stay on row 0 while the rows change, which reports no change.
+        defer { updateFooter() }
         let text = field.stringValue.trimmingCharacters(in: .whitespaces)
         let tokens = text.lowercased().split(separator: " ").map(String.init)
         if commandMode {
