@@ -5,6 +5,11 @@ import UniformTypeIdentifiers
 /// so changes apply at once and the file stays the single source of truth.
 /// The settings window closes on Esc and on x, like a tab. While a text field is being edited
 /// the field gets the keys: x is typed, and the first Esc only ends the edit.
+/// Top-down document view for a scrolling settings page, so a page starts at its top.
+private final class SettingsPageView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 private final class SettingsWindow: NSWindow {
     /// Called for "/": puts the cursor into the search field of the Keys page.
     var search: (() -> Bool)?
@@ -323,6 +328,42 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
            let item = pages.tabViewItems.first(where: { $0.label == first }) {
             pages.selectTabViewItem(item)
         }
+        // The first match on the page on screen is scrolled into view.
+        if !tokens.isEmpty, let page = pages?.selectedTabViewItem?.label,
+           let row = settingRows.first(where: { $0.page == page && tokens.allSatisfy($0.text.contains) }),
+           let v = row.views.first {
+            v.scrollToVisible(v.bounds.insetBy(dx: 0, dy: -30))
+        }
+    }
+
+    /// A settings page in a scroll view: it scrolls when the window is lower than the page.
+    private func scrollable(_ page: NSView) -> NSView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        let doc = SettingsPageView()
+        doc.translatesAutoresizingMaskIntoConstraints = false
+        page.translatesAutoresizingMaskIntoConstraints = false
+        doc.addSubview(page)
+        scroll.documentView = doc
+        let clip = scroll.contentView
+        // As high as the page needs, and at least as high as the window shows; no higher.
+        let fit = doc.heightAnchor.constraint(equalTo: clip.heightAnchor)
+        fit.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: doc.topAnchor),
+            page.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: doc.trailingAnchor),
+            page.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
+            doc.topAnchor.constraint(equalTo: clip.topAnchor),
+            doc.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            doc.widthAnchor.constraint(equalTo: clip.widthAnchor),
+            doc.heightAnchor.constraint(greaterThanOrEqualTo: clip.heightAnchor),
+            fit
+        ])
+        return scroll
     }
 
     /// Return in the search field: the next page that has a match.
@@ -339,8 +380,11 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
 
     private func build() {
         let (c, _) = Config.load()
-        let w = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 596),
-                         styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        // Never taller than the screen: the pages scroll instead.
+        let room = (NSScreen.main?.visibleFrame.height ?? 800) - 40
+        let w = SettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: min(596, room)),
+                         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        w.contentMinSize = NSSize(width: 560, height: 320)
         w.title = "Lean Settings — \(Config.version)"
         w.isReleasedWhenClosed = false
         w.delegate = self
@@ -362,7 +406,8 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
             buildingPage = title
             let item = NSTabViewItem()
             item.label = title
-            item.view = make()
+            // The Keys page scrolls its own table; the others scroll as a whole.
+            item.view = title == "Keys" ? make() : scrollable(make())
             tabs.addTabViewItem(item)
         }
         settingRows.append(("Keys", "keys shortcuts bindings key sequence", []))
