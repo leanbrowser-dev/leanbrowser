@@ -270,7 +270,7 @@ A config usually names internal hosts; think before putting it into a public rep
 | `H` `L` / `<C-o>` `<C-i>` | back, forward |
 | `gu` `gU` | urlUp, urlRoot (one level up in the address; the site's start page) |
 | `g]` `g[` | nextPage, prevPage (the page's own "next" and "previous" link) |
-| `r` | reload |
+| `r` `R` | reload, hardReload (loads the page anew from the site, without the cache; nothing is deleted, `gc` clears the site's cache) |
 | `J` `K` / `gt` `gT` / `<C-Tab>` `<C-S-Tab>` | nextTab, prevTab (visible tabs only); Ctrl+Tab also works in insert mode |
 | `<` `^` `<C-6>` | lastTab (the tab used before this one; again to return) |
 | `]` `[` | nextProject, prevProject |
@@ -408,7 +408,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:pause` `:play` / `:playing` | playPause, goToPlaying |
 | `:cc` `:clearcache` | clearCache; `:cc all` also removes the site's cookies and storage, which signs you out there |
 | `:colo` `:colorscheme` | randomTheme |
-| `:reload` `:back` `:forward` `:y` `:yank` | reload, back, forward, copyUrl |
+| `:reload` `:reload!` `:back` `:forward` `:y` `:yank` | reload, hardReload, back, forward, copyUrl |
 | `:up` `:root` `:next` `:prev` `:previous` | urlUp, urlRoot, nextPage, prevPage |
 | `:devtools` `:console` `:restart` | devTools, devConsole, restartTab |
 | `:ext [name]` `:pass` `:passbolt` | extensionPopup (of the extension whose name contains `name`), passbolt |

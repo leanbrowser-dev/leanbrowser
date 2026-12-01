@@ -1814,6 +1814,9 @@ final class Browser {
         case .reload:
             // Reloading the error page would show it again; load the address that failed.
             if let c = current, let failed = c.failedURL { navigate(c, to: failed) } else if let view { webkit_web_view_reload(P(view)) }
+        case .hardReload:
+            // Every file of the page is fetched again, not taken from the cache; nothing is deleted.
+            if let c = current, let failed = c.failedURL { navigate(c, to: failed) } else if let view { webkit_web_view_reload_bypass_cache(P(view)) }
         case .nextTab, .prevTab:
             let order = visibleOrder()
             guard let c = current, let i = order.firstIndex(where: { $0 === c }), order.count > 1 else { break }

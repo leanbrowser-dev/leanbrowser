@@ -2392,6 +2392,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .reload:
             // Reloading the error page would show it again; load the address that failed.
             if let c = current, let failed = c.failedURL { navigate(c, to: failed) } else { current?.webView?.reload() }
+        case .hardReload:
+            // Every file of the page is fetched again, not taken from the cache; nothing is deleted.
+            if let c = current, let failed = c.failedURL { navigate(c, to: failed) } else { current?.webView?.reloadFromOrigin() }
         case .nextTab: step(1)
         case .prevTab: step(-1)
         case .lastTab:

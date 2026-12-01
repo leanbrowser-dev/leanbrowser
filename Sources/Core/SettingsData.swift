@@ -6,7 +6,7 @@ enum SettingsData {
     static let actionTitles: [String: String] = [
         "scrollDown": "Scroll down", "scrollUp": "Scroll up", "scrollHalfDown": "Scroll half a page down",
         "scrollHalfUp": "Scroll half a page up", "scrollTop": "Scroll to top", "scrollBottom": "Scroll to bottom",
-        "back": "Back", "forward": "Forward", "reload": "Reload", "nextTab": "Next tab", "prevTab": "Previous tab",
+        "back": "Back", "forward": "Forward", "reload": "Reload", "hardReload": "Reload without the cache (the page is loaded anew from the site)", "nextTab": "Next tab", "prevTab": "Previous tab",
         "nextProject": "Next project", "prevProject": "Previous project", "closeTab": "Close tab",
         "restoreTab": "Reopen closed tab", "moveTabUp": "Move tab up in its group", "moveTabDown": "Move tab down in its group",
         "open": "Open in this tab", "openNewTab": "Open in new tab", "blankTab": "New empty tab",
