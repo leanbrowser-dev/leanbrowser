@@ -22,6 +22,7 @@
     "<C-n>": "nextTab",
     "<C-p>": "prevTab",
     "^": "lastTab",
+    "<": "lastTab",
     "<C-6>": "lastTab",
     "]": "nextProject",
     "[": "prevProject",
