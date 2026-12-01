@@ -65,6 +65,12 @@ final class Palette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTable
         layer?.shadowRadius = 12
 
         field.font = NSFont.systemFont(ofSize: 16)
+        // One line that scrolls sideways: a long address wrapped into a second line that was cut off.
+        field.usesSingleLineMode = true
+        field.maximumNumberOfLines = 1
+        field.lineBreakMode = .byClipping
+        field.cell?.wraps = false
+        field.cell?.isScrollable = true
         field.isBordered = false
         field.focusRingType = .none
         field.drawsBackground = false
