@@ -1127,6 +1127,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func select(_ tab: Tab) {
+        // The marks of a search stay with the page they were made on; another tab takes them off.
+        if !findQuery.isEmpty, let old = current, old !== tab, let wv = old.webView {
+            wv.evaluateJavaScript(Browser.selectable(false) + Browser.marks(nil), in: nil, in: .defaultClient) { _ in }
+        }
         hideFind()
         if message?.hasPrefix("page not responding") == true { message = nil }
         if tab.unresponsive { message = "page not responding: gX or Cmd+Shift+R restarts it" }
@@ -2181,7 +2185,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             if key == "<Esc>" {
                 keys.reset()
                 // The search is over: the page gets its own rule for selecting text back.
-                if !findQuery.isEmpty { js(Browser.selectable(false) + "0") }
+                if !findQuery.isEmpty { js(Browser.selectable(false) + Browser.marks(nil)) }
                 return e
             }
             switch keys.feed(key) {
@@ -2559,6 +2563,65 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         """
     }
 
+    /// Marks every match of `query` on the page and in the frames it can reach, in yellow, and
+    /// gives the current match (the selection) a strong orange, also while the find field has the
+    /// keys. nil takes the marks away. Ends in the number of matches.
+    private static func marks(_ query: String?) -> String {
+        """
+        (function f(w, q) {
+            var n = 0;
+            try {
+                var d = w.document;
+                if (!w.__leanMarkSheet) {
+                    var s = new w.CSSStyleSheet();
+                    s.replaceSync("::highlight(lean-find) { background-color: #ffd54a; color: #000; }"
+                        + " ::selection { background-color: #ff7a00 !important; color: #fff !important; }");
+                    w.__leanMarkSheet = s;
+                }
+                var sheet = w.__leanMarkSheet;
+                var others = Array.prototype.filter.call(d.adoptedStyleSheets, function (x) { return x !== sheet; });
+                d.adoptedStyleSheets = q ? others.concat([sheet]) : others;
+                if (w.CSS && w.CSS.highlights) {
+                    w.CSS.highlights.delete("lean-find");
+                    if (q) {
+                        var h = new w.Highlight(), lq = q.toLowerCase();
+                        var walk = d.createTreeWalker(d.body || d.documentElement, 4), node;
+                        while ((node = walk.nextNode()) && n < 5000) {
+                            var p = node.parentNode;
+                            if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.nodeName)) { continue; }
+                            var t = node.data.toLowerCase(), i = 0;
+                            while ((i = t.indexOf(lq, i)) >= 0 && n < 5000) {
+                                var r = d.createRange();
+                                r.setStart(node, i);
+                                r.setEnd(node, Math.min(node.data.length, i + q.length));
+                                h.add(r);
+                                n++;
+                                i += lq.length;
+                            }
+                        }
+                        w.CSS.highlights.set("lean-find", h);
+                    }
+                }
+                for (var k = 0; k < w.frames.length; k++) { n += f(w.frames[k], q); }
+            } catch (e) {}
+            return n;
+        })(window, \(query.map { Scripts.literal($0) } ?? "null"))
+        """
+    }
+
+    /// Number of matches the marks found for the query of `findQuery`; -1 before the first count.
+    private var findCount = -1
+
+    /// Puts the marks on the page for the current query and counts the matches.
+    private func markMatches() {
+        let query = findQuery
+        let generation = findGeneration
+        js(Browser.marks(query.isEmpty ? nil : query)) { [weak self] value in
+            guard let self, generation == self.findGeneration else { return }
+            self.findCount = (value as? Int) ?? -1
+        }
+    }
+
     /// Searches from the top of the page; used while typing so the match does not jump ahead per character.
     private func findFromTop() {
         guard let wv = current?.webView, !findQuery.isEmpty else { return }
@@ -2567,6 +2630,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let query = findQuery
         js(Browser.selectable(true) + "getSelection().removeAllRanges()") { [weak self] _ in
             guard let self, generation == self.findGeneration else { return }
+            self.markMatches()
             wv.find(query, configuration: WKFindConfiguration()) { [weak self] result in
                 if let self, generation == self.findGeneration { self.findFound = result.matchFound }
             }
@@ -2581,6 +2645,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let query = findQuery
         // The page may have loaded anew, or a frame may have come, since the search began.
         js(Browser.selectable(true) + "0") { [weak self] _ in
+            self?.markMatches()
             wv.find(query, configuration: c) { [weak self] result in
                 if !result.matchFound { self?.flash("not found: " + query) }
             }
@@ -2600,6 +2665,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             hideFind()
             focusPage()
             if !query.isEmpty, !findFound { flash("not found: " + query) }
+            if !query.isEmpty, findFound, findCount > 0 {
+                flash(findCount == 1 ? "1 match" : "\(findCount >= 5000 ? "5000+" : String(findCount)) matches; n and N go through them, Esc ends")
+            }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             hideFind()
