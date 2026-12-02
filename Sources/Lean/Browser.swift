@@ -879,7 +879,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func makeWebView(_ configuration: WKWebViewConfiguration) -> WKWebView {
-        let wv = WKWebView(frame: container.bounds, configuration: configuration)
+        let wv = LeanWebView(frame: container.bounds, configuration: configuration)
         wv.navigationDelegate = self
         wv.uiDelegate = self
         wv.allowsBackForwardNavigationGestures = true
@@ -4244,6 +4244,29 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
 /// Invisible view behind the page that holds the web views of `keepAlive` tabs while they are
 /// off screen, so WebKit keeps their pages running. Lets every click through.
+/// A web view that shows no tooltips while it waits in `parking`. A parked page is invisible and
+/// gets no clicks, but WebKit still follows the mouse over it, so it showed its own tooltips over
+/// the page on screen: titles from tabs of other workspaces.
+final class LeanWebView: WKWebView {
+    private var parked: Bool { superview is ParkingView }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        // A tooltip the page set while it was on screen goes with it.
+        if parked { removeAllToolTips() }
+    }
+
+    /// WebKit's tooltip text (it owns its tooltip areas); none while parked.
+    @objc(view:stringForToolTip:point:userData:)
+    func parkedToolTip(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
+        if parked { return "" }
+        let sel = #selector(parkedToolTip(_:stringForToolTip:point:userData:))
+        guard let imp = class_getMethodImplementation(WKWebView.self, sel) else { return "" }
+        typealias Original = @convention(c) (AnyObject, Selector, NSView, Int, NSPoint, UnsafeMutableRawPointer?) -> Unmanaged<NSString>?
+        return unsafeBitCast(imp, to: Original.self)(self, sel, view, tag, point, userData)?.takeUnretainedValue() as String? ?? ""
+    }
+}
+
 final class ParkingView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
