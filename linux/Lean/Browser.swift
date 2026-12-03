@@ -1975,7 +1975,7 @@ final class Browser {
             flash("groups in their usual order")
         case .extensionPopup:
             flash("extensions do not exist on Linux: WebKitGTK cannot load them")
-        case .filterTabs, .bookmark, .bookmarks, .removeBookmark, .tabMemory:
+        case .filterTabs, .bookmark, .bookmarks, .removeBookmark, .tabMemory, .mediaTabs:
             flash("\(action.rawValue) is not in the Linux version yet")
         }
     }

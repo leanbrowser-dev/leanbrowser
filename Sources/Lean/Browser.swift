@@ -568,6 +568,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         palette.onClose = { [weak self] in
             self?.listingBookmarks = false
             self?.listingMemory = false
+            self?.mediaChoices = nil
             self?.palette.onFilter = nil
             self?.palette.onType = nil
             self?.remoteTimer?.invalidate()
@@ -1051,7 +1052,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                     }
                     t.webView?.pauseAllMediaPlayback(completionHandler: nil)
                 }
-                self.flash("Paused: " + self.displayTitle(now[0]))
+                self.flash("⏸ Paused: " + self.tabNames(now) + "   gm plays again")
+                self.refresh()
                 return
             }
             let paused = self.allTabs.filter { (!$0.resumable.isEmpty || $0.pausedUnseen) && $0.webView != nil }
@@ -1066,8 +1068,101 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 t.resumable = []
                 t.pausedUnseen = false
             }
-            self.flash("Playing: " + self.displayTitle(paused[0]))
+            self.flash("▶ Playing: " + self.tabNames(paused))
+            self.refresh()
         }
+    }
+
+    // MARK: list of tabs with media
+
+    /// The tabs of the list on screen (gP), in its order; nil while it is not on screen.
+    private var mediaChoices: [Tab]?
+
+    /// gP: the tabs that play, that gm paused, or that have a video, the playing ones first.
+    /// Return starts or stops the selected one and the list stays open; Esc closes it.
+    private func mediaPalette() {
+        playingByWebKit { [weak self] native in
+            guard let self else { return }
+            let playing = Set((self.playingTabs + native).map { ObjectIdentifier($0) })
+            func state(_ t: Tab) -> Int {
+                if playing.contains(ObjectIdentifier(t)) { return 0 }
+                if !t.resumable.isEmpty || t.pausedUnseen { return 1 }
+                return 2
+            }
+            let list = self.openTabs.filter { t in t.webView != nil && (state(t) < 2 || !t.videos.isEmpty) }
+                .sorted { (state($0), $1.lastUsed) < (state($1), $0.lastUsed) }
+            if list.isEmpty {
+                if self.mediaChoices != nil { self.palette.close() }
+                self.flash("No tab plays or has a video")
+                return
+            }
+            let items = list.enumerated().map { i, t -> PaletteItem in
+                let s = state(t)
+                var item = PaletteItem(title: self.tabNames([t]), detail: s == 0 ? "playing" : s == 1 ? "paused by gm" : "not playing",
+                                       color: s == 0 ? self.theme.accent : self.theme.dim, target: .pick(i))
+                item.sign = s == 0 ? "♪" : s == 1 ? "⏸" : "○"
+                return item
+            }
+            if self.mediaChoices != nil, self.palette.isOpen {
+                self.mediaChoices = list
+                // The selected row stays where it was.
+                self.palette.replaceSource(items)
+                return
+            }
+            self.pickingDownloads = false
+            self.pickingMessages = false
+            self.pickingClosed = false
+            self.palette.onFilter = nil
+            self.palette.onType = nil
+            self.palette.show(source: items, text: "", placeholder: "Audio and video   ⏎ start or stop   Esc close",
+                              inputFirst: false, input: false)
+            self.mediaChoices = list
+        }
+    }
+
+    /// Starts or stops one tab, as gm does for all of them.
+    private func toggleMedia(_ t: Tab) {
+        guard let web = t.webView else { return }
+        web.requestMediaPlaybackState { [weak self] st in
+            guard let self else { return }
+            if !t.playing.isEmpty || st == .playing {
+                t.resumable = Array(t.playing.values)
+                if t.resumable.isEmpty {
+                    t.pausedUnseen = true
+                    web.evaluateJavaScript("window.__leanMedia && window.__leanMedia.pauseDeep()", in: nil, in: .defaultClient) { _ in }
+                }
+                web.pauseAllMediaPlayback(completionHandler: nil)
+                self.flash("⏸ Paused: " + self.tabNames([t]))
+            } else if !t.resumable.isEmpty || t.pausedUnseen {
+                for frame in t.resumable {
+                    web.evaluateJavaScript("window.__leanMedia && window.__leanMedia.resume()", in: frame, in: .defaultClient) { _ in }
+                }
+                if t.pausedUnseen {
+                    web.evaluateJavaScript("window.__leanMedia && window.__leanMedia.resume()", in: nil, in: .defaultClient) { _ in }
+                }
+                t.resumable = []
+                t.pausedUnseen = false
+                self.flash("▶ Playing: " + self.tabNames([t]))
+            } else if let frame = t.videos.values.first {
+                web.evaluateJavaScript("window.__leanMedia ? window.__leanMedia.toggle() : ''", in: frame, in: .defaultClient) { _ in }
+                self.flash("▶ Playing: " + self.tabNames([t]))
+            }
+            self.refresh()
+        }
+    }
+
+    /// Titles of the tabs that gm started or stopped, each with its workspace if it is not the
+    /// one on screen, so the status line says which tab it was.
+    private func tabNames(_ list: [Tab]) -> String {
+        func name(_ t: Tab) -> String {
+            let title = displayTitle(t)
+            let short = title.count > 40 ? String(title.prefix(39)) + "…" : title
+            if tabs.contains(where: { $0 === t }) { return short }
+            let ws = workspaces.first { $0.tabs.contains { $0 === t } }?.name
+            return short + (ws.map { " [" + $0 + "]" } ?? "")
+        }
+        let names = list.prefix(3).map(name).joined(separator: ", ")
+        return list.count > 3 ? names + " and \(list.count - 3) more" : names
     }
 
     /// Space: plays or pauses the video of the page in front. A page that never reported a video
@@ -1864,6 +1959,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
             if !tab.playing.isEmpty {
                 s.append(NSAttributedString(string: "♪ ", attributes: [.foregroundColor: theme.accent, .font: tabFont]))
+            } else if !tab.resumable.isEmpty || tab.pausedUnseen {
+                // Paused by gm: the next gm starts it again.
+                s.append(NSAttributedString(string: "⏸ ", attributes: [.foregroundColor: theme.dim, .font: tabFont]))
             }
             // The same page is open in another tab as well; :dedupe closes the extra ones.
             if !twice.isEmpty, let k = pageKey(tab.url), twice.contains(k) {
@@ -2091,6 +2189,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // The field lost the cursor (a page or a click took it): a key gets it back and is
             // typed there, instead of going to the page.
             palette.takeFocus()
+            // Media list: Return starts or stops the selected tab and the list stays open.
+            if let list = mediaChoices, e.keyCode == 36 || e.keyCode == 76,
+               case .pick(let i)? = palette.selectedItem?.target, i >= 0, i < list.count {
+                toggleMedia(list[i])
+                // The page reports its new state a moment later.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                    guard let self, self.mediaChoices != nil, self.palette.isOpen else { return }
+                    self.mediaPalette()
+                }
+                return nil
+            }
             // Memory list: Cmd+Backspace suspends the selected tab, or restarts it if it is on screen.
             if listingMemory, e.keyCode == 51, e.modifierFlags.contains(.command),
                case .tab(let tab)? = palette.selectedItem?.target {
@@ -2501,6 +2610,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             showPalette(text: "c " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "c ")
         case .closeDuplicates: closeDuplicates(argument)
         case .playPause: playPause()
+        case .mediaTabs: mediaPalette()
         case .playPauseHere: playPauseHere()
         case .fullscreenVideo: fullscreenVideo()
         case .goToPlaying: goToPlaying()

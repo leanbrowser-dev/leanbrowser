@@ -99,6 +99,7 @@
     "gk": "confluenceSearch",
     "gm": "playPause",
     "gM": "goToPlaying",
+    "gP": "mediaTabs",
     "gv": "fullscreenVideo",
     "gw": "nextWorkspace",
     "gW": "prevWorkspace"
@@ -193,6 +194,7 @@
     "closed": "closedTabs",
     "filter": "filterTabs",
     "mem": "tabMemory",
+    "media": "mediaTabs",
     "memory": "tabMemory",
     "bm": "bookmark",
     "bo": "bookmarks",
