@@ -206,7 +206,7 @@ PAGE = """<!doctype html>
 <div class="col">
 <header class="top">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="22" height="22">LEAN</a>
-  <nav><a href="/">Home</a><a href="/docs/">Docs</a><a href="/changes" aria-current="page">Changes</a><a class="hot" href="/#alpha">Closed alpha / request access</a></nav>
+  <nav><a href="/">Home</a><a href="/docs/">Docs</a><a href="/changes" aria-current="page">Changes</a><a class="hot" href="/#get">Download / source</a></nav>
 </header>
 <main class="doc">
   <h1>Changes</h1>
