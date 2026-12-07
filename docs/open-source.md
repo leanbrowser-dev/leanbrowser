@@ -1,31 +1,44 @@
 # Making Lean public
 
-The repository is private during the closed alpha. This lists what is still open before the
-source is made public.
+The repository (`leanbrowser-dev/leanbrowser`) is private during the closed alpha. Lean is
+licensed under MIT (`LICENSE`, decided 07.12.2026); `SECURITY.md` says how to report a weakness.
+This lists what is left before, during and after the switch.
 
-## Before the switch
+## Checked on 07.12.2026
 
-Run both checks; later commits may have added something:
+    gitleaks detect                                   # secrets, across the whole history: none
+    git log -p --all | grep -iE "<employer>|<work hosts>"   # none
+    git grep -nIiE "<own name>"                       # only LICENSE and site/public/imprint.html
 
-    git grep -nIiE "<employer name>|<employer domain>|<own name>"
-    gitleaks detect            # secrets, across the whole history
+Run both again right before the switch; later commits may have added something.
 
-- A licence file. Without one, nobody may legally use or change the code. MIT is the usual choice
-  for a tool like this; GPL if changes by others must stay open.
-- A way to report security problems (a `SECURITY.md` with the contact address), since Lean handles
-  logins and runs a local server.
-- The alpha page says "closed alpha / request access". If the source is public, change the page:
-  the form then gives early builds and a direct line, not access.
+## The switch
+
+1. Merge the branch `open-source` into `main`. It holds the website for a public source:
+   downloads from GitHub instead of "closed alpha / request access", a link to the source and the
+   licence. Keep it off `main` until then: `./site/deploy.sh` deploys the working tree, so a
+   deploy from `main` would otherwise announce downloads nobody can reach.
+2. `gh repo edit leanbrowser-dev/leanbrowser --visibility public --accept-visibility-change-consequences`
+   This cannot really be undone: whoever clones or forks it in the meantime keeps the code and
+   its history.
+3. `./site/deploy.sh`.
+4. In the repository settings decide on Issues and pull requests (on, off, or Issues only), and
+   turn on private vulnerability reporting (Security -> Advisories), which `SECURITY.md` can
+   then name besides the mail address.
+
+The testers' own links (`/get/<code>`, see `site/README.md`) keep working; with public releases
+they are no longer needed, and `site/testers.py` can be retired later.
 
 ## How people get the app
 
-Building from source needs only the Command Line Tools. Built apps come from the release
-workflow (`.github/workflows/release.yml`, see "Releases" in the README): ad hoc signed, not
-notarised, as pre-releases of the private repository, so only invited people can download them.
+Releases come from the release workflow (`.github/workflows/release.yml`, see "Releases" in the
+README): ad hoc signed, not notarised. Once public, anyone can download them, and GitHub Actions
+minutes for a public repository are free (macOS runners included).
 
 Without an Apple Developer ID (99 USD a year, enrolled with a personal Apple ID, not an
 employer's team) and notarisation, a build downloaded with a browser is blocked by Gatekeeper and
-has to be allowed by hand.
+has to be allowed by hand (`xattr -dr com.apple.quarantine Lean.app`). This is the biggest hurdle
+for strangers.
 
 ## Extensions (Proton Pass): open before more people use it
 
@@ -35,17 +48,15 @@ has to be allowed by hand.
 - Only Proton Pass has been used with a real vault, and only by the maintainer. Tell testers
   that other Safari extensions are untested.
 - WebKit keeps extension storage (the Proton sign-in) in `~/Library/WebKit/local.lean.browser`.
-  Check its file modes, as for `~/.config/lean`.
+  Check the modes of the folder (not its contents), as for `~/.config/lean`.
 
 ## Linux
 
-Not started. Lean is written against AppKit and WKWebView, so a Linux version is a second
-program: a GTK4 + WebKitGTK shell in a folder of its own (`linux/`), sharing the injected page
-scripts and the default keys and commands once those are moved out of the Swift sources into
-plain files. Flatpak is the fitting bundle (its GNOME runtime ships WebKitGTK).
+Done since 18.11.2026 (GTK 4, WebKitGTK; see "Linux (early)" in the README). Each release has
+tar files for x86_64 and arm64 and a pacman package; `linux/arch/aur` is ready for the AUR.
+Flatpak and a Debian package do not exist yet.
 
 ## The website
 
-`site/` is self-contained and is deployed with `npx wrangler pages deploy`. It works the same from
-a private or a public repository, and Cloudflare Pages can also build from a sub-folder of a
-repository if deployment on push is wanted later.
+`site/` is self-contained and is deployed with `./site/deploy.sh`. It works the same from a
+private or a public repository.

@@ -800,5 +800,9 @@ Handing Lean out (see `docs/open-source.md`):
 
 | # | Topic | State |
 | --- | --- | --- |
-| 25 | Licence file and `SECURITY.md` | missing |
+| 25 | Public source | MIT licence and `SECURITY.md` are in place; the repository is still private, the steps for the switch are in `docs/open-source.md` |
 | 26 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |
+
+## Licence
+
+MIT, see `LICENSE`. Report security problems privately as described in `SECURITY.md`.
