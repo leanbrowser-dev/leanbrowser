@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lean | A small keyboard-driven browser for macOS</title>
-<meta name="description" content="Lean is a small macOS browser with Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Closed alpha.">
+<meta name="description" content="Lean is a small macOS browser with Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Open source (MIT), for macOS and Linux.">
 <link rel="canonical" href="https://www.leanbrowser.dev/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#1d2021">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lean">
 <meta property="og:title" content="Lean | A small keyboard-driven browser for macOS">
-<meta property="og:description" content="Lean is a small macOS browser with Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Closed alpha.">
+<meta property="og:description" content="Lean is a small macOS browser with Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Open source (MIT), for macOS and Linux.">
 <meta property="og:url" content="https://www.leanbrowser.dev/">
 <meta property="og:image" content="https://www.leanbrowser.dev/card.png">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@leanbrowser">
 <meta name="twitter:title" content="Lean | A small keyboard-driven browser for macOS">
-<meta name="twitter:description" content="Lean is a small macOS browser with Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Closed alpha.">
+<meta name="twitter:description" content="Lean is a small macOS browser with Vim keys, tabs grouped by project, Ghostty themes and a local MCP server for Claude Code. Open source (MIT), for macOS and Linux.">
 <meta name="twitter:image" content="https://www.leanbrowser.dev/card.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -50,7 +50,7 @@
     <a href="/docs/linux">Linux</a>
     <a href="/docs/">Docs</a>
     <a href="/changes">Changes</a>
-    <a class="hot" href="#alpha">Closed alpha / request access</a>
+    <a class="hot" href="#get">Download / source</a>
   </nav>
 </header>
 
@@ -114,52 +114,28 @@
   </div>
 </section>
 
-<section class="row" id="alpha">
-  <h2>Alpha</h2>
+<section class="row" id="get">
+  <h2>Get it</h2>
   <div>
-    <form class="req" id="alpha-form" novalidate>
+    <div class="req">
       <div class="req-head">
-        <span class="on">closed alpha</span><i>/</i><span>macOS 13+, Linux (early)</span><i>/</i><span>free</span><i>/</i><span>50 seats in the first round</span>
+        <span class="on">open source</span><i>/</i><span>MIT</span><i>/</i><span>macOS 13+, Linux (early)</span><i>/</i><span>free</span>
       </div>
-
       <div class="req-line">
-        <label for="email"><span class="prompt">$</span> lean alpha request --email</label>
-        <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com" spellcheck="false">
-        <button type="submit" id="alpha-submit">Request access <span aria-hidden="true">⏎</span></button>
+        <span class="prompt">$</span> <a href="https://github.com/leanbrowser-dev/leanbrowser/releases"><b>download the newest release</b></a>
+        <span class="dim">macOS (Apple silicon and Intel), Linux x86_64 and arm64, a package for Arch and Omarchy</span>
       </div>
-
       <div class="req-opts">
-        <fieldset>
-          <legend>--from <span class="dim">your browser today, optional</span></legend>
-          <label><input type="radio" name="browser" value="Chrome"><span>Chrome</span></label>
-          <label><input type="radio" name="browser" value="Safari"><span>Safari</span></label>
-          <label><input type="radio" name="browser" value="Arc"><span>Arc</span></label>
-          <label><input type="radio" name="browser" value="Firefox"><span>Firefox</span></label>
-          <label><input type="radio" name="browser" value="Zen"><span>Zen</span></label>
-          <label><input type="radio" name="browser" value="Edge"><span>Edge</span></label>
-          <label><input type="radio" name="browser" value="qutebrowser"><span>qutebrowser</span></label>
-          <label><input type="radio" name="browser" value="other"><span>other</span></label>
-        </fieldset>
-        <fieldset>
-          <legend>--vim <span class="dim">how often you use Vim keys, optional</span></legend>
-          <label><input type="radio" name="vim" value="daily"><span>daily</span></label>
-          <label><input type="radio" name="vim" value="sometimes"><span>sometimes</span></label>
-          <label><input type="radio" name="vim" value="never"><span>never, teach me</span></label>
-        </fieldset>
-        <div class="req-note">
-          <label for="note">--note <span class="dim">optional</span></label>
-          <input id="note" name="note" type="text" maxlength="300" placeholder="what annoys you about your browser" autocomplete="off">
-        </div>
-        <p class="hp" aria-hidden="true"><label>Leave this empty <input name="website" type="text" tabindex="-1" autocomplete="off"></label></p>
+        <p>Not notarised yet, so macOS blocks a build downloaded with a browser. Allow it once with
+        <code>xattr -dr com.apple.quarantine Lean.app</code>, or build it yourself: <code>./build.sh</code>
+        needs only the Command Line Tools.</p>
       </div>
-
-      <div class="req-out" id="alpha-out" role="status" hidden></div>
-    </form>
+    </div>
 
     <ul class="gets">
-      <li><b>a build</b><span>Lean for macOS, and every update while the alpha runs</span></li>
-      <li><b>a direct line</b><span>your bug reports and wishes go to the person who writes the code</span></li>
-      <li><b>no strings</b><span>your email is used for the invitation and nothing else. <a href="/privacy">What is stored</a></span></li>
+      <li><b>the source</b><span><a href="https://github.com/leanbrowser-dev/leanbrowser">github.com/leanbrowser-dev/leanbrowser</a>, MIT licence, no dependencies</span></li>
+      <li><b>a direct line</b><span>bugs and wishes go to the person who writes the code: an issue on GitHub, or <a href="mailto:hello@leanbrowser.dev">hello@leanbrowser.dev</a></span></li>
+      <li><b>security</b><span>report weaknesses privately, as <a href="https://github.com/leanbrowser-dev/leanbrowser/blob/main/SECURITY.md">SECURITY.md</a> says</span></li>
     </ul>
   </div>
 </section>
@@ -274,13 +250,12 @@
   <h2>Platforms</h2>
   <div>
     <dl class="list plat">
-      <div><dt>macOS</dt><dd><b class="on">now</b> closed alpha, macOS 13 or later</dd></div>
+      <div><dt>macOS</dt><dd><b class="on">now</b> open source, macOS 13 or later</dd></div>
       <div><dt>Linux</dt><dd><b class="on">early</b> runs on GTK 4 and WebKitGTK, made with Omarchy and Hyprland in mind. Same keys, same config file, and <code>"theme": "omarchy"</code> follows your Omarchy theme. Everything from the Mac is there except Safari extensions, so Proton Pass does not fill on Linux. <a href="/docs/linux">What works</a></dd></div>
       <div><dt>Windows</dt><dd><b>maybe</b> Windows has no system WebKit, so Lean would sit on a different engine there. Only if enough people ask.</dd></div>
     </dl>
     <p class="dim note">The Linux version exists because someone asked for it in the alpha form.
-    Want Windows, or a missing piece on Linux sooner? Say so in <code>--note</code> when you
-    <a href="#alpha">request access</a>. That decides the order.</p>
+    Want Windows, or a missing piece on Linux sooner? <a href="#get">Say so</a>. That decides the order.</p>
   </div>
 </section>
 

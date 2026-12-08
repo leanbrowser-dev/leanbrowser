@@ -30,7 +30,7 @@ ${body}
 
 const gone = () => page("Link no longer valid",
   `<p>This link has expired or was used already. Links work for 48 hours, once.</p>
-<p>If you have not confirmed yet, <a href="/#alpha">send the request again</a> and use the new link.</p>`, 404);
+<p>If you have not confirmed yet, <a href="/#get">download Lean</a>; the alpha is open to everyone now.</p>`, 404);
 
 function tokenOf(request) {
   const t = new URL(request.url).searchParams.get("t") || "";

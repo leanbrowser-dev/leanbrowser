@@ -1,6 +1,6 @@
 # leanbrowser.dev
 
-The website of Lean: one page, a privacy page, and the form for the closed alpha. Static files on
+The website of Lean: one page with the downloads, the docs, and a privacy page. Static files on
 Cloudflare Pages, one Pages Function, one KV namespace. No build step, no dependencies.
 
 ## Files
@@ -60,8 +60,9 @@ that social networks and chat apps read for the preview (`og:` and `twitter:`), 
   for the domain in the Cloudflare dashboard, or add their user agents to `robots.txt`.
 - After the first deployment, add the site in Google Search Console and Bing Webmaster Tools and
   submit `https://www.leanbrowser.dev/sitemap.xml`. Both verify ownership with a DNS TXT record.
-- The alpha is closed, so `/docs/` opens with screenshots and there is no installation page;
-  testers get the instructions with their invitation.
+- `/docs/` opens with screenshots; the install steps are in the release notes on GitHub, and the
+  home page's "Get it" row links there. The alpha form (`functions/api/alpha.js`) is no longer on
+  the page; its endpoint and the stored requests stay until the alpha data is deleted as promised.
 
 ## Screenshots
 
