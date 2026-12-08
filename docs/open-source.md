@@ -1,30 +1,13 @@
-# Making Lean public
+# Lean in public
 
-The repository (`leanbrowser-dev/leanbrowser`) is private during the closed alpha. Lean is
-licensed under MIT (`LICENSE`, decided 07.12.2026); `SECURITY.md` says how to report a weakness.
-This lists what is left before, during and after the switch.
+The repository (`leanbrowser-dev/leanbrowser`) is public since 08.12.2026, under the MIT licence
+(`LICENSE`); `SECURITY.md` says how to report a weakness. Before the switch the history was checked:
+no secrets (gitleaks), no work addresses, every commit authored as `Lean <hello@leanbrowser.dev>`.
+Keep it that way: run `gitleaks detect` before pushing larger changes.
 
-## Checked on 07.12.2026
-
-    gitleaks detect                                   # secrets, across the whole history: none
-    git log -p --all | grep -iE "<employer>|<work hosts>"   # none
-    git grep -nIiE "<own name>"                       # only LICENSE and site/public/imprint.html
-
-Run both again right before the switch; later commits may have added something.
-
-## The switch
-
-1. Merge the branch `open-source` into `main`. It holds the website for a public source:
-   downloads from GitHub instead of "closed alpha / request access", a link to the source and the
-   licence. Keep it off `main` until then: `./site/deploy.sh` deploys the working tree, so a
-   deploy from `main` would otherwise announce downloads nobody can reach.
-2. `gh repo edit leanbrowser-dev/leanbrowser --visibility public --accept-visibility-change-consequences`
-   This cannot really be undone: whoever clones or forks it in the meantime keeps the code and
-   its history.
-3. `./site/deploy.sh`.
-4. In the repository settings decide on Issues and pull requests (on, off, or Issues only), and
-   turn on private vulnerability reporting (Security -> Advisories), which `SECURITY.md` can
-   then name besides the mail address.
+Still to decide in the repository settings: Issues and pull requests (on, off, or Issues only), and
+private vulnerability reporting (Security -> Advisories), which `SECURITY.md` can then name besides
+the mail address.
 
 The testers' own links (`/get/<code>`, see `site/README.md`) keep working; with public releases
 they are no longer needed, and `site/testers.py` can be retired later.
@@ -32,8 +15,8 @@ they are no longer needed, and `site/testers.py` can be retired later.
 ## How people get the app
 
 Releases come from the release workflow (`.github/workflows/release.yml`, see "Releases" in the
-README): ad hoc signed, not notarised. Once public, anyone can download them, and GitHub Actions
-minutes for a public repository are free (macOS runners included).
+README): ad hoc signed, not notarised. Anyone can download them, and GitHub Actions minutes for a
+public repository are free (macOS runners included).
 
 Without an Apple Developer ID (99 USD a year, enrolled with a personal Apple ID, not an
 employer's team) and notarisation, a build downloaded with a browser is blocked by Gatekeeper and

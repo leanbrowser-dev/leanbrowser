@@ -750,8 +750,8 @@ reports pending updates and checks the MCP listener and token file.
 ## Website
 
 `site/` holds leanbrowser.dev. Preview with `node site/dev.mjs`; deployment, the alpha requests, the
-email address and Ko-fi are described in `site/README.md`. `docs/open-source.md` lists what has to
-happen before the code is made public.
+email address and Ko-fi are described in `site/README.md`. `docs/open-source.md` lists what is
+still open now that the code is public.
 
 ## Not implemented
 
@@ -800,7 +800,7 @@ Handing Lean out (see `docs/open-source.md`):
 
 | # | Topic | State |
 | --- | --- | --- |
-| 25 | Public source | MIT licence and `SECURITY.md` are in place; the repository is still private, the steps for the switch are in `docs/open-source.md` |
+| 25 | Public source | done 08.12.2026: the repository is public under MIT; `SECURITY.md` says how to report a weakness |
 | 26 | Apple Developer ID, notarisation, hardened runtime | the app is signed ad hoc; a browser download needs the `xattr` step |
 
 ## Licence

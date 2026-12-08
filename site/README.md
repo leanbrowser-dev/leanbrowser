@@ -240,8 +240,9 @@ all of it is deleted when the alpha ends. Keep those promises or change the page
 
 ## Downloads for testers
 
-The repository is private, so testers cannot download GitHub releases. Each tester gets a link
-of their own instead, `https://www.leanbrowser.dev/get/<code>`: a page with the newest build, the
+Since 08.12.2026 the repository is public and anyone can download its releases, so these links are
+no longer needed; they keep working until they are retired. Before that, each tester got a link
+of their own, `https://www.leanbrowser.dev/get/<code>`: a page with the newest build, the
 install steps for macOS and Linux, and the checksums. No GitHub account, no source.
 
     python3 site/testers.py add "Name"      # a new link; send it to the tester
