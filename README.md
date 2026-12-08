@@ -249,6 +249,8 @@ A config usually names internal hosts; think before putting it into a public rep
 - `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".
 - `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
+  Video players (`player` in the class or id) and YouTube's hover layers keep their own background,
+  so nothing that lies over a video or a thumbnail turns opaque.
 - `accentFromProject` -- selection and loading bar take the current project's colour.
 - `extensions` -- Safari web extensions to load, as paths to the app that contains one (see below).
 - `extensionsOff` -- where extensions get no access, so a password manager shows nothing there, such as

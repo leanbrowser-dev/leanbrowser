@@ -28,11 +28,19 @@ enum Scripts {
     /// elements. Colours are "#rrggbb"; `field` is the background of inputs and buttons.
     static func paint(on: Bool, background bg: String, foreground fg: String, dim: String,
                       accent: String, field: String) -> String {
-        let css = "html,body,body *:not(img):not(video):not(canvas):not(svg):not(svg *){"
-            + "background-color:\(bg)!important;color:\(fg)!important;border-color:\(dim)!important}"
-            // :not(#leanx) only raises the specificity above the rule before.
+        let all = "html,body,body *:not(img):not(video):not(canvas):not(svg):not(svg *)"
+        // Layers that must stay see-through keep their own background: video players (the box
+        // the video sits in, controls, captions, YouTube's hover players such as
+        // `ytdInlinePlayerPoolPlayer`, hence any case) and YouTube's hover and click feedback
+        // (`yt-interaction`, `yt-touch-feedback-shape`), which lies over whole rows, thumbnails
+        // and buttons. Painted, they hide what is below.
+        let clear = ":not([class*=player i]):not([class*=player i] *):not([id*=player i]):not([id*=player i] *)"
+            + ":not(yt-interaction):not(yt-touch-feedback-shape)"
+        let css = "\(all){color:\(fg)!important;border-color:\(dim)!important}"
+            + "\(all)\(clear){background-color:\(bg)!important}"
+            // :not(#leanx) only raises the specificity above the rules before.
             + "a:not(#leanx),a:not(#leanx) *{color:\(accent)!important}"
-            + ":is(input,textarea,select,button):not(#leanx){background-color:\(field)!important}"
+            + ":is(input,textarea,select,button):not(#leanx)\(clear){background-color:\(field)!important}"
         return """
         (function(){try{var d=document,old=window.__leanPaintSheet;
         var list=Array.from(d.adoptedStyleSheets).filter(function(s){return s!==old;});
