@@ -4088,7 +4088,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        decisionHandler(response.canShowMIMEType ? .allow : .download)
+        // "attachment" means save it, even when WebKit could show it: Pimcore downloads through a
+        // hidden sandboxed frame, and showing the file there breaks its download.
+        let disposition = (response.response as? HTTPURLResponse)?
+            .value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
+        let attachment = disposition.trimmingCharacters(in: .whitespaces).hasPrefix("attachment")
+        decisionHandler(attachment || !response.canShowMIMEType ? .download : .allow)
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {

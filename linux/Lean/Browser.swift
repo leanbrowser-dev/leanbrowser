@@ -686,9 +686,18 @@ final class Browser {
             return nil
         }
         onPolicy(v) { [weak self] decision, type in
-            // What the engine cannot show is downloaded, as on the Mac.
+            // What the engine cannot show, or what the server marks as an attachment, is
+            // downloaded, as on the Mac.
             if type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE.rawValue {
-                guard webkit_response_policy_decision_is_mime_type_supported(P(decision)) == 0 else { return false }
+                var attachment = false
+                if let response = webkit_response_policy_decision_get_response(P(decision)),
+                   let headers = webkit_uri_response_get_http_headers(response),
+                   let value = soup_message_headers_get_one(headers, "Content-Disposition") {
+                    attachment = String(cString: value).trimmingCharacters(in: .whitespaces)
+                        .lowercased().hasPrefix("attachment")
+                }
+                guard attachment || webkit_response_policy_decision_is_mime_type_supported(P(decision)) == 0
+                else { return false }
                 webkit_policy_decision_download(P(decision))
                 return true
             }
