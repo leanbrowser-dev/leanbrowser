@@ -37,8 +37,10 @@
             window.webkit.messageHandlers.lean.postMessage({ type: "mediaVideo", frame: frame, present: present, top: window === window.top });
         } catch (e) {}
     }
+    // A video someone would play. Muted loops are GIFs as MP4 (WhatsApp, Slack, X), not that.
+    function real(el) { return el instanceof HTMLVideoElement && !(el.muted && el.loop); }
     function videoSeen(event) {
-        if (event.target instanceof HTMLVideoElement) { hasVideo(true); }
+        if (real(event.target)) { hasVideo(true); }
     }
 
     window.addEventListener("pagehide", function () {
@@ -167,9 +169,12 @@
     }, true);
 
     setInterval(function () {
-        media().forEach(function (el) {
+        var all = media();
+        all.forEach(function (el) {
             if (!el.paused && !el.ended) { position(el); }
         });
+        // Pages that never unload (WhatsApp, other web apps) remove their videos instead.
+        if (video && !all.some(real)) { hasVideo(false); }
     }, 10000);
 
     // The biggest video on screen, if it is big enough to be what the page is about.
@@ -289,6 +294,9 @@
         seek: commands.seek,
         pause: commands.pause,
         pauseDeep: commands.pauseDeep,
+        // Whether something with sound plays here, also in open shadow roots. WebKit counts
+        // muted loops as playing too; Lean asks this before taking its word.
+        audible: function () { return deep().some(audible); },
         toggle: commands.toggle,
         fullscreen: commands.fullscreen,
         // A command for this frame and every frame below it.

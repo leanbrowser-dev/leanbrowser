@@ -1027,11 +1027,23 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         var found: [Tab] = []
         var left = live.count
         guard left > 0 else { done([]); return }
+        func answered(_ t: Tab, _ yes: Bool) {
+            if yes { found.append(t) }
+            left -= 1
+            if left == 0 { done(found) }
+        }
         for t in live {
             t.webView?.requestMediaPlaybackState { state in
-                if state == .playing { found.append(t) }
-                left -= 1
-                if left == 0 { done(found) }
+                guard state == .playing, t.playing.isEmpty, let web = t.webView else {
+                    answered(t, state == .playing); return
+                }
+                // WebKit also counts muted loops (GIFs on WhatsApp) as playing: the page says
+                // whether anything there has sound. Without an answer, WebKit's word holds.
+                web.evaluateJavaScript("window.__leanMedia ? window.__leanMedia.audible() : true",
+                                       in: nil, in: .defaultClient) { result in
+                    if case .success(let v) = result, let audible = v as? Bool { answered(t, audible) }
+                    else { answered(t, true) }
+                }
             }
         }
     }
