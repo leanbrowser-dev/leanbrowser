@@ -32,6 +32,9 @@ final class Tab {
     var playing: [String: WKFrameInfo] = [:]
     /// Frames of the page that have a video, for Space (`playPauseHere`).
     var videos: [String: WKFrameInfo] = [:]
+    /// The frame whose field has the focus on an `insertByHand` site (normal mode stays on),
+    /// by the id its script reports; nil when no such field has it.
+    var heldField: String?
     /// When the tab last started playing; the newest one is "the" playing tab.
     var playingSince = Date.distantPast
     /// Frames that `playPause` stopped and can start again.
@@ -2272,6 +2275,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .insert:
             if key == "<Esc>" {
                 insertForced = false
+                // A spreadsheet keeps its field: without it, its arrow keys stop working.
+                if current?.heldField != nil || config.insertsByHand(current?.url ?? "") {
+                    insertFrame = nil
+                    setMode(.normal)
+                    return nil
+                }
                 js("window.__lean && window.__lean.blur()")
                 // The field can be in a frame, where the page's own script does not reach.
                 if let f = insertFrame, let web = current?.webView {
@@ -2312,9 +2321,21 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             switch keys.feed(key) {
             case .action(let a): runKey(a); return nil
             case .wait: return nil
-            case .none: return e
+            case .none:
+                // On a spreadsheet a free key would land in a cell: only keys that move get through.
+                if current?.heldField != nil || config.insertsByHand(current?.url ?? ""), Browser.types(e) { return nil }
+                return e
             }
         }
+    }
+
+    /// Whether a key types or deletes text: a character without Cmd or Ctrl, Backspace, Delete.
+    private static func types(_ e: NSEvent) -> Bool {
+        if e.keyCode == 51 || e.keyCode == 117 { return true }
+        if !e.modifierFlags.intersection([.command, .control]).isEmpty { return false }
+        guard let s = e.characters?.unicodeScalars.first else { return false }
+        // Below space: Return, Tab, Esc. 0xF700 and up: arrows, function keys, Home, Page Up.
+        return s.value >= 0x20 && s.value != 0x7f && !(0xF700...0xF8FF).contains(s.value)
     }
 
     /// Lean's window, or WebKit's window of a video in fullscreen.
@@ -4066,13 +4087,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
               let editable = body["editable"] as? Bool,
               msg.webView === current?.webView, mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findActive else { return }
         let frame = body["frame"] as? String ?? ""
-        if editable {
+        let top = body["top"] as? Bool ?? true
+        guard let tab = current else { return }
+        if editable, config.insertsByHand(tab.url, msg.frameInfo.request.url?.absoluteString ?? "") {
+            // A spreadsheet's hidden field: the keys stay Lean's until `i`.
+            tab.heldField = frame
+            insertFrame = nil
+            setMode(.normal)
+        } else if editable {
+            tab.heldField = nil
             insertFrame = (frame, msg.frameInfo)
             setMode(.insert)
-        } else if body["top"] as? Bool ?? true || insertFrame == nil || insertFrame?.id == frame {
+        } else if top || insertFrame == nil || insertFrame?.id == frame || tab.heldField == frame {
             // "No field" counts from the page itself or from the frame that had the field; from
             // another frame it can arrive after the field's own report and would undo it.
             insertFrame = nil
+            if top || tab.heldField == frame { tab.heldField = nil }
             setMode(.normal)
         }
     }

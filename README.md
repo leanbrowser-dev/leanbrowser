@@ -230,6 +230,14 @@ A config usually names internal hosts; think before putting it into a public rep
   one that is open already (`t`, `o`, a quick-launch entry, Cmd-click, `X`, Claude Code's `open_url`) shows its tab and says
   so in the status line. A link the page itself follows and tabs restored at start are not checked. `singleTabOn: false`
   turns the rule off and keeps the list.
+- `insertByHand` -- sites where a focused text field does not switch to insert mode. Spreadsheets and editors keep
+  the keyboard in a hidden field all the time, so `gw` would be typed into a cell. There `i` switches to insert mode and
+  `Esc` back (the field keeps the focus, so the sheet's arrow keys still work); in normal mode no key that types or
+  deletes reaches the page, while arrows, Return, Tab and Cmd shortcuts do. Written like `keepAlive`; on the Mac the
+  address of the frame with the field counts too. Default: Excel, Word and PowerPoint on the web
+  (`officeapps.live.com`, `*.cloud.microsoft`, SharePoint and OneDrive documents), Google Sheets, Docs and Slides,
+  and WhatsApp (`web.whatsapp.com`, which puts the cursor into its message box with every chat);
+  `[]` turns it off.
 - `keepAlive` -- sites whose tabs are never suspended, such as `["web.whatsapp.com", "youtube.com"]`. A domain covers its
   subdomains; an entry with a slash matches as part of the address (`"example.com/chat"`). Write the host the site
   really runs on, as the address bar shows it: Gmail is `mail.google.com` (or `google.com`), not `gmail.com`. Such tabs
@@ -351,7 +359,8 @@ rebound, and has rows for counts, marks and the visual-mode keys.
 projects at once, which a longer sequence on the same key would delay.
 
 Focusing a text field switches to insert mode; `Esc` returns to normal mode. `i` switches to it
-by hand and stays there, for pages with keyboard shortcuts of their own; in insert mode only `Esc`,
+by hand and stays there, for pages with keyboard shortcuts of their own; on the sites in `insertByHand`
+(spreadsheets, online Office, WhatsApp) only `i` switches to it. In insert mode only `Esc`,
 Ctrl+Tab and the menu shortcuts are Lean's. The status line shows the mode as a filled block in
 theme colours: green (palette 2) for NORMAL, blue (4) for INSERT, yellow (3) for HINT and VISUAL.
 A page that cannot be loaded is replaced by a short error page. The tab keeps the address that

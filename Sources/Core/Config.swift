@@ -112,6 +112,18 @@ struct Config: Codable {
     /// a domain ("youtube.com", which covers its subdomains) or, with a slash in it, a part of
     /// the address ("example.com/chat").
     var keepAlive: [String] = []
+    /// Sites (written like `keepAlive`) where a focused text field does not switch to insert mode:
+    /// spreadsheets and editors keep the keyboard in a hidden field all the time, so every key
+    /// would go into a cell. WhatsApp puts the cursor into its message box with every chat.
+    /// There `i` switches to insert mode, and in normal mode no key that types or deletes reaches
+    /// the page.
+    var insertByHand: [String] = Config.insertByHandSites
+    static let insertByHandSites = [
+        "officeapps.live.com", "excel.cloud.microsoft", "word.cloud.microsoft", "powerpoint.cloud.microsoft",
+        "/_layouts/15/doc.aspx", "/_layouts/15/doc2.aspx", "sharepoint.com/:x:", "sharepoint.com/:w:",
+        "sharepoint.com/:p:", "onedrive.live.com/edit", "docs.google.com/spreadsheets",
+        "docs.google.com/document", "docs.google.com/presentation", "web.whatsapp.com",
+    ]
     /// Opening a page that is open already shows its tab instead of making a second one. The same
     /// page: the same Jira issue, or the same address (see `Grouping.pageKey`).
     var noDuplicates: Bool = false
@@ -312,6 +324,7 @@ private struct PartialConfig: Codable {
     var pageZoom: Double?
     var autoSuspendMinutes: Int?
     var keepAlive: [String]?
+    var insertByHand: [String]?
     var singleTab: [String]?
     var noDuplicates: Bool?
     var bookmarksInSearch: Bool?
@@ -366,6 +379,7 @@ private struct PartialConfig: Codable {
         if let v = pageZoom { c.pageZoom = min(3, max(0.3, v)) }
         if let v = autoSuspendMinutes { c.autoSuspendMinutes = max(0, v) }
         if let v = keepAlive { c.keepAlive = v }
+        if let v = insertByHand { c.insertByHand = v }
         if let v = singleTab { c.singleTab = v }
         if let v = noDuplicates { c.noDuplicates = v }
         if let v = bookmarksInSearch { c.bookmarksInSearch = v }
@@ -405,6 +419,11 @@ extension Config {
     /// Whether `keepAlive` names the site of this address.
     func keepsAlive(_ url: String) -> Bool {
         keepAlive.contains { Config.site($0, covers: url) }
+    }
+
+    /// Whether `insertByHand` names one of these addresses (the tab's, the frame's with the field).
+    func insertsByHand(_ urls: String...) -> Bool {
+        urls.contains { url in insertByHand.contains { Config.site($0, covers: url) } }
     }
 
     /// Whether a site entry of a list setting covers an address: a domain covers itself and its

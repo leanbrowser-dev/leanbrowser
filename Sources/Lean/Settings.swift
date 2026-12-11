@@ -505,6 +505,10 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
                 self?.set("keepAlive", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
             }),
             ("", note("Sites whose tabs are never suspended, separated by commas, such as youtube.com, web.whatsapp.com. They do not count towards the live tabs. Write the host the site really runs on, as the address bar shows it: Gmail is mail.google.com, not gmail.com.")),
+            ("Insert by hand", text(c.insertByHand.joined(separator: ", ")) { [weak self] v in
+                self?.set("insertByHand", v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            }),
+            ("", note("Sites where a text field does not switch to insert mode, such as spreadsheets that keep the keyboard in a hidden field. Press i to type there, Esc for your keys; in normal mode no key that types or deletes reaches the page. Entries with a slash match a part of the address.")),
             ("", check("Do not open the same page twice", c.noDuplicates) { [weak self] v in self?.set("noDuplicates", v) }),
             ("", check("List bookmarks in the tab search", c.bookmarksInSearch) { [weak self] v in self?.set("bookmarksInSearch", v) }),
             ("", note(":bm keywords saves the page, :bo text opens a bookmark, :bmdel removes it. Without this box, bookmarks show only with :bo or after b and a space in the tab search.")),

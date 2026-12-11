@@ -1298,7 +1298,11 @@ final class Browser {
             let frame = jsProperty(value, "frame").string ?? ""
             var top = true
             if case .bool(let t) = jsProperty(value, "top") { top = t }
-            if editable {
+            if editable, config.insertsByHand(tab.url) {
+                // A spreadsheet's hidden field: the keys stay Lean's until `i`.
+                insertFrame = nil
+                setMode(.normal)
+            } else if editable {
                 insertFrame = frame
                 setMode(.insert)
             } else if top || insertFrame == nil || insertFrame == frame {
@@ -1600,7 +1604,8 @@ final class Browser {
         case .insert:
             if key == "<Esc>" {
                 insertForced = false
-                js("window.__lean && window.__lean.blur()")
+                // A spreadsheet keeps its field: without it, its arrow keys stop working.
+                if !config.insertsByHand(current?.url ?? "") { js("window.__lean && window.__lean.blur()") }
                 setMode(.normal)
                 return true
             }
@@ -1648,9 +1653,19 @@ final class Browser {
             case .none:
                 // A key bound in `keys` wins over the fixed shortcut.
                 if let shortcut { run(shortcut); return true }
+                // On a spreadsheet a free key would land in a cell: only keys that move get through.
+                if config.insertsByHand(current?.url ?? ""), Browser.types(keyval, state) { return true }
                 return false
             }
         }
+    }
+
+    /// Whether a key types or deletes text: a character without Ctrl, Backspace, Delete.
+    static func types(_ keyval: UInt32, _ state: UInt32) -> Bool {
+        if keyval == 0xff08 || keyval == 0xffff { return true }
+        if state & GDK_CONTROL_MASK.rawValue != 0 { return false }
+        let c = gdk_keyval_to_unicode(keyval)
+        return c >= 0x20 && c != 0x7f
     }
 
     /// The Mac's menu shortcuts with Ctrl in place of Cmd; Linux has no menu bar. Ctrl+W is left
