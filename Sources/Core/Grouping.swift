@@ -126,7 +126,10 @@ enum Grouping {
         return true
     }
 
-    static func clustered<T>(_ list: [T], kind: (T) -> String) -> [T] {
+    /// `rank` puts the systems of a group in the order of their environment (`environmentRank`):
+    /// local ones first, then test, then live. Only kinds that have a rank move, and only among
+    /// the places such kinds had; Jira issues and pages without a mark stay where they were.
+    static func clustered<T>(_ list: [T], kind: (T) -> String, rank: (T) -> Int? = { _ in nil }) -> [T] {
         guard list.count > 2 else { return list }
         var order: [String] = []
         var byKind: [String: [T]] = [:]
@@ -135,6 +138,26 @@ enum Grouping {
             if byKind[k] == nil { order.append(k) }
             byKind[k, default: []].append(t)
         }
-        return order.count > 1 ? order.flatMap { byKind[$0] ?? [] } : list
+        guard order.count > 1 else { return list }
+        let ranks = order.map { byKind[$0]?.first.flatMap(rank) }
+        let places = ranks.indices.filter { ranks[$0] != nil }
+        // Stable: kinds of the same environment keep the order they had.
+        let sorted = places.sorted { (ranks[$0]!, $0) < (ranks[$1]!, $1) }.map { order[$0] }
+        for (place, k) in zip(places, sorted) { order[place] = k }
+        return order.flatMap { byKind[$0] ?? [] }
+    }
+
+    /// Where a system of an environment goes inside its group: local, test, live. nil for a mark
+    /// that says nothing about where a system runs (a platform such as SHOP), or for none.
+    static func environmentRank(_ names: [String]) -> Int? {
+        for name in names {
+            switch name.uppercased() {
+            case "LOCAL", "LOCALHOST": return 0
+            case "DEV", "TEST", "QA", "STAGE", "STAGING", "UAT", "ACCEPTANCE", "DEMO": return 1
+            case "PROD", "PRODUCTION", "LIVE": return 2
+            default: continue
+            }
+        }
+        return nil
     }
 }

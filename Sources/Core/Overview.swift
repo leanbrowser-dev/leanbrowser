@@ -29,11 +29,15 @@ enum Overview {
         let current: Bool
         /// Has a page loaded; false for a suspended tab, which the card shows dimmed.
         let live: Bool
+        /// Names of the tab's marks (LOCAL, TEST, PROD …), so the filter finds `prod`.
+        let marks: [String]
 
         init(id: Int, title: String, url: String, group: String, groupColor: String, issue: String? = nil,
-             status: String? = nil, statusColor: String? = nil, current: Bool = false, live: Bool = true) {
+             status: String? = nil, statusColor: String? = nil, current: Bool = false, live: Bool = true,
+             marks: [String] = []) {
             self.id = id; self.title = title; self.url = url; self.group = group; self.groupColor = groupColor
             self.issue = issue; self.status = status; self.statusColor = statusColor; self.current = current; self.live = live
+            self.marks = marks
         }
     }
 
@@ -49,6 +53,8 @@ enum Overview {
         let live: Bool
         /// The full title, for a tooltip.
         let full: String
+        /// The tab's address, for the marks the platform draws in front of the key.
+        let url: String
     }
 
     struct Pip {
@@ -127,16 +133,17 @@ enum Overview {
             detail = by == .status ? host + " · " + item.group : host
         }
         return Card(id: item.id, key: item.issue, title: shortTitle(item.title, issue: item.issue), detail: detail,
-                    dot: item.statusColor ?? item.groupColor, current: item.current, live: item.live, full: item.title)
+                    dot: item.statusColor ?? item.groupColor, current: item.current, live: item.live, full: item.title,
+                    url: item.url)
     }
 
     // MARK: columns
 
     /// Whether a tab passes the overview's filter: the same words as `:filter` (`open`, `done`,
-    /// terms joined by `+`), looked for in title, address, group, issue key and status.
+    /// terms joined by `+`), looked for in title, address, group, issue key, status and marks.
     static func passes(_ item: Item, filter: String) -> Bool {
         if filter.trimmingCharacters(in: .whitespaces).isEmpty { return true }
-        let text = [item.title, item.url, item.group, item.issue ?? "", item.status ?? ""].joined(separator: " ")
+        let text = ([item.title, item.url, item.group, item.issue ?? "", item.status ?? ""] + item.marks).joined(separator: " ")
         return Grouping.passes(filter: filter, text: text, jiraStatus: item.status,
                                jiraDone: item.statusColor?.lowercased() == "#22a06b")
     }

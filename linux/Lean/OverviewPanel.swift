@@ -21,6 +21,8 @@ final class OverviewPanel {
     var source: () -> (workspace: String, items: [Overview.Item]) = { ("", []) }
     /// A card was double-clicked.
     var onOpen: ((Int) -> Void)?
+    /// The marks of an address (LOCAL, TEST, PROD) as Pango markup, as the sidebar shows them.
+    var marks: (String) -> String = { _ in "" }
     private(set) var columns: [Overview.Column] = []
     private var cards: [Int: Widget] = [:]
     private var width = 0
@@ -310,8 +312,11 @@ final class OverviewPanel {
         let text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1)
         gtk_widget_set_hexpand(text, 1)
         let line = gtk_label_new(nil)
-        var markup = c.key.map { "<span font_family=\"monospace\" size=\"88%\" foreground=\"\(theme.dim.hex)\">\(escape($0))</span>  " } ?? ""
-        markup += escape(c.title)
+        var markup = marks(c.url)
+        markup += c.key.map { "<span font_family=\"monospace\" size=\"88%\" foreground=\"\(theme.dim.hex)\">\(escape($0))</span>  " } ?? ""
+        // A suspended tab: italic and a step down from the text colour, as in the sidebar.
+        markup += c.live ? escape(c.title)
+            : "<span style=\"italic\" foreground=\"\(theme.foreground.blend(theme.sidebar, 0.3).hex)\">\(escape(c.title))</span>"
         gtk_label_set_markup(OpaquePointer(line), markup)
         let detail = gtk_label_new(c.detail)
         gtk_widget_add_css_class(detail, "ov-detail")
@@ -392,7 +397,6 @@ final class OverviewPanel {
         .overview .ov-card:hover { background: \(raised.hex); }
         .overview .ov-card.current { background: \(t.selection.hex); }
         .overview .ov-card.selected { border-color: \(t.accent.hex); }
-        .overview .ov-card.suspended { opacity: 0.55; }
         .overview .ov-detail { color: \(t.dim.hex); font-size: \(small)px; }
         """)
         if isOpen { rebuild() }

@@ -13,6 +13,11 @@ final class OverviewView: NSView, NSTextFieldDelegate {
     private(set) var selection: Int?
     /// A card was double-clicked: show that tab.
     var onOpen: ((Int) -> Void)?
+    /// The marks of an address (LOCAL, TEST, PROD) as the sidebar draws them, for the cards.
+    var marks: ((String, NSFont) -> NSAttributedString?)? {
+        get { board.marks }
+        set { board.marks = newValue }
+    }
 
     private let heading = NSTextField(labelWithString: "")
     private let meta = NSTextField(labelWithString: "")
@@ -273,6 +278,8 @@ final class OverviewBoard: NSView {
     var by: Overview.By = .groups
     var selection: Int?
     var onClick: ((Int, Int) -> Void)?
+    /// Draws a card's marks in front of its key; set by the browser.
+    var marks: ((String, NSFont) -> NSAttributedString?)?
 
     /// Where each column and each card is, after `relayout`.
     private var columnRects: [NSRect] = []
@@ -425,7 +432,8 @@ final class OverviewBoard: NSView {
             box.lineWidth = 1.5
             box.stroke()
         }
-        // A suspended tab is there but costs nothing; it is shown fainter.
+        // A suspended tab is there but costs nothing: its title is italic and a step down from
+        // the text colour, as in the sidebar; its dot is fainter.
         let fade: CGFloat = card.live ? 1 : 0.55
         let titleH = Self.lineHeight(s.font)
         let smallH = Self.lineHeight(s.small)
@@ -436,15 +444,20 @@ final class OverviewBoard: NSView {
         let x = dot.maxX + 8
         let width = r.maxX - 7 - x
         let title = NSMutableAttributedString()
+        if let m = marks?(card.url, s.font) {
+            title.append(m)
+            title.append(NSAttributedString(string: " ", attributes: [.font: s.font]))
+        }
         if let key = card.key {
-            title.append(NSAttributedString(string: key + "  ", attributes: [.font: s.key, .foregroundColor: s.dim.withAlphaComponent(fade),
+            title.append(NSAttributedString(string: key + "  ", attributes: [.font: s.key, .foregroundColor: s.dim,
                                                                              .baselineOffset: (s.font.pointSize - s.key.pointSize) / 4]))
         }
-        title.append(NSAttributedString(string: card.title, attributes: [.font: s.font,
-                                                                          .foregroundColor: (card.live ? s.foreground : s.dim).withAlphaComponent(card.live ? 1 : 0.8)]))
+        title.append(NSAttributedString(string: card.title, attributes: [
+            .font: card.live ? s.font : Theme.italic(s.font),
+            .foregroundColor: card.live ? s.foreground : Theme.suspended(s.foreground, on: s.panel)]))
         title.addAttribute(.paragraphStyle, value: Self.truncating, range: NSRange(location: 0, length: title.length))
         Self.line(title, x: x, y: r.minY + 6, width: width, height: titleH)
-        let detail = NSAttributedString(string: card.detail, attributes: [.font: s.small, .foregroundColor: s.dim.withAlphaComponent(fade),
+        let detail = NSAttributedString(string: card.detail, attributes: [.font: s.small, .foregroundColor: s.dim,
                                                                          .paragraphStyle: Self.truncating])
         Self.line(detail, x: x, y: r.minY + 6 + titleH + 2, width: width, height: smallH)
     }

@@ -556,6 +556,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             overview.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
         overview.onOpen = { [weak self] id in self?.openFromOverview(id) }
+        // The same marks as in the sidebar, in front of a card's key.
+        overview.marks = { [weak self] url, font in
+            guard let self else { return nil }
+            return self.marks(url, on: self.theme.sidebar, dimmed: false, lineFont: font, compact: true)
+        }
 
         // Drag handle over the border between sidebar and page; above the page so it gets the mouse.
         let handle = SidebarHandle()
@@ -1810,9 +1815,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             found.sort { (order.firstIndex(of: $0.name) ?? 0) < (order.firstIndex(of: $1.name) ?? 0) }
         }
         if config.clusterTabs {
-            // Inside a group, tabs of one kind (Jira issues, one system) stay together.
+            // Inside a group, tabs of one kind (Jira issues, one system) stay together, and the
+            // systems go local, test, live.
             for (name, list) in lists where list.count > 2 {
-                lists[name] = Grouping.clustered(list) { kind(of: $0) }
+                lists[name] = Grouping.clustered(list, kind: { kind(of: $0) },
+                                                 rank: { Grouping.environmentRank(environments($0.url).map(\.name)) })
             }
         }
         return found.map { ($0, lists[$0.name] ?? []) }
@@ -2020,9 +2027,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             if !twice.isEmpty, let k = pageKey(tab.url), twice.contains(k) {
                 s.append(NSAttributedString(string: "⧉ ", attributes: [.foregroundColor: theme.hint, .font: tabFont]))
             }
+            // A suspended tab's title is italic and a step down from the text colour: the theme's
+            // dim colour was hard to read on the sidebar in dark themes, and colour alone leaves
+            // too little room between readable and different.
             s.append(NSAttributedString(string: displayTitle(tab), attributes: [
-                .foregroundColor: live ? theme.foreground : theme.dim,
-                .font: tabFont]))
+                .foregroundColor: live ? theme.foreground : Theme.suspended(theme.foreground, on: theme.sidebar),
+                .font: live ? tabFont : Theme.italic(tabFont)]))
             if let st = jira {
                 s.append(NSAttributedString(string: "  " + st.name, attributes: [
                     .foregroundColor: look?.color ?? st.color, .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold)]))
@@ -2119,7 +2129,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             g.tabs.map { t in
                 Overview.Item(id: t.id, title: displayTitle(t), url: t.url, group: g.place.name, groupColor: g.place.color.hex,
                               issue: issueKey(t.url), status: t.jiraStatus?.name, statusColor: t.jiraStatus?.color.hex,
-                              current: t === current, live: t.webView != nil)
+                              current: t === current, live: t.webView != nil, marks: environments(t.url).map(\.name))
             }
         }
         overview.update(items, workspace: workspaces[workspaceIndex].name)

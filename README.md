@@ -200,7 +200,9 @@ A config usually names internal hosts; think before putting it into a public rep
 - `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
 - `clusterTabs` -- inside a sidebar group, tabs of one kind are listed together: Jira issues, and
-  tabs with the same rule label or host. Default on.
+  tabs with the same rule label or host. Systems with a mark go local, test, live (marks named
+  `LOCAL`; `TEST`, `DEV`, `STAGING` and the like; `PROD` or `LIVE`); Jira issues and pages without
+  such a mark keep their place. Default on.
 - `mcpPort` -- port of the MCP server on 127.0.0.1, `0` turns it off. Read at start only.
 - `theme` -- a Ghostty theme name; `light:Name,dark:Name` follows the system appearance (macOS, or
   GNOME's `color-scheme` on Linux); `ghostty` uses the theme of your Ghostty config; `omarchy` the
@@ -493,7 +495,7 @@ seconds after it loads and after each click in it.
 
 `go` (or `:overview`) shows every tab of the workspace on screen at once, in place of the page: one
 column per sidebar group, or with `Tab` one column per Jira status (To do, In progress, Testing,
-Ready to deploy, Waiting, Done, then the tabs that are no issue). Jira tabs show as their key and
+Ready to deploy, Waiting, Done, then the tabs that are no issue). Cards carry the same marks as the sidebar (`PROD`, `TEST`, `⌂`). Jira tabs show as their key and
 a short title, without the `[KEY] … - Jira` around it; a group's header counts its issues by
 status (`AUA 30 · 8 in progress · 4 testing`). The sidebar stays as it is and is shown or hidden on
 its own with `gs`, so the overview can be used alone or next to it.
@@ -505,7 +507,7 @@ its own with `gs`, so the overview can be used alone or next to it.
 | `x` | close the selected tab (`X` outside the overview brings it back) |
 | `X` | close every tab of the selected column, after asking |
 | `Tab` | columns by group or by Jira status |
-| `/` | filter, with the words of `:filter` (`nkd open`, `airflow+gitlab`); `Return` or `Esc` leaves the field |
+| `/` | filter, with the words of `:filter` (`nkd open`, `airflow+gitlab`, `aua prod`: marks count too); `Return` or `Esc` leaves the field |
 | `Esc`, `go` | close the overview |
 
 The Jira status columns go by the status name where it says enough (testing, deployment, on hold,

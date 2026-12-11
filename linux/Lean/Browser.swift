@@ -221,6 +221,8 @@ final class Browser {
         gtk_overlay_add_overlay(OpaquePointer(pageOverlay), P(overview.root))
         overview.source = { [weak self] in self?.overviewItems() ?? ("", []) }
         overview.onOpen = { [weak self] id in self?.openFromOverview(id) }
+        // The same marks as in the sidebar, in front of a card's key.
+        overview.marks = { [weak self] url in self?.marks(url, dimmed: false, compact: true) ?? "" }
 
         status = O(gtk_label_new(nil))!
         gtk_label_set_xalign(OpaquePointer(status), 0)
@@ -1034,10 +1036,13 @@ final class Browser {
         config.projects.first { $0.name == g }?.color ?? (g == "Other" ? theme.dim.hex : Grouping.autoColor(g))
     }
 
-    /// The tabs of a group as the sidebar lists them: with `clusterTabs`, one kind together.
+    /// The tabs of a group as the sidebar lists them: with `clusterTabs`, one kind together and
+    /// the systems in the order local, test, live.
     private func members(_ g: String) -> [Tab] {
         let list = tabs.filter { group(of: $0) == g }
-        return config.clusterTabs ? Grouping.clustered(list) { kind(of: $0) } : list
+        guard config.clusterTabs else { return list }
+        return Grouping.clustered(list, kind: { kind(of: $0) },
+                                  rank: { Grouping.environmentRank(environments($0.url).map(\.name)) })
     }
 
     /// The kind a tab is listed with inside its group: the one it was put next to by hand, else
@@ -1183,7 +1188,10 @@ final class Browser {
                 // As on the Mac: a filled dot for a live tab, a ring for a suspended one, in the group's colour.
                 let live = t.view != nil
                 let dot = live ? color : (RGB(hex: color).map { $0.blend(theme.sidebar, 0.35).hex } ?? color)
-                let ink = live ? theme.foreground.hex : theme.dim.hex
+                // A suspended tab's title is italic and a step down from the text colour: the
+                // theme's dim colour was hard to read on the sidebar in dark themes, and colour
+                // alone leaves too little room between readable and different.
+                let ink = live ? theme.foreground.hex : theme.foreground.blend(theme.sidebar, 0.3).hex
                 let l = gtk_label_new(nil)
                 // ↻ while it loads, ✕ when its process does not answer. A Jira issue carries the
                 // sign of its status, so a finished one is not taken for a green project dot.
@@ -1194,7 +1202,7 @@ final class Browser {
                 markup += marks(t.url, dimmed: !live, compact: true)
                 if !t.playing.isEmpty { markup += "<span foreground=\"\(theme.accent.hex)\">♪</span> " }
                 if !twice.isEmpty, let k = pageKey(t.url), twice.contains(k) { markup += "<span foreground=\"\(theme.hint.hex)\">◫</span> " }
-                markup += "<span foreground=\"\(ink)\">\(escape(label(of: t)))</span>"
+                markup += "<span foreground=\"\(ink)\"\(live ? "" : " style=\"italic\"")>\(escape(label(of: t)))</span>"
                 if let st = jira, let look { markup += "  <span foreground=\"\(look.color)\" size=\"85%\">\(escape(st.name))</span>" }
                 gtk_label_set_markup(OpaquePointer(l), markup)
                 gtk_label_set_xalign(OpaquePointer(l), 0)
@@ -1298,7 +1306,7 @@ final class Browser {
             return Overview.Item(id: overviewID(t), title: label(of: t), url: t.url, group: g, groupColor: color(ofGroup: g),
                                  issue: t.jiraKey ?? Grouping.issueKey(t.url, jiraHost: config.jiraHost),
                                  status: t.jiraStatus?.name, statusColor: t.jiraStatus?.color,
-                                 current: t === current, live: t.view != nil)
+                                 current: t === current, live: t.view != nil, marks: environments(t.url).map(\.name))
         }
         return (spaces.currentName, items)
     }

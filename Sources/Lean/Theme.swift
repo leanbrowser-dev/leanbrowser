@@ -57,6 +57,17 @@ struct Theme {
     }
 
     /// Mixes `amount` of `b` into `a`.
+    /// Title colour of a suspended tab (sidebar and overview): the text colour, a step towards
+    /// the background. Shown in italics as well.
+    static func suspended(_ foreground: NSColor, on background: NSColor) -> NSColor {
+        blend(foreground, background, 0.3)
+    }
+
+    /// The italic of `font`, or `font` itself when the family has none.
+    static func italic(_ font: NSFont) -> NSFont {
+        NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+    }
+
     static func blend(_ a: NSColor, _ b: NSColor, _ amount: CGFloat) -> NSColor {
         let (r1, g1, b1) = rgb(a)
         let (r2, g2, b2) = rgb(b)
