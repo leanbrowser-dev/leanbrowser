@@ -310,6 +310,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gF` | filterTabs (opens the command line with `filter `; with a filter on, it ends the filter) |
 | `gx` | closedTabs (the closed tabs, the one closed last on top; Return opens one again; how many are kept is `closedTabs` in the config, default 25) |
 | `gP` | mediaTabs (the tabs that play, that `gm` paused, or that have a video, with `♪`, `⏸` or `○`; Return starts or stops the selected one and the list stays open; also `:media`) |
+| `go` | overview (every tab of the workspace on one screen, in columns by group or by Jira status; see Overview; also `:overview`) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces) |
 | `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config) |
@@ -487,6 +488,29 @@ count. Sound a page makes without such an element (Web Audio, as in some games a
 tools) is not seen. Players that keep their video inside a web component (joyn.at, for example)
 are found too: Lean looks through the page's open shadow roots a few times in the first 30
 seconds after it loads and after each click in it.
+
+## Overview
+
+`go` (or `:overview`) shows every tab of the workspace on screen at once, in place of the page: one
+column per sidebar group, or with `Tab` one column per Jira status (To do, In progress, Testing,
+Ready to deploy, Waiting, Done, then the tabs that are no issue). Jira tabs show as their key and
+a short title, without the `[KEY] … - Jira` around it; a group's header counts its issues by
+status (`AUA 30 · 8 in progress · 4 testing`). The sidebar stays as it is and is shown or hidden on
+its own with `gs`, so the overview can be used alone or next to it.
+
+| Key | In the overview |
+|---|---|
+| `h` `j` `k` `l`, arrows | move the selection; it starts at the current tab |
+| `Return`, double click | show the tab and close the overview |
+| `x` | close the selected tab (`X` outside the overview brings it back) |
+| `X` | close every tab of the selected column, after asking |
+| `Tab` | columns by group or by Jira status |
+| `/` | filter, with the words of `:filter` (`nkd open`, `airflow+gitlab`); `Return` or `Esc` leaves the field |
+| `Esc`, `go` | close the overview |
+
+The Jira status columns go by the status name where it says enough (testing, deployment, on hold,
+waiting) and else by Jira's category: grey to do, blue in progress, green done. `gJ` fetches the
+statuses of all issue tabs first.
 
 ## Workspaces
 

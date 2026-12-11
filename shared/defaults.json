@@ -100,6 +100,7 @@
     "gm": "playPause",
     "gM": "goToPlaying",
     "gP": "mediaTabs",
+    "go": "overview",
     "gv": "fullscreenVideo",
     "gw": "nextWorkspace",
     "gW": "prevWorkspace"
@@ -195,6 +196,7 @@
     "filter": "filterTabs",
     "mem": "tabMemory",
     "media": "mediaTabs",
+    "overview": "overview",
     "memory": "tabMemory",
     "bm": "bookmark",
     "bo": "bookmarks",

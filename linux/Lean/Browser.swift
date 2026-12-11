@@ -111,6 +111,10 @@ final class Browser {
     private var status: Widget!
     private var findEntry: Widget!
     let palette = Palette()
+    /// Every tab of the workspace as cards over the panes (`go`, OverviewPanel.swift).
+    let overview = OverviewPanel()
+    /// The tabs `X` in the overview asked to close, until the next key says yes or no.
+    private var closingColumn: [Tab]?
     /// The window's key controller, so a key bound for the page can be handed to the palette.
     private var keyController: OpaquePointer?
     /// The notepad at the right edge; hidden until gn.
@@ -213,6 +217,10 @@ final class Browser {
         gtk_widget_add_css_class(pageOverlay, "page-frame")
         gtk_overlay_set_child(OpaquePointer(pageOverlay), P(panes.root))
         gtk_overlay_add_overlay(OpaquePointer(pageOverlay), P(progress))
+        // Over all panes, under neither the sidebar nor the status line, which stay as they are.
+        gtk_overlay_add_overlay(OpaquePointer(pageOverlay), P(overview.root))
+        overview.source = { [weak self] in self?.overviewItems() ?? ("", []) }
+        overview.onOpen = { [weak self] id in self?.openFromOverview(id) }
 
         status = O(gtk_label_new(nil))!
         gtk_label_set_xalign(OpaquePointer(status), 0)
@@ -523,6 +531,7 @@ final class Browser {
         accentKey = ""
         updateAccent()
         palette.dim = t.dim.hex
+        overview.style(t, size: size, font: font)
         settings.accent = t.accent.hex
         note.theme = t
         if note.isVisible { note.updateLabel() }
@@ -1205,6 +1214,7 @@ final class Browser {
         if let selected { gtk_list_box_select_row(P(sidebar), gtk_list_box_get_row_at_index(P(sidebar), Int32(selected))) }
         refreshing = false
         updateStatus()
+        overview.changed()
     }
 
     // MARK: status line
@@ -1265,8 +1275,121 @@ final class Browser {
     private func focusPage() {
         // An open tab search or address field keeps the cursor, whatever happens behind it.
         if palette.isOpen { palette.takeFocus(); return }
+        // So does the overview: a tab shown behind it must not take its keys.
+        if overview.isOpen { overview.focus(); return }
         if let v = current?.view { gtk_widget_grab_focus(P(v)) }
         if note.isVisible { note.updateLabel() }
+    }
+
+    // MARK: overview
+
+    /// A tab's handle in the overview. Its address, not its position: positions shift when a tab
+    /// closes, and the selection has to stay on the same tab across rebuilds.
+    private func overviewID(_ tab: Tab) -> Int { Int(bitPattern: ObjectIdentifier(tab)) }
+
+    private func overviewTab(_ id: Int) -> Tab? { tabs.first { overviewID($0) == id } }
+
+    /// The workspace on screen for the overview: every tab in sidebar order, folded groups and
+    /// the sidebar's filter left out of account.
+    private func overviewItems() -> (workspace: String, items: [Overview.Item]) {
+        let items = visibleOrder().map { t in
+            let g = group(of: t)
+            // A suspended tab restored from the session has not looked up its key yet.
+            return Overview.Item(id: overviewID(t), title: label(of: t), url: t.url, group: g, groupColor: color(ofGroup: g),
+                                 issue: t.jiraKey ?? Grouping.issueKey(t.url, jiraHost: config.jiraHost),
+                                 status: t.jiraStatus?.name, statusColor: t.jiraStatus?.color,
+                                 current: t === current, live: t.view != nil)
+        }
+        return (spaces.currentName, items)
+    }
+
+    private func openOverview() {
+        if palette.isOpen { palette.close() }
+        if findOpen { endFind(keep: false) }
+        if mode == .hint { js("window.__lean && window.__lean.hintCancel()") }
+        if mode == .visual { js("window.__lean && window.__lean.visualCancel()") }
+        setMode(.normal)
+        overview.show()
+    }
+
+    private func closeOverview() {
+        closingColumn = nil
+        overview.hide()
+        focusPage()
+    }
+
+    private func openFromOverview(_ id: Int) {
+        guard let tab = overviewTab(id) else { return }
+        closeOverview()
+        select(tab)
+    }
+
+    /// Keys while the overview is open: its own, then Lean's keys as usual (`go` closes it, `gs`
+    /// hides the sidebar). Keys that act on the page behind it do nothing. nil hands the key on
+    /// (Ctrl+Tab and the Ctrl shortcuts).
+    private func overviewKey(_ keyval: UInt32, _ state: UInt32) -> Bool? {
+        let ctrl = state & GDK_CONTROL_MASK.rawValue != 0
+        let enter = keyval == 0xff0d || keyval == 0xff8d
+        if overview.filterHasFocus {
+            // Return or Esc leave the field and keep the filter; everything else is typed there.
+            if keyval == 0xff1b || enter { overview.leaveFilter(); return true }
+            return ctrl ? nil : false
+        }
+        if let column = closingColumn {
+            closingColumn = nil
+            if keyval == 0x79 {  // y
+                for t in column { close(t) }
+                flash("closed \(column.count) \(column.count == 1 ? "tab" : "tabs")")
+            } else {
+                flash("nothing closed")
+            }
+            return true
+        }
+        if ctrl { return nil }
+        // Inside a sequence (`g` typed) the key belongs to the sequence: `go`, `gs`.
+        if keys.pending.isEmpty {
+            switch keyval {
+            case 0xff1b: closeOverview(); return true
+            case 0x68, 0xff51, 0xff96: overview.move(dx: -1, dy: 0); return true  // h, Left
+            case 0x6c, 0xff53, 0xff98: overview.move(dx: 1, dy: 0); return true   // l, Right
+            case 0x6a, 0xff54, 0xff99: overview.move(dx: 0, dy: 1); return true   // j, Down
+            case 0x6b, 0xff52, 0xff97: overview.move(dx: 0, dy: -1); return true  // k, Up
+            case 0xff0d, 0xff8d:
+                if let id = overview.selected { openFromOverview(id) }
+                return true
+            case 0x78:  // x: the selected tab, which can come back with restoreTab
+                guard let id = overview.selected, let tab = overviewTab(id) else { return true }
+                overview.selected = overview.neighbourOfSelected()
+                close(tab)
+                overview.rebuild()
+                return true
+            case 0x58:  // X: the selected tab's column, after a yes
+                guard let column = overview.selectedColumn else { return true }
+                let list = column.cards.compactMap { overviewTab($0.id) }
+                guard !list.isEmpty else { return true }
+                closingColumn = list
+                flash("close \(list.count) \(list.count == 1 ? "tab" : "tabs") of “\(column.name)”? y/n")
+                return true
+            case 0xff09: overview.toggleBy(); return true  // Tab
+            case 0x2f: overview.focusFilter(); return true  // /
+            default: break
+            }
+        }
+        guard let key = Browser.keyName(keyval, state) else { return true }
+        if key == "<Esc>" { keys.reset(); updateStatus(); return true }
+        switch keys.feed(key) {
+        case .action(let a):
+            switch a {
+            case .scrollDown, .scrollUp, .scrollHalfDown, .scrollHalfUp, .scrollTop, .scrollBottom,
+                 .hints, .hintsNewTab, .hintsCopy, .insertMode, .visualMode, .focusInput, .find, .findNext, .findPrev:
+                break
+            default:
+                runKey(a)
+            }
+        case .wait, .none: break
+        }
+        updateStatus()
+        return true
     }
 
     // MARK: notepad
@@ -1588,6 +1711,7 @@ final class Browser {
         // The notepad has its own keys; only Ctrl+Tab stays Lean's.
         let ctrlTab = ctrl && (keyval == 0xff09 || keyval == 0xfe20)
         if note.hasFocus, !ctrlTab { return note.handleKey(keyval, state) }
+        if overview.isOpen, let handled = overviewKey(keyval, state) { return handled }
         guard let key = Browser.keyName(keyval, state) else { return false }
         let shortcut = mode == .hint || mode == .visual ? nil : Browser.shortcut(keyval, state)
 
@@ -1930,6 +2054,8 @@ final class Browser {
         case .toggleSidebar:
             gtk_widget_set_visible(P(sideColumn), gtk_widget_get_visible(P(sideColumn)) == 0 ? 1 : 0)
             updateStatus()
+        case .overview:
+            if overview.isOpen { closeOverview() } else { openOverview() }
         case .toggleGroup:
             if let c = current { toggleGroup(group(of: c)) }
         case .foldAll:

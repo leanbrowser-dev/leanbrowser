@@ -546,6 +546,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             parking.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
 
+        // Over the page area, not in it: a workspace switch empties `container`.
+        overview.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(overview, positioned: .above, relativeTo: container)
+        NSLayoutConstraint.activate([
+            overview.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            overview.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            overview.topAnchor.constraint(equalTo: container.topAnchor),
+            overview.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        overview.onOpen = { [weak self] id in self?.openFromOverview(id) }
+
         // Drag handle over the border between sidebar and page; above the page so it gets the mouse.
         let handle = SidebarHandle()
         handle.translatesAutoresizingMaskIntoConstraints = false
@@ -646,6 +657,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         strip.background = clear ? nil : theme.sidebar
         strip.needsDisplay = true
         palette.apply(theme)
+        overview.apply(theme, font: tabFont, header: headerFont)
         note.path = config.noteFile
         note.apply(theme, font: custom.map { NSFont(descriptor: $0.fontDescriptor, size: size + 0.5) ?? $0 }
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular))
@@ -1237,6 +1249,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func select(_ tab: Tab) {
+        // Showing a tab (sidebar, tab search, Ctrl+Tab) leaves the overview, unless Lean only
+        // replaces a tab that was closed or switches the workspace under it.
+        if overviewOpen, !keepOverview { closeOverview() }
         // The marks of a search stay with the page they were made on; another tab takes them off.
         if !findQuery.isEmpty, let old = current, old !== tab, let wv = old.webView {
             wv.evaluateJavaScript(Browser.selectable(false) + Browser.marks(nil), in: nil, in: .defaultClient) { _ in }
@@ -1305,6 +1320,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func focusPage() {
         // An open tab search or address field keeps the cursor, whatever happens behind it.
         if palette.isOpen { palette.takeFocus(); return }
+        if overviewOpen { overview.takeFocus(); return }
         if let wv = current?.webView { window.makeFirstResponder(wv) }
         if !note.isHidden { note.updateLabel() }
     }
@@ -1329,6 +1345,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func close(_ tab: Tab) {
+        // The tab shown in place of a closed one does not end the overview.
+        let kept = keepOverview
+        keepOverview = true
+        defer { keepOverview = kept }
         guard let i = tabs.firstIndex(where: { $0 === tab }) else {
             // A tab of a workspace that is not on screen (closed by an extension or over MCP).
             guard let w = workspaces.indices.first(where: { $0 != workspaceIndex && workspaces[$0].tabs.contains { $0 === tab } }) else { return }
@@ -1771,15 +1791,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// Pages that are open in more than one tab; their rows carry a sign.
     private var twice: Set<String> = []
+    /// The tab the sidebar last scrolled to; it scrolls again only when another one is current.
+    private weak var revealedTab: Tab?
 
-    private func rebuildRows() {
-        var seen: Set<String> = []
-        twice = []
-        for t in tabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
+    /// The sidebar's groups in their order, each with its tabs in sidebar order, for the tabs
+    /// `include` lets through. The overview uses it without the sidebar's filter.
+    private func groupedTabs(_ include: (Tab) -> Bool) -> [(place: Placement, tabs: [Tab])] {
         var lists: [String: [Tab]] = [:]
         var found: [Placement] = []
-        // With a filter, only the tabs that pass it are listed, and the current one.
-        for t in tabs where tabFilter.isEmpty || t === current || passesFilter(t) {
+        for t in tabs where include(t) {
             let p = placement(of: t)
             if lists[p.name] == nil { found.append(p) }
             lists[p.name, default: []].append(t)
@@ -1795,6 +1815,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 lists[name] = Grouping.clustered(list) { kind(of: $0) }
             }
         }
+        return found.map { ($0, lists[$0.name] ?? []) }
+    }
+
+    private func rebuildRows() {
+        var seen: Set<String> = []
+        twice = []
+        for t in tabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
+        // With a filter, only the tabs that pass it are listed, and the current one.
+        let found = groupedTabs { tabFilter.isEmpty || $0 === current || passesFilter($0) }
         rows = []
         groups = []
         func add(_ name: String, _ color: NSColor, _ list: [Tab]) {
@@ -1804,7 +1833,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             rows.append(contentsOf: list.filter { !folded || $0 === current }.map { Row.tab($0) })
             groups.append(list)
         }
-        for p in found { add(p.name, p.color, lists[p.name] ?? []) }
+        for g in found { add(g.place.name, g.place.color, g.tabs) }
         suppressSelection = true
         sidebar.reloadData()
         // One tooltip area per row, asked for its text when it is shown: a tooltip set on the
@@ -1813,11 +1842,17 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         for r in rows.indices { if case .tab = rows[r] { sidebar.addToolTip(sidebar.rect(ofRow: r), owner: self, userData: nil) } }
         if let r = rows.firstIndex(where: { if case .tab(let t) = $0 { return t === current } else { return false } }) {
             sidebar.selectRowIndexes([r], byExtendingSelection: false)
-            sidebar.scrollRowToVisible(r)
+            // Only for another tab: a redraw (a title, a load, a Jira status) would pull the list
+            // back to the current tab while it is being scrolled.
+            if current !== revealedTab {
+                sidebar.scrollRowToVisible(r)
+                revealedTab = current
+            }
         }
         suppressSelection = false
         window.title = (current.map { displayTitle($0) } ?? "Lean") + "  ·  " + Config.version
         updateTitle()
+        updateOverview()
     }
 
     // MARK: title bar
@@ -1894,6 +1929,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let t = playingTabs.first(where: { !isVisible($0) }) {
             let title = displayTitle(t)
             parts.append("♪ " + (title.count > 40 ? String(title.prefix(39)) + "…" : title))
+        }
+        if overviewOpen, overviewClosing == nil {
+            parts.append("overview · h j k l move · ⏎ open · x close · X close column · Tab group/status · / filter")
         }
         if let message { parts.append(message) }
         parts.append(current?.url ?? "")
@@ -2024,6 +2062,146 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         sidebarWidth.constant = hide ? 0 : CGFloat(max(120, config.sidebarWidth))
         updateStrip()
         updateStatus()
+    }
+
+    // MARK: overview
+
+    /// Every tab of the workspace on screen as cards in columns, over the page area (`go`).
+    private let overview = OverviewView()
+    private var overviewOpen: Bool { !overview.isHidden }
+    /// Set while Lean shows another tab with the overview open as a side effect (a tab closed
+    /// from it, a workspace switch); any other tab shown closes the overview.
+    private var keepOverview = false
+    /// The tabs `X` asks about while the status line waits for y or n.
+    private var overviewClosing: (tabs: [Tab], name: String)?
+    /// Actions of the usual keys that still work while the overview is open: those that do not
+    /// act on the page hidden behind it.
+    private static let overviewActions: Set<Action> = [
+        .overview, .toggleSidebar, .workspace, .nextWorkspace, .prevWorkspace, .command, .tabSearch, .open, .openNewTab,
+        .blankTab, .pasteOpenNewTab, .restoreTab, .closedTabs, .lastTab, .nextTab, .prevTab, .settings, .showKeys,
+        .reloadConfig, .refreshJira, .notes, .messages, .downloads, .mediaTabs, .playPause, .goToPlaying, .jiraSearch,
+        .confluenceSearch, .randomTheme, .togglePaint, .saveSession, .quit, .filterTabs, .foldAll, .unfoldAll, .tabMemory,
+    ]
+
+    private func toggleOverview() {
+        if overviewOpen { closeOverview() } else { openOverview() }
+    }
+
+    private func openOverview() {
+        if palette.isOpen { palette.close() }
+        hideFind()
+        if mode == .hint { js("window.__lean && window.__lean.hintCancel()") }
+        if mode == .visual { js("window.__lean && window.__lean.visualCancel()") }
+        insertForced = false
+        setMode(.normal)
+        overview.isHidden = false
+        updateOverview()
+        overview.reset()
+        overview.takeFocus()
+        updateStatus()
+    }
+
+    private func closeOverview() {
+        guard overviewOpen else { return }
+        overview.isHidden = true
+        if overviewClosing != nil { overviewClosing = nil; message = nil }
+        focusPage()
+        // Focus reports are not taken while the overview is open; ask for the state now.
+        js("window.__leanReport && window.__leanReport()")
+        updateStatus()
+    }
+
+    /// Hands the tabs of the workspace on screen to the overview while it is open; called from
+    /// every sidebar rebuild, so it follows closed, moved and renamed tabs.
+    private func updateOverview() {
+        guard overviewOpen else { return }
+        let items = groupedTabs { _ in true }.flatMap { g in
+            g.tabs.map { t in
+                Overview.Item(id: t.id, title: displayTitle(t), url: t.url, group: g.place.name, groupColor: g.place.color.hex,
+                              issue: issueKey(t.url), status: t.jiraStatus?.name, statusColor: t.jiraStatus?.color.hex,
+                              current: t === current, live: t.webView != nil)
+            }
+        }
+        overview.update(items, workspace: workspaces[workspaceIndex].name)
+    }
+
+    private func overviewTab(_ id: Int?) -> Tab? { id.flatMap { id in tabs.first { $0.id == id } } }
+
+    /// Shows a tab picked in the overview, which closes it.
+    private func openFromOverview(_ id: Int?) {
+        guard let tab = overviewTab(id) else { return }
+        closeOverview()
+        select(tab)
+    }
+
+    /// Closes tabs the usual way, so `restoreTab` brings them back; the current one last, so
+    /// no tab that is about to go is loaded in its place.
+    private func closeFromOverview(_ list: [Tab]) {
+        for t in list where t !== current { close(t) }
+        if let c = current, list.contains(where: { $0 === c }) { close(c) }
+        // At once, not on the next turn: the next key needs the board without these tabs.
+        rebuildRows()
+    }
+
+    /// A key while the overview is open. All keys stop here, so none reaches the page behind.
+    private func overviewKey(_ e: NSEvent, _ key: String?) -> NSEvent? {
+        let enter = e.keyCode == 36 || e.keyCode == 76
+        if overview.filterFocused {
+            // Return or Esc leave the field and keep the filter; the rest is typed there.
+            if enter || e.keyCode == 53 { overview.leaveFilter(); return nil }
+            return e
+        }
+        if let ask = overviewClosing {
+            overviewClosing = nil
+            message = nil
+            if key == "y" || key == "Y" {
+                closeFromOverview(ask.tabs)
+                flash("closed \(ask.tabs.count) tabs of “\(ask.name)”")
+            } else {
+                updateStatus()
+            }
+            return nil
+        }
+        // The overview's own keys, unless a sequence such as `g` is under way.
+        if keys.pending.allSatisfy(\.isNumber) {
+            var used = true
+            switch (e.keyCode, key) {
+            case (123, _), (_, "h"?): overview.move(dx: -1, dy: 0)
+            case (124, _), (_, "l"?): overview.move(dx: 1, dy: 0)
+            case (125, _), (_, "j"?): overview.move(dx: 0, dy: 1)
+            case (126, _), (_, "k"?): overview.move(dx: 0, dy: -1)
+            case (48, _): overview.toggleBy()
+            case (_, "/"?): overview.focusFilter()
+            case (_, "<Esc>"?): closeOverview()
+            case (_, "x"?):
+                if let id = overview.selection, let tab = overviewTab(id) {
+                    overview.select(overview.neighbour(of: id))
+                    closeFromOverview([tab])
+                }
+            case (_, "X"?):
+                if let col = overview.selectedColumn {
+                    let list = col.cards.compactMap { overviewTab($0.id) }
+                    overviewClosing = (list, col.name)
+                    message = "close \(list.count) tab\(list.count == 1 ? "" : "s") of “\(col.name)”? y/n"
+                }
+            default:
+                if enter { openFromOverview(overview.selection) } else { used = false }
+            }
+            if used {
+                keys.reset()
+                updateStatus()
+                return nil
+            }
+        }
+        guard let key, key != "<Esc>" else {
+            keys.reset()
+            updateStatus()
+            return nil
+        }
+        if case .action(let a) = keys.feed(key) {
+            if Browser.overviewActions.contains(a) { runKey(a) } else { flash("not in the overview; go or Esc leaves it") }
+        }
+        return nil
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -2258,6 +2436,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 return nil
             }
             return e
+        }
+        // The overview takes every key but Ctrl+Tab, which switches tabs as everywhere.
+        if overviewOpen, e.keyCode != 48 || !e.modifierFlags.contains(.control) {
+            return overviewKey(e, KeyMapper.name(for: e))
         }
         guard let key = KeyMapper.name(for: e) else { return e }
 
@@ -2629,6 +2811,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .refreshJira: refreshJira()
         case .defaultBrowser: makeDefaultBrowser()
         case .toggleSidebar: toggleSidebar()
+        case .overview: toggleOverview()
         case .notes: showNote()
         case .adblockSite: toggleAdblockSite()
         case .zoomIn: changeZoom(1)
@@ -3163,8 +3346,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .tab(let tab):
             reveal(tab, bring: true)
             return
-        case .url(let u): url = u
-        case .input: url = resolve(text)
+        case .url(let u):
+            url = u
+            closeOverview()
+        case .input:
+            url = resolve(text)
+            closeOverview()
         case .pick(let i):
             if pickingClosed {
                 restoreClosed(at: i)
@@ -3513,6 +3700,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private func focusClicked(_ e: NSEvent) {
+        // The overview lies over all panes; a click there picks a card, not a pane.
+        if overviewOpen { return }
         // A click on the tab search, which lies over the panes, is not a click into the pane under it.
         if palette.isOpen, let over = palette.superview, palette.frame.contains(over.convert(e.locationInWindow, from: nil)) { return }
         guard let content = container.superview,
@@ -3778,6 +3967,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         guard workspaces.indices.contains(i), i != workspaceIndex else { return }
         if palette.isOpen { palette.close() }
         hideFind()
+        // An open overview stays and shows the tabs of the other workspace.
+        let kept = keepOverview
+        keepOverview = true
+        defer { keepOverview = kept }
         workspaces[workspaceIndex].tabs = tabs
         workspaces[workspaceIndex].current = tabs.firstIndex { $0 === current } ?? 0
         workspaces[workspaceIndex].collapsed = collapsed
@@ -4085,7 +4278,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         guard body["type"] as? String == "focus",
               let editable = body["editable"] as? Bool,
-              msg.webView === current?.webView, mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findActive else { return }
+              msg.webView === current?.webView, mode != .hint, mode != .visual, !insertForced, !palette.isOpen, !findActive, !overviewOpen else { return }
         let frame = body["frame"] as? String ?? ""
         let top = body["top"] as? Bool ?? true
         guard let tab = current else { return }

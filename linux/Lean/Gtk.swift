@@ -158,6 +158,18 @@ func onClick(_ obj: OpaquePointer?, _ f: @escaping () -> Void) {
     connect(obj, "released", f, unsafeBitCast(thunk, to: GCallback.self))
 }
 
+/// pressed of a GtkGestureClick: how many presses in a row (2 for a double click).
+func onPress(_ obj: OpaquePointer?, _ f: @escaping (Int) -> Void) {
+    let thunk: @convention(c) (gpointer?, Int32, Double, Double, gpointer?) -> Void = { _, n, _, _, d in (unbox(d) as (Int) -> Void)(Int(n)) }
+    connect(obj, "pressed", f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
+/// resize of a GtkDrawingArea: its new width and height.
+func onResize(_ obj: OpaquePointer?, _ f: @escaping (Int, Int) -> Void) {
+    let thunk: @convention(c) (gpointer?, Int32, Int32, gpointer?) -> Void = { _, w, h, d in (unbox(d) as (Int, Int) -> Void)(Int(w), Int(h)) }
+    connect(obj, "resize", f, unsafeBitCast(thunk, to: GCallback.self))
+}
+
 /// drop of a GtkDropTarget: (x, y) inside the widget -> taken.
 func onDrop(_ obj: OpaquePointer?, _ f: @escaping (Double, Double) -> Bool) {
     let thunk: @convention(c) (gpointer?, gpointer?, Double, Double, gpointer?) -> gboolean = { _, _, x, y, d in
