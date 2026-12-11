@@ -11,8 +11,9 @@ enum Overview {
         var label: String { self == .groups ? "By group" : "By Jira status" }
     }
 
-    /// One tab as the platform hands it in, in sidebar order.
-    struct Item {
+    /// One tab as the platform hands it in, in sidebar order. Equatable, so a sidebar redraw that
+    /// changed nothing the overview shows (a load, a scroll) does not build the board again.
+    struct Item: Equatable {
         /// The platform's handle for the tab (its id, or its address), stable while it is open.
         let id: Int
         /// The title as the sidebar shows it.
@@ -92,7 +93,9 @@ enum Overview {
         if ["deploy", "release", "freigabe"].contains(where: n.contains) { return "Ready to deploy" }
         if ["test", "qa", "abnahme", "uat", "verif"].contains(where: n.contains) { return "Testing" }
         if statusColor?.lowercased() == "#1d7afc" { return "In progress" }
-        if ["progress", "review", "arbeit", "doing", "develop"].contains(where: n.contains) { return "In progress" }
+        // Only for a status Jira files elsewhere (grey also stands for an unknown category). Not
+        // "develop": "Selected for Development" is still to do.
+        if ["progress", "review", "arbeit", "doing"].contains(where: n.contains) { return "In progress" }
         return "To do"
     }
 
@@ -220,6 +223,43 @@ enum Overview {
         }
         let to = max(0, min(ids.count - 1, ci + dx))
         return ids[to][min(ri, ids[to].count - 1)]
+    }
+
+    /// Where the selection goes on a board laid out in `lanes` (column indexes per lane, top to
+    /// bottom, as `lanes(count:lanes:height:)` gives them): `dy` moves down or up the lane, on into
+    /// the column below or above; `dx` to the lane beside it, to the card at about the same height.
+    /// With a single lane `dx` goes to the column before or after, as `move(from:in:dx:dy:)`.
+    static func move(from: Int?, in columns: [Column], lanes: [[Int]], dx: Int, dy: Int) -> Int? {
+        let filled = lanes.filter { !$0.isEmpty }
+        guard filled.count > 1 || dy != 0, let from else { return move(from: from, in: columns, dx: dx, dy: dy) }
+        // Each lane's cards top to bottom, with a height in rows: a header counts as one row and
+        // the gap below a column as a third of one, as near as the platforms draw them.
+        var found: (lane: Int, index: Int)?
+        let stacks: [[(id: Int, y: Double)]] = filled.enumerated().map { l, lane in
+            var y = 0.0
+            var out: [(id: Int, y: Double)] = []
+            for c in lane where columns.indices.contains(c) {
+                y += 1
+                for card in columns[c].cards {
+                    if card.id == from { found = (l, out.count) }
+                    out.append((card.id, y))
+                    y += 1
+                }
+                y += 0.35
+            }
+            return out
+        }
+        guard let at = found else { return move(from: from, in: columns, dx: dx, dy: dy) }
+        if dy != 0 {
+            let list = stacks[at.lane]
+            return list[max(0, min(list.count - 1, at.index + dy))].id
+        }
+        var l = at.lane + dx
+        // A lane with nothing in it (all filtered away) is passed over.
+        while stacks.indices.contains(l), stacks[l].isEmpty { l += dx }
+        guard stacks.indices.contains(l) else { return from }
+        let y = stacks[at.lane][at.index].y
+        return stacks[l].min { abs($0.y - y) < abs($1.y - y) }?.id
     }
 
     /// The cards of the column the selected tab is in, for closing a whole column.

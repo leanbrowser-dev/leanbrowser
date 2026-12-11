@@ -546,24 +546,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             parking.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
 
-        // Over the page area, not in it: a workspace switch empties `container`.
-        overview.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(overview, positioned: .above, relativeTo: container)
-        NSLayoutConstraint.activate([
-            overview.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            overview.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            overview.topAnchor.constraint(equalTo: container.topAnchor),
-            overview.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-        ])
-        overview.onOpen = { [weak self] id in self?.openFromOverview(id) }
-        // The same marks as in the sidebar, in front of a card's key.
-        overview.marks = { [weak self] url, font in
-            guard let self else { return nil }
-            return self.marks(url, on: self.theme.sidebar, dimmed: false, lineFont: font, compact: true)
-        }
-
         // Drag handle over the border between sidebar and page; above the page so it gets the mouse.
         let handle = SidebarHandle()
+        sidebarHandle = handle
         handle.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(handle, positioned: .above, relativeTo: container)
         NSLayoutConstraint.activate([
@@ -662,7 +647,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         strip.background = clear ? nil : theme.sidebar
         strip.needsDisplay = true
         palette.apply(theme)
-        overview.apply(theme, font: tabFont, header: headerFont)
+        if overviewMade { overview.apply(theme, font: tabFont, header: headerFont) }
         note.path = config.noteFile
         note.apply(theme, font: custom.map { NSFont(descriptor: $0.fontDescriptor, size: size + 0.5) ?? $0 }
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular))
@@ -2077,8 +2062,35 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     // MARK: overview
 
     /// Every tab of the workspace on screen as cards in columns, over the page area (`go`).
-    private let overview = OverviewView()
-    private var overviewOpen: Bool { !overview.isHidden }
+    /// Made on the first `go`, so a launch does no work for it.
+    private lazy var overview: OverviewView = makeOverview()
+    private var overviewMade = false
+    private weak var sidebarHandle: NSView?
+    private var overviewOpen: Bool { overviewMade && !overview.isHidden }
+
+    private func makeOverview() -> OverviewView {
+        let view = OverviewView()
+        overviewMade = true
+        // Over the page area, not in it: a workspace switch empties `container`.
+        view.translatesAutoresizingMaskIntoConstraints = false
+        // Above the sidebar's drag handle, as when it was made with the window: the overview's
+        // left edge is not a place to resize the sidebar.
+        container.superview?.addSubview(view, positioned: .above, relativeTo: sidebarHandle ?? container)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            view.topAnchor.constraint(equalTo: container.topAnchor),
+            view.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        view.onOpen = { [weak self] id in self?.openFromOverview(id) }
+        // The same marks as in the sidebar, in front of a card's key.
+        view.marks = { [weak self] url, font in
+            guard let self else { return nil }
+            return self.marks(url, on: self.theme.sidebar, dimmed: false, lineFont: font, compact: true)
+        }
+        view.apply(theme, font: tabFont, header: headerFont)
+        return view
+    }
     /// Set while Lean shows another tab with the overview open as a side effect (a tab closed
     /// from it, a workspace switch); any other tab shown closes the overview.
     private var keepOverview = false
@@ -2127,9 +2139,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         guard overviewOpen else { return }
         let items = groupedTabs { _ in true }.flatMap { g in
             g.tabs.map { t in
-                Overview.Item(id: t.id, title: displayTitle(t), url: t.url, group: g.place.name, groupColor: g.place.color.hex,
-                              issue: issueKey(t.url), status: t.jiraStatus?.name, statusColor: t.jiraStatus?.color.hex,
-                              current: t === current, live: t.webView != nil, marks: environments(t.url).map(\.name))
+                // As in the sidebar: a suspended tab's last status only with `jiraStatusWhenSuspended`.
+                let live = t.webView != nil
+                let jira = live || config.jiraStatusWhenSuspended ? t.jiraStatus : nil
+                return Overview.Item(id: t.id, title: displayTitle(t), url: t.url, group: g.place.name, groupColor: g.place.color.hex,
+                                     issue: issueKey(t.url), status: jira?.name, statusColor: jira?.color.hex,
+                                     current: t === current, live: live, marks: environments(t.url).map(\.name))
             }
         }
         overview.update(items, workspace: workspaces[workspaceIndex].name)

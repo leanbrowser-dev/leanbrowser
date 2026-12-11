@@ -27,6 +27,10 @@ final class OverviewPanel {
     private var cards: [Int: Widget] = [:]
     private var width = 0
     private var laneCount = 0
+    /// The column indexes of each lane on the board, for `h j k l`.
+    private var lanes: [[Int]] = []
+    /// What the board was last built from, so a sidebar redraw that changed nothing shown is skipped.
+    private var built: (workspace: String, items: [Overview.Item])?
     private var cancelRebuild: (() -> Void)?
     private var cancelScroll: (() -> Void)?
     private var theme = ThemeColors.fallback
@@ -127,6 +131,7 @@ final class OverviewPanel {
         // The cards are made again on the next open; no need to keep them meanwhile.
         clearBoard()
         columns = []
+        built = nil
     }
 
     /// Takes the keys, unless the filter field has them.
@@ -140,8 +145,11 @@ final class OverviewPanel {
     func changed() {
         guard isOpen, cancelRebuild == nil else { return }
         cancelRebuild = after(0.05) { [weak self] in
-            self?.cancelRebuild = nil
-            self?.rebuild()
+            guard let self else { return }
+            self.cancelRebuild = nil
+            let now = self.source()
+            if let built = self.built, built.workspace == now.workspace, built.items == now.items { return }
+            self.rebuild()
         }
     }
 
@@ -173,7 +181,7 @@ final class OverviewPanel {
 
     /// `h j k l`: the selection one card or one column further.
     func move(dx: Int, dy: Int) {
-        guard let next = Overview.move(from: selected, in: columns, dx: dx, dy: dy) else { return }
+        guard let next = Overview.move(from: selected, in: columns, lanes: lanes, dx: dx, dy: dy) else { return }
         select(next)
     }
 
@@ -231,6 +239,8 @@ final class OverviewPanel {
         cancelRebuild?()
         cancelRebuild = nil
         let (workspace, items) = source()
+        built = (workspace, items)
+        lanes = []
         columns = Overview.columns(items, by: by, filter: filter)
         if selectedColumn == nil {
             selected = Overview.move(from: nil, in: columns, dx: 0, dy: 0)
@@ -255,6 +265,7 @@ final class OverviewPanel {
         laneCount = lanes(for: width > 0 ? width : Int(gtk_widget_get_width(P(root))))
         // Heights are guessed from the number of cards: a header and two lines per card.
         let placed = Overview.lanes(count: columns.count, lanes: laneCount) { Double(40 + 46 * self.columns[$0].cards.count) }
+        lanes = placed
         for lane in placed where !lane.isEmpty {
             let box = gtk_box_new(GTK_ORIENTATION_VERTICAL, Int32(Self.gap))
             gtk_widget_set_size_request(box, Int32(Self.columnWidth), -1)

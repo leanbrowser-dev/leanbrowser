@@ -1302,11 +1302,14 @@ final class Browser {
     private func overviewItems() -> (workspace: String, items: [Overview.Item]) {
         let items = visibleOrder().map { t in
             let g = group(of: t)
+            // As in the sidebar: a suspended tab's last status only with `jiraStatusWhenSuspended`.
+            let live = t.view != nil
+            let jira = live || config.jiraStatusWhenSuspended ? t.jiraStatus : nil
             // A suspended tab restored from the session has not looked up its key yet.
             return Overview.Item(id: overviewID(t), title: label(of: t), url: t.url, group: g, groupColor: color(ofGroup: g),
                                  issue: t.jiraKey ?? Grouping.issueKey(t.url, jiraHost: config.jiraHost),
-                                 status: t.jiraStatus?.name, statusColor: t.jiraStatus?.color,
-                                 current: t === current, live: t.view != nil, marks: environments(t.url).map(\.name))
+                                 status: jira?.name, statusColor: jira?.color,
+                                 current: t === current, live: live, marks: environments(t.url).map(\.name))
         }
         return (spaces.currentName, items)
     }

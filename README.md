@@ -257,7 +257,7 @@ A config usually names internal hosts; think before putting it into a public rep
   systems as tabs do. They are kept in `bookmarks.json` next to the config, readable by you only.
   macOS only so far.
 - `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".
-- `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded.
+- `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded, in the sidebar and in the overview; off, they show none and the overview puts them under No status.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
   Video players (`player` in the class or id) and YouTube's hover layers keep their own background,
   so nothing that lies over a video or a thumbnail turns opaque.
@@ -502,7 +502,7 @@ its own with `gs`, so the overview can be used alone or next to it.
 
 | Key | In the overview |
 |---|---|
-| `h` `j` `k` `l`, arrows | move the selection; it starts at the current tab |
+| `h` `j` `k` `l`, arrows | move the selection as the board is drawn: `h` `l` to the card beside it, `j` `k` down and up, on into the column below or above; it starts at the current tab |
 | `Return`, double click | show the tab and close the overview |
 | `x` | close the selected tab (`X` outside the overview brings it back) |
 | `X` | close every tab of the selected column, after asking |

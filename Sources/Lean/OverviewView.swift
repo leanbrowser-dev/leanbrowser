@@ -133,14 +133,18 @@ final class OverviewView: NSView, NSTextFieldDelegate {
         field.placeholderAttributedString = NSAttributedString(string: field.placeholderString ?? "", attributes: [
             .foregroundColor: theme.dim.withAlphaComponent(0.7), .font: small])
         board.style = OverviewBoard.Style(theme: theme, font: font, header: header)
-        board.relayout(width: scroll.contentSize.width)
+        if !isHidden { board.relayout(width: scroll.contentSize.width) }
     }
 
     /// The tabs of the workspace on screen, in sidebar order, and its name. The selection stays
     /// on its tab while that is still shown, else it goes to the current tab.
     func update(_ items: [Overview.Item], workspace: String) {
+        let heading = "Overview · " + workspace
+        // The sidebar is drawn again on every load and title change; the board only when it shows
+        // something else.
+        if items == self.items, heading == self.heading.stringValue { return }
         self.items = items
-        heading.stringValue = "Overview · " + workspace
+        self.heading.stringValue = heading
         rebuild()
     }
 
@@ -173,7 +177,8 @@ final class OverviewView: NSView, NSTextFieldDelegate {
 
     override func layout() {
         super.layout()
-        board.relayout(width: scroll.contentSize.width)
+        // Closed, the board waits for `reset` on the next open instead of following every resize.
+        if !isHidden { board.relayout(width: scroll.contentSize.width) }
     }
 
     // MARK: selection
@@ -186,7 +191,7 @@ final class OverviewView: NSView, NSTextFieldDelegate {
     }
 
     func move(dx: Int, dy: Int) {
-        select(Overview.move(from: selection, in: board.columns, dx: dx, dy: dy))
+        select(Overview.move(from: selection, in: board.columns, lanes: board.lanes, dx: dx, dy: dy))
     }
 
     /// The column of the selected card.
@@ -281,8 +286,11 @@ final class OverviewBoard: NSView {
     /// Draws a card's marks in front of its key; set by the browser.
     var marks: ((String, NSFont) -> NSAttributedString?)?
 
-    /// Where each column and each card is, after `relayout`.
+    /// Where each column and each card is, after `relayout`; the column indexes of each lane.
+    private(set) var lanes: [[Int]] = []
     private var columnRects: [NSRect] = []
+    /// Each card's marks, drawn once per layout rather than on every redraw.
+    private var markText: [String: NSAttributedString] = [:]
     private var cardRects: [Int: NSRect] = [:]
 
     private static let columnWidth: CGFloat = 270, gap: CGFloat = 14, side: CGFloat = 16, top: CGFloat = 14, bottom: CGFloat = 24
@@ -306,7 +314,11 @@ final class OverviewBoard: NSView {
         // The lanes share the width that is left over, so the board has no empty strip at its right.
         let laneWidth = floor((room - Self.gap * CGFloat(n - 1)) / CGFloat(n))
         let heights = columns.map { headerHeight + CGFloat($0.cards.count) * cardHeight + 6 }
-        let lanes = Overview.lanes(count: columns.count, lanes: n) { Double(heights[$0]) }
+        lanes = Overview.lanes(count: columns.count, lanes: n) { Double(heights[$0]) }
+        markText = [:]
+        for card in columns.lazy.flatMap(\.cards) where markText[card.url] == nil {
+            markText[card.url] = marks?(card.url, style.font) ?? NSAttributedString()
+        }
         columnRects = Array(repeating: .zero, count: columns.count)
         cardRects = [:]
         var bottom = Self.top
@@ -444,7 +456,7 @@ final class OverviewBoard: NSView {
         let x = dot.maxX + 8
         let width = r.maxX - 7 - x
         let title = NSMutableAttributedString()
-        if let m = marks?(card.url, s.font) {
+        if let m = markText[card.url], m.length > 0 {
             title.append(m)
             title.append(NSAttributedString(string: " ", attributes: [.font: s.font]))
         }
