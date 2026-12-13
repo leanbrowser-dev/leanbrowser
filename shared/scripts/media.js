@@ -192,15 +192,19 @@
     }
 
     // The player around a video: the outermost element of the same size, so the site's own
-    // controls stay over the video in fullscreen. Crosses shadow roots (joyn.at).
+    // controls stay over the video in fullscreen. Crosses shadow roots (joyn.at), and passes
+    // over elements without a box of their own (display: contents, such as the <slot> joyn.at
+    // puts its video in), which measure 0x0.
     function player(el) {
         var r = el.getBoundingClientRect(), best = el, at = el;
-        for (var i = 0; i < 12; i++) {
+        for (var i = 0; i < 20; i++) {
             var up = at.parentElement || (at.getRootNode && at.getRootNode().host);
             if (!up || up === document.body || up === document.documentElement) { break; }
+            at = up;
+            if (getComputedStyle(up).display === "contents") { continue; }
             var u = up.getBoundingClientRect();
             if (Math.abs(u.width - r.width) > 3 || Math.abs(u.height - r.height) > 3) { break; }
-            best = up; at = up;
+            best = up;
         }
         return best;
     }
