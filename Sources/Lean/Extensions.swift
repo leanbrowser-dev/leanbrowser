@@ -302,6 +302,12 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
         let b = view.bounds
         pop.show(relativeTo: NSRect(x: b.maxX - 40, y: b.maxY - 4, width: 1, height: 1), of: view, preferredEdge: .minY)
         popover = pop
+        // What is typed into the popup (Proton Pass's PIN) goes into the undo list of Lean's
+        // window, which a popover shares. A web view takes its entries out of that list only when
+        // it leaves its window, and WebKit lets go of the popup's web view without taking it out
+        // of the popover, so Cmd+Z later called the freed web view and Lean crashed. Taken out of
+        // the window as the popover closes (`popupClosing`), the web view removes its entries itself.
+        NotificationCenter.default.addObserver(self, selector: #selector(popupClosing(_:)), name: NSPopover.willCloseNotification, object: pop)
         // The popup's page can arrive after the popover shows, and Lean's window can take the keys
         // back after the key or click that opened it. Proton Pass puts the cursor into its PIN
         // field only once its page has the focus, so the focus is handed over again for a moment,
@@ -321,6 +327,13 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate, Extension
     }
 
     private weak var popover: NSPopover?
+
+    /// The popup's popover starts closing: its web view leaves the window, so WebKit takes what
+    /// was typed there out of the window's undo list while the web view still exists.
+    @objc private func popupClosing(_ n: Notification) {
+        NotificationCenter.default.removeObserver(self, name: NSPopover.willCloseNotification, object: n.object)
+        (n.object as? NSPopover)?.contentViewController?.view.removeFromSuperview()
+    }
 
     /// The first web view inside `view`, for a popup whose page was not ready when it showed.
     private func webView(in view: NSView?) -> WKWebView? {
