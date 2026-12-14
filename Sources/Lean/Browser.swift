@@ -20,6 +20,9 @@ final class Tab {
     /// The kind of tabs the user put this tab next to; with `clusterTabs` it stays with them.
     /// nil lets the address decide.
     var kind: String?
+    /// The address the sidebar sorted this tab by before its page began to load (see
+    /// `Browser.listedURL`).
+    var listedURL: String?
     /// The page's process does not answer (endless script, for example).
     var unresponsive = false
     /// When the oldest unanswered script call was sent; nil if none is pending.
@@ -1405,7 +1408,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// The kind a tab is listed with inside its group: the one it was put next to by hand, else
     /// the one of its address.
-    private func kind(of tab: Tab) -> String { tab.kind ?? placement(tab.url).kind }
+    private func kind(of tab: Tab, at url: String? = nil) -> String { tab.kind ?? placement(url ?? tab.url).kind }
+
+    /// The address the sidebar lists a tab by: while its page loads, the one it had before, so
+    /// a tab does not move about on the way through redirects and sign-in pages.
+    private func listedURL(_ tab: Tab) -> String {
+        if tab.webView?.isLoading != true || tab.listedURL == nil { tab.listedURL = tab.url }
+        return tab.listedURL ?? tab.url
+    }
 
     /// A tab placed by hand next to `near` stays with that tab's kind, so sorting one kind
     /// together (`clusterTabs`) does not move it away again.
@@ -1715,8 +1725,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// Group of a tab: the one it was dragged into, else the one its address belongs to.
-    private func placement(of tab: Tab) -> Placement {
-        var p = placement(tab.url)
+    private func placement(of tab: Tab, at url: String? = nil) -> Placement {
+        var p = placement(url ?? tab.url)
         guard let name = tab.group, name != p.name else { return p }
         if let i = config.projects.firstIndex(where: { $0.name == name }) {
             p.name = name
@@ -1790,7 +1800,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         var lists: [String: [Tab]] = [:]
         var found: [Placement] = []
         for t in tabs where include(t) {
-            let p = placement(of: t)
+            let p = placement(of: t, at: listedURL(t))
             if lists[p.name] == nil { found.append(p) }
             lists[p.name, default: []].append(t)
         }
@@ -1803,8 +1813,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // Inside a group, tabs of one kind (Jira issues, one system) stay together, and the
             // systems go local, test, live.
             for (name, list) in lists where list.count > 2 {
-                lists[name] = Grouping.clustered(list, kind: { kind(of: $0) },
-                                                 rank: { Grouping.environmentRank(environments($0.url).map(\.name)) })
+                lists[name] = Grouping.clustered(list, kind: { kind(of: $0, at: listedURL($0)) },
+                                                 rank: { Grouping.environmentRank(environments(listedURL($0)).map(\.name)) })
             }
         }
         return found.map { ($0, lists[$0.name] ?? []) }

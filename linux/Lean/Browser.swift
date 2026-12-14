@@ -9,6 +9,9 @@ final class Tab {
     var group: String?
     /// The kind of tabs the user put this tab next to; with `clusterTabs` it stays with them.
     var kind: String?
+    /// The address the sidebar sorted this tab by before its page began to load (see
+    /// `Browser.listedURL`).
+    var listedURL: String?
     var view: Widget?
     /// When the tab was last on screen; the oldest live tabs are suspended first.
     var shown = Date.distantPast
@@ -873,7 +876,14 @@ final class Browser {
 
     /// Group of a tab: where it was moved, else the first project with a matching rule, else "Other".
     func group(of tab: Tab) -> String {
-        tab.group ?? group(ofURL: tab.url)
+        tab.group ?? group(ofURL: listedURL(tab))
+    }
+
+    /// The address the sidebar lists a tab by: while its page loads, the one it had before, so
+    /// a tab does not move about on the way through redirects and sign-in pages.
+    private func listedURL(_ tab: Tab) -> String {
+        if !tab.loading || tab.view == nil || tab.listedURL == nil { tab.listedURL = tab.url }
+        return tab.listedURL ?? tab.url
     }
 
     /// Where an address belongs: its group, the label of its rule, and its kind for `clusterTabs`.
@@ -1041,8 +1051,8 @@ final class Browser {
     private func members(_ g: String) -> [Tab] {
         let list = tabs.filter { group(of: $0) == g }
         guard config.clusterTabs else { return list }
-        return Grouping.clustered(list, kind: { kind(of: $0) },
-                                  rank: { Grouping.environmentRank(environments($0.url).map(\.name)) })
+        return Grouping.clustered(list, kind: { $0.kind ?? place(listedURL($0)).kind },
+                                  rank: { Grouping.environmentRank(environments(listedURL($0)).map(\.name)) })
     }
 
     /// The kind a tab is listed with inside its group: the one it was put next to by hand, else
