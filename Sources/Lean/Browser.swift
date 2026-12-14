@@ -2996,6 +2996,25 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         """
     }
 
+    /// WebKit brings a match into view by scrolling every box around it, also the ones a page
+    /// clips and never scrolls itself (`overflow: hidden`). On pages such as Confluence that
+    /// shifts the whole layout sideways. This scrolls such boxes, and a page that cannot be
+    /// scrolled sideways, back to the left edge.
+    private static let unshift = """
+        (function f(w) {
+            try {
+                var sel = w.getSelection(), node = sel && sel.rangeCount ? sel.anchorNode : null;
+                for (var e = node && (node.nodeType === 1 ? node : node.parentElement); e; e = e.parentElement) {
+                    if (e.scrollLeft !== 0 && /hidden|clip/.test(w.getComputedStyle(e).overflowX)) { e.scrollLeft = 0; }
+                }
+                var d = w.document, root = d.scrollingElement;
+                if (w.scrollX !== 0 && [d.documentElement, d.body].some(function (x) {
+                    return x && /hidden|clip/.test(w.getComputedStyle(x).overflowX); })) { w.scrollTo(0, w.scrollY); }
+                for (var i = 0; i < w.frames.length; i++) { f(w.frames[i]); }
+            } catch (e) {}
+        })(window); 0
+        """
+
     /// Number of matches the marks found for the query of `findQuery`; -1 before the first count.
     private var findCount = -1
 
@@ -3020,6 +3039,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             self.markMatches()
             wv.find(query, configuration: WKFindConfiguration()) { [weak self] result in
                 if let self, generation == self.findGeneration { self.findFound = result.matchFound }
+                if result.matchFound { wv.evaluateJavaScript(Browser.unshift) }
             }
         }
     }
@@ -3034,7 +3054,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         js(Browser.selectable(true) + "0") { [weak self] _ in
             self?.markMatches()
             wv.find(query, configuration: c) { [weak self] result in
-                if !result.matchFound { self?.flash("not found: " + query) }
+                if !result.matchFound { self?.flash("not found: " + query) } else { wv.evaluateJavaScript(Browser.unshift) }
             }
         }
     }
