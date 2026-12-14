@@ -1648,11 +1648,12 @@ final class Browser {
 
     /// gc: removes what WebKit cached for the current tab's site and loads the page anew.
     /// `everything` (`:cc all`) also removes cookies and storage, which signs the site out.
-    private func clearCache(everything: Bool) {
+    private func clearCache(everything: Bool, cookiesOnly: Bool = false) {
         guard let tab = current, tab.view != nil, let host = URLComponents(string: tab.url)?.host?.lowercased() else {
             flash("Clear cache: no site in this tab")
             return
         }
+        if cookiesOnly { clearCookies(tab, host: host); return }
         let manager = webkit_network_session_get_website_data_manager(P(session))
         let types = everything ? WEBKIT_WEBSITE_DATA_ALL : WebKitWebsiteDataTypes(rawValue:
             WEBKIT_WEBSITE_DATA_MEMORY_CACHE.rawValue | WEBKIT_WEBSITE_DATA_DISK_CACHE.rawValue
@@ -1685,6 +1686,34 @@ final class Browser {
             webkit_website_data_manager_remove(manager, types, mine, nil, removed, data2)
         }
         webkit_website_data_manager_fetch(manager, types, nil, fetched, data)
+    }
+
+    /// `:cc cookies`: removes only the cookies the tab's page gets, its host's and those of the
+    /// domains above it. Other hosts of the same site keep theirs, and stay signed in.
+    private func clearCookies(_ tab: Tab, host: String) {
+        let manager = webkit_network_session_get_cookie_manager(P(session))
+        let (got, data) = asyncCallback { [weak self, weak tab] _, res in
+            let list = webkit_cookie_manager_get_cookies_finish(manager, res, nil)
+            var cookies: [gpointer] = []
+            var node = list
+            while let n = node { if let c = n.pointee.data { cookies.append(c) }; node = n.pointee.next }
+            var left = cookies.count
+            let done = { [weak self, weak tab] in
+                g_list_free_full(list) { soup_cookie_free(OpaquePointer($0)) }
+                if let v = tab?.view { webkit_web_view_reload_bypass_cache(P(v)) }
+                self?.flash(cookies.isEmpty ? "No cookies for \(host)" : "\(cookies.count) cookies of \(host) removed")
+            }
+            guard left > 0 else { done(); return }
+            for c in cookies {
+                let (deleted, data2) = asyncCallback { _, res2 in
+                    _ = webkit_cookie_manager_delete_cookie_finish(manager, res2, nil)
+                    left -= 1
+                    if left == 0 { done() }
+                }
+                webkit_cookie_manager_delete_cookie(manager, OpaquePointer(c), nil, deleted, data2)
+            }
+        }
+        webkit_cookie_manager_get_cookies(manager, tab.url, nil, got, data)
     }
 
     private func handleKey(_ keyval: UInt32, _ state: UInt32) -> Bool {
@@ -2110,7 +2139,9 @@ final class Browser {
             } else {
                 flash("no themes found: put Ghostty theme files into ~/.config/lean/themes")
             }
-        case .clearCache: clearCache(everything: argument.lowercased() == "all")
+        case .clearCache:
+            let how = argument.lowercased().trimmingCharacters(in: .whitespaces)
+            clearCache(everything: how == "all", cookiesOnly: how == "cookies")
         case .playPause: playPause()
         case .playPauseHere: playPauseHere()
         case .fullscreenVideo: fullscreenVideo()

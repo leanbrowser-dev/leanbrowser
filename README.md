@@ -421,7 +421,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:note` `:notes` | notes |
 | `:ads` `:adblock` | adblockSite |
 | `:pause` `:play` / `:playing` | playPause, goToPlaying |
-| `:cc` `:clearcache` | clearCache; `:cc all` also removes the site's cookies and storage, which signs you out there |
+| `:cc` `:clearcache` | clearCache; `:cc all` also removes the site's cookies and storage, which signs you out there; `:cc cookies` removes only the cookies this host gets (for a login that loops), other hosts of the site stay signed in |
 | `:colo` `:colorscheme` | randomTheme |
 | `:reload` `:reload!` `:back` `:forward` `:y` `:yank` | reload, hardReload, back, forward, copyUrl |
 | `:up` `:root` `:next` `:prev` `:previous` | urlUp, urlRoot, nextPage, prevPage |

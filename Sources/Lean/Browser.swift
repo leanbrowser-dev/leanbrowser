@@ -295,12 +295,27 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         return true
     }
 
-    private func clearCache(everything: Bool) {
+    private func clearCache(everything: Bool, cookiesOnly: Bool = false) {
         guard let tab = current, let web = tab.webView, let host = URL(string: tab.url)?.host?.lowercased() else {
             flash("Clear cache: no site in this tab")
             return
         }
         let store = web.configuration.websiteDataStore
+        if cookiesOnly {
+            // Only what this one host gets: its own cookies and those of the domains above it.
+            // Other hosts of the same site keep theirs, and stay signed in.
+            let jar = store.httpCookieStore
+            jar.getAllCookies { [weak self, weak web] cookies in
+                let mine = cookies.filter { Browser.sent($0, to: host) }
+                let group = DispatchGroup()
+                for c in mine { group.enter(); jar.delete(c) { group.leave() } }
+                group.notify(queue: .main) {
+                    web?.reloadFromOrigin()
+                    self?.flash(mine.isEmpty ? "No cookies for \(host)" : "\(mine.count) cookies of \(host) removed")
+                }
+            }
+            return
+        }
         let types: Set<String> = everything ? WKWebsiteDataStore.allWebsiteDataTypes() : [
             WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeFetchCache,
             WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeServiceWorkerRegistrations
@@ -317,6 +332,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 self?.flash(everything ? "Cache, cookies and storage of \(site) removed" : "Cache of \(site) removed")
             }
         }
+    }
+
+    /// Whether a browser sends `cookie` to `host`: a cookie of the host only (no dot in front)
+    /// to that host, one of a domain (".example.com") to it and every host below it.
+    static func sent(_ cookie: HTTPCookie, to host: String) -> Bool {
+        let domain = cookie.domain.lowercased()
+        guard domain.hasPrefix(".") else { return host == domain }
+        let bare = String(domain.dropFirst())
+        return host == bare || host.hasSuffix(domain)
     }
 
     /// (Re)installs the injected scripts; the paint script depends on config and theme.
@@ -2852,7 +2876,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .zoomIn: changeZoom(1)
         case .zoomOut: changeZoom(-1)
         case .zoomReset: changeZoom(0)
-        case .clearCache: clearCache(everything: argument.lowercased() == "all")
+        case .clearCache:
+            let how = argument.lowercased().trimmingCharacters(in: .whitespaces)
+            clearCache(everything: how == "all", cookiesOnly: how == "cookies")
         case .jiraSearch:
             if config.jiraHost.isEmpty { flash("Jira search: set jiraHost first"); break }
             showPalette(text: "j " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "j ")
