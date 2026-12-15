@@ -530,7 +530,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
             }),
             ("Jira host", text(c.jiraHost) { [weak self] v in self?.set("jiraHost", v) }),
             ("", check("Tab search finds issues in Jira after the prefix j", c.jiraSearch) { [weak self] v in self?.set("jiraSearch", v) }),
-            ("", note("Type j and a space, then a key or words (j checkout). Only what follows the prefix is sent to Jira, with your sign-in there; the issues are listed under the tabs.")),
+            ("", note("Type j and a space, then a key or words (j checkout); @me or @name in front finds only that person's issues (j @me checkout, j @\"Anna Huber\"). Only what follows the prefix is sent to Jira, with your sign-in there; the issues are listed under the tabs.")),
             ("Confluence host", text(c.confluenceHost) { [weak self] v in self?.set("confluenceHost", v) }),
             ("", check("Tab search finds pages in Confluence after the prefix c", c.confluenceSearch) { [weak self] v in self?.set("confluenceSearch", v) }),
             ("", note("Type c and a space, then words (c release plan). Only what follows the prefix is sent to Confluence, with your sign-in there. With a Jira host at atlassian.net the host can stay empty: its wiki is used.")),

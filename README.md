@@ -191,6 +191,10 @@ A config usually names internal hosts; think before putting it into a public rep
   `j WEB-214` (off). Only what follows the prefix is sent, once the typing pauses, to the issue picker of `jiraHost`, with the
   Jira cookies of Lean's own store; redirects are refused. Text without the prefix is never sent anywhere. The issues come
   under the tabs with a `◇`; Return opens one in a new tab. Without a sign-in at Jira nothing is asked.
+  An assignee in front of the text finds only their issues: `j @me checkout`, `j @anna checkout`,
+  `j @"Anna Huber" checkout`, or the assignee alone (`j @me`), newest first. A name is a Jira user's full name, email
+  or account ID; it is sent in the body of a JQL search (a POST), never in an address, so it stays out of the server's
+  access logs. `@me` with a text stays with the issue picker and names no one: Jira knows you by your sign-in.
 - `confluenceHost` -- where Confluence is, with its path where it has one: `wiki.example.com`, `example.atlassian.net/wiki`.
   Empty: with a `jiraHost` at atlassian.net, the wiki of that site is used.
 - `confluenceSearch` -- in the tab search, text after the prefix `c ` is looked up in Confluence: `c release plan` (off). It

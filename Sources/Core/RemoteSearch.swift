@@ -10,6 +10,16 @@ struct RemoteSearch {
         var issueKey: String?
     }
 
+    /// One question to the other side: a GET with everything in the address, or, with `body`, a
+    /// POST of that JSON, so what is in it stays out of the address and the server's access logs.
+    struct Request {
+        var url: URL
+        var body: Data?
+        /// Of the issue picker's answer only the section of `currentJQL` counts: its history
+        /// section lists the issues viewed lately, whoever they are assigned to.
+        var currentOnly = false
+    }
+
     /// What is typed in front of the text, with its space: `j `.
     let prefix: String
     let name: String
@@ -60,29 +70,85 @@ struct RemoteSearch {
         return q.count >= 2 ? q : nil
     }
 
-    /// The address that answers `query`.
-    func url(for query: String) -> URL? {
+    /// In a Jira query, an assignee in front of the text: `@me checkout`, `@anna checkout`,
+    /// `@"Anna Huber" checkout`, or the assignee alone. `who` is nil without one; the whole is nil
+    /// while a quoted name is not closed yet, so a half typed name is not asked for.
+    static func assignee(in query: String) -> (who: String?, text: String)? {
+        guard query.hasPrefix("@") else { return (nil, query) }
+        let rest = query.dropFirst()
+        let who: Substring, after: Substring
+        if rest.hasPrefix("\"") {
+            let name = rest.dropFirst()
+            guard let close = name.firstIndex(of: "\"") else { return nil }
+            who = name[..<close]
+            after = name[name.index(after: close)...]
+        } else {
+            let end = rest.firstIndex(where: { $0.isWhitespace }) ?? rest.endIndex
+            who = rest[..<end]
+            after = rest[end...]
+        }
+        let name = who.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return nil }
+        return (name, after.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// A text as a JQL or CQL string: in quotes, with a backslash before a backslash or a quote.
+    static func quoted(_ text: String) -> String {
+        "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    /// The request that answers `query`. A Jira query with `@me` and a text goes to the issue
+    /// picker, whose `currentJQL` names no one; one with a name, or an assignee alone, goes to the
+    /// JQL search as a POST, so the name is not in the address.
+    func request(for query: String) -> Request? {
         guard var comps = URLComponents(string: root) else { return nil }
         if confluence {
             comps.path += "/rest/api/search"
-            // Inside the quotes of a CQL text, a backslash and a quote need a backslash.
-            let text = query.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            comps.queryItems = [URLQueryItem(name: "cql", value: "siteSearch ~ \"\(text)\" AND type in (page, blogpost)"),
+            comps.queryItems = [URLQueryItem(name: "cql", value: "siteSearch ~ \(Self.quoted(query)) AND type in (page, blogpost)"),
                                 URLQueryItem(name: "limit", value: "12")]
-        } else {
+            return Self.address(comps).map { Request(url: $0) }
+        }
+        guard let (who, text) = Self.assignee(in: query) else { return nil }
+        let me = who?.lowercased() == "me"
+        if who == nil || (me && !text.isEmpty) {
             comps.path += "/rest/api/2/issue/picker"
             // Without `currentJQL` the picker only looks through the issues viewed lately; the
             // empty one stands for all issues.
-            comps.queryItems = [URLQueryItem(name: "query", value: query), URLQueryItem(name: "currentJQL", value: ""),
+            comps.queryItems = [URLQueryItem(name: "query", value: text),
+                                URLQueryItem(name: "currentJQL", value: me ? "assignee = currentUser()" : ""),
                                 URLQueryItem(name: "showSubTasks", value: "true")]
+            return Self.address(comps).map { Request(url: $0, currentOnly: me) }
         }
+        // Jira Cloud has retired /rest/api/2/search; Jira Data Center has nothing newer.
+        comps.path += comps.host?.hasSuffix(".atlassian.net") == true ? "/rest/api/3/search/jql" : "/rest/api/2/search"
+        var jql = "assignee = " + (me ? "currentUser()" : Self.quoted(who ?? ""))
+        if !text.isEmpty {
+            // Words that start like the last one typed count too, as in the picker.
+            let open = text.last.map { $0.isLetter || $0.isNumber } ?? false
+            jql += " AND text ~ " + Self.quoted(open ? text + "*" : text)
+        }
+        jql += " ORDER BY updated DESC"
+        let ask: [String: Any] = ["jql": jql, "maxResults": 12, "fields": ["summary"]]
+        guard let url = comps.url, let body = try? JSONSerialization.data(withJSONObject: ask) else { return nil }
+        return Request(url: url, body: body)
+    }
+
+    private static func address(_ comps: URLComponents) -> URL? {
+        var comps = comps
         // A plus sign would arrive as a space.
         comps.percentEncodedQuery = comps.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return comps.url
     }
 
-    /// The rows in an answer; nil when the answer is not one of this search.
-    func hits(in data: Data) -> [Hit]? {
+    /// What Jira says is wrong with a question it refused: `The value 'anna' does not exist for
+    /// the field 'assignee'.`
+    static func problem(in data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (json["errorMessages"] as? [String])?.first
+    }
+
+    /// The rows in an answer to `request`; nil when the answer is not one of this search.
+    func hits(in data: Data, of request: Request) -> [Hit]? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         var found: [Hit] = []
         if confluence {
@@ -99,8 +165,17 @@ struct RemoteSearch {
                 let address = root + path
                 if !found.contains(where: { $0.address == address }) { found.append(Hit(title: title, address: address)) }
             }
+        } else if request.body != nil {
+            // The JQL search.
+            guard let issues = json["issues"] as? [[String: Any]] else { return nil }
+            for issue in issues {
+                guard let key = issue["key"] as? String, !found.contains(where: { $0.issueKey == key }) else { continue }
+                let summary = (issue["fields"] as? [String: Any])?["summary"] as? String ?? ""
+                found.append(Hit(title: key + "  " + summary, address: root + "/browse/" + key, issueKey: key))
+            }
         } else {
-            guard let sections = json["sections"] as? [[String: Any]] else { return nil }
+            guard var sections = json["sections"] as? [[String: Any]] else { return nil }
+            if request.currentOnly { sections = sections.filter { $0["id"] as? String == "cs" } }
             for issue in sections.flatMap({ $0["issues"] as? [[String: Any]] ?? [] }) {
                 guard let key = issue["key"] as? String, !found.contains(where: { $0.issueKey == key }) else { continue }
                 found.append(Hit(title: key + "  " + (issue["summaryText"] as? String ?? ""), address: root + "/browse/" + key, issueKey: key))

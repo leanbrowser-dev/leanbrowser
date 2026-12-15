@@ -76,7 +76,8 @@ struct Config: Codable {
     var homepage: String = "about:blank"
     var searchUrl: String = "https://duckduckgo.com/?q=%s"
     var jiraHost: String = ""
-    /// In the tab search, text after the prefix `j ` is looked up in Jira (`j checkout`). Off unless
+    /// In the tab search, text after the prefix `j ` is looked up in Jira (`j checkout`, `j @me checkout`,
+    /// `j @"Anna Huber"`). Off unless
     /// turned on: what is typed after the prefix is sent to `jiraHost`.
     var jiraSearch: Bool = false
     /// Where Confluence is: a host, with its path where it has one (`wiki.example.com`,

@@ -2326,14 +2326,15 @@ final class Browser {
         remoteRows = []
         cancelRemote?()
         if let c = remoteCancellable { g_cancellable_cancel(P(c)); g_object_unref(raw(c)); remoteCancellable = nil }
-        guard !query.isEmpty, let url = search.url(for: query)?.absoluteString else { return }
+        guard !query.isEmpty, let ask = search.request(for: query) else { return }
+        let url = ask.url.absoluteString
         cancelRemote = after(0.3) { [weak self] in
             guard let self, self.palette.isOpen, self.remoteQuery == asked else { return }
             let cancellable = O(g_cancellable_new())!
             self.remoteCancellable = cancellable
             self.cookieHeader(for: url, cancellable: cancellable) { [weak self] header in
                 guard let self, let header, self.palette.isOpen, self.remoteQuery == asked else { return }
-                self.askRemote(search, url: url, cookie: header, query: query, asked: asked, cancellable: cancellable)
+                self.askRemote(search, ask: ask, cookie: header, query: query, asked: asked, cancellable: cancellable)
             }
         }
     }
@@ -2355,14 +2356,22 @@ final class Browser {
         webkit_cookie_manager_get_cookies(cookies, url, P(cancellable), gotCookies, data)
     }
 
-    /// Asks `url` for JSON with `cookie`. Redirects are refused, so the cookies never travel to
-    /// another address; `done` gets the HTTP status and the body.
-    private func getRemote(_ url: String, cookie: String, cancellable: OpaquePointer?, _ done: @escaping (Int, Data) -> Void) {
-        guard let message = soup_message_new("GET", url) else { done(0, Data()); return }
+    /// Asks `url` for JSON with `cookie`; with `post`, sends that JSON to it. Redirects are
+    /// refused, so the cookies never travel to another address; `done` gets the HTTP status and
+    /// the body.
+    private func getRemote(_ url: String, cookie: String, post: Data? = nil, cancellable: OpaquePointer?,
+                           _ done: @escaping (Int, Data) -> Void) {
+        guard let message = soup_message_new(post == nil ? "GET" : "POST", url) else { done(0, Data()); return }
         soup_message_set_flags(message, SOUP_MESSAGE_NO_REDIRECT)
         let headers = soup_message_get_request_headers(message)
         soup_message_headers_append(headers, "Cookie", cookie)
         soup_message_headers_append(headers, "Accept", "application/json")
+        if let post {
+            soup_message_headers_append(headers, "X-Atlassian-Token", "no-check")
+            let bytes = post.withUnsafeBytes { g_bytes_new($0.baseAddress, gsize($0.count)) }
+            soup_message_set_request_body_from_bytes(message, "application/json", bytes)
+            g_bytes_unref(bytes)
+        }
         let (finished, data) = asyncCallback { obj, res in
             let bytes = soup_session_send_and_read_finish(P(obj), res, nil)
             let status = Int(soup_message_get_status(message).rawValue)
@@ -2378,10 +2387,13 @@ final class Browser {
         soup_session_send_and_read_async(P(soup), message, G_PRIORITY_DEFAULT, P(cancellable), finished, data)
     }
 
-    private func askRemote(_ search: RemoteSearch, url: String, cookie: String, query: String, asked: String, cancellable: OpaquePointer) {
-        getRemote(url, cookie: cookie, cancellable: cancellable) { [weak self] status, body in
-            guard let self, status == 200, self.palette.isOpen, self.remoteQuery == asked,
-                  let found = search.hits(in: body) else { return }
+    private func askRemote(_ search: RemoteSearch, ask: RemoteSearch.Request, cookie: String, query: String, asked: String,
+                           cancellable: OpaquePointer) {
+        getRemote(ask.url.absoluteString, cookie: cookie, post: ask.body, cancellable: cancellable) { [weak self] status, body in
+            guard let self, self.palette.isOpen, self.remoteQuery == asked else { return }
+            // A JQL Jira refuses, such as a name it knows no one by, is said in the status line.
+            if status == 400, let problem = RemoteSearch.problem(in: body) { self.flash(search.name + ": " + problem); return }
+            guard status == 200, let found = search.hits(in: body, of: ask) else { return }
             // What is open as a tab is in the list already.
             let openIssues = Set(self.tabs.compactMap { $0.jiraKey })
             let openPages = Set(self.tabs.map { $0.url })

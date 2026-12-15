@@ -3283,7 +3283,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         remoteTask?.cancel()
         let typed = text.trimmingCharacters(in: .whitespaces)
         guard let search = searches.first(where: { $0.query(in: typed) != nil }), let query = search.query(in: typed),
-              let url = search.url(for: query), let host = url.host else { return }
+              let ask = search.request(for: query), let host = ask.url.host else { return }
+        let url = ask.url
         // Not on every key: only once the typing pauses.
         remoteTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
             guard let self else { return }
@@ -3302,8 +3303,20 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 request.httpShouldHandleCookies = false
                 request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
+                if let body = ask.body {
+                    request.httpMethod = "POST"
+                    request.httpBody = body
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    request.setValue("no-check", forHTTPHeaderField: "X-Atlassian-Token")
+                }
                 self.remoteTask = self.remoteSession.dataTask(with: request) { [weak self] data, response, _ in
-                    guard let data, (response as? HTTPURLResponse)?.statusCode == 200, let found = search.hits(in: data) else { return }
+                    let status = (response as? HTTPURLResponse)?.statusCode
+                    // A JQL Jira refuses, such as a name it knows no one by, is said in the status line.
+                    if status == 400, let data, let problem = RemoteSearch.problem(in: data) {
+                        DispatchQueue.main.async { if self?.palette.isOpen == true { self?.flash(search.name + ": " + problem) } }
+                        return
+                    }
+                    guard let data, status == 200, let found = search.hits(in: data, of: ask) else { return }
                     DispatchQueue.main.async {
                         guard let self, self.palette.isOpen else { return }
                         // What is open as a tab is in the list already.
