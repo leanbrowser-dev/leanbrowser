@@ -12,6 +12,9 @@ final class Tab {
     var lastUsed = Date()
     /// When the tab was last in front; tabs opened behind and not looked at yet have none.
     var shown = Date.distantPast
+    /// Opened behind the current tab and not looked at yet. The sidebar sets its title apart, so
+    /// it can be found wherever its group put it; the first look ends it.
+    var unseen = false
     var interactionState: Any?
     var jiraKey: String?
     var jiraStatus: (name: String, color: NSColor)?
@@ -767,6 +770,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let tab = Tab(url: lost ? saved.title : saved.url, title: saved.title)
         tab.group = saved.group
         tab.kind = saved.kind
+        tab.unseen = saved.unseen ?? false
         if let name = saved.jiraStatus, let color = saved.jiraColor.flatMap({ NSColor(hex: $0) }) {
             tab.jiraStatus = (name, color)
         }
@@ -777,7 +781,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func sessionTab(_ tab: Tab) -> SessionTab {
         SessionTab(url: tab.url, title: tab.title, jiraStatus: tab.jiraStatus?.name,
                    jiraColor: tab.jiraStatus?.color.hex, group: tab.group, kind: tab.kind,
-                   mediaURL: tab.mediaPosition?.url, mediaTime: tab.mediaPosition?.time,
+                   unseen: tab.unseen ? true : nil, mediaURL: tab.mediaPosition?.url, mediaTime: tab.mediaPosition?.time,
                    mediaDuration: tab.mediaPosition?.duration)
     }
 
@@ -901,6 +905,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let has = singleTab(for: url) { return showSingle(has) }
         if let has = duplicate(of: url) { return showDuplicate(has) }
         let tab = Tab(url: url, title: title ?? url)
+        // Until it is shown; a tab selected straight away never shows as unseen, as the sidebar is
+        // redrawn only after this turn.
+        tab.unseen = true
         if let cur = current, let i = tabs.firstIndex(where: { $0 === cur }) {
             tabs.insert(tab, at: i + 1)
         } else {
@@ -909,6 +916,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         extensions { $0.opened(tab) }
         refresh()
         return tab
+    }
+
+    /// A link opened behind the current tab (Cmd+click, a hint). Its group decides where it is
+    /// listed, which can be far from this tab; the status line says which group that is.
+    private func openBehind(_ url: String) {
+        let tab = newTab(url: url)
+        guard tab.unseen else { return }
+        let group = groupName(tab)
+        flash(current.map { groupName($0) } == group ? "opened behind, in this group" : "opened behind, in " + group)
     }
 
     private func makeWebView(_ configuration: WKWebViewConfiguration) -> WKWebView {
@@ -1860,8 +1876,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         func add(_ name: String, _ color: NSColor, _ list: [Tab]) {
             let folded = collapsed.contains(name)
             rows.append(.header(name, color, list.count, folded))
-            // A folded group still shows the current tab.
-            rows.append(contentsOf: list.filter { !folded || $0 === current }.map { Row.tab($0) })
+            // A folded group still shows the current tab, and the tabs not looked at yet.
+            rows.append(contentsOf: list.filter { !folded || $0 === current || $0.unseen }.map { Row.tab($0) })
             groups.append(list)
         }
         for g in found { add(g.place.name, g.place.color, g.tabs) }
@@ -2054,9 +2070,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // A suspended tab's title is italic and a step down from the text colour: the theme's
             // dim colour was hard to read on the sidebar in dark themes, and colour alone leaves
             // too little room between readable and different.
-            s.append(NSAttributedString(string: displayTitle(tab), attributes: [
-                .foregroundColor: live ? theme.foreground : Theme.suspended(theme.foreground, on: theme.sidebar),
-                .font: live ? tabFont : Theme.italic(tabFont)]))
+            // A tab opened behind and not looked at yet stands out instead, in the accent colour:
+            // it is suspended too, and dimmed it would be lost among the others.
+            let ink = tab.unseen ? theme.accent : live ? theme.foreground : Theme.suspended(theme.foreground, on: theme.sidebar)
+            let font = tab.unseen ? NSFontManager.shared.convert(tabFont, toHaveTrait: .boldFontMask)
+                : live ? tabFont : Theme.italic(tabFont)
+            s.append(NSAttributedString(string: displayTitle(tab), attributes: [.foregroundColor: ink, .font: font]))
             if let st = jira {
                 s.append(NSAttributedString(string: "  " + st.name, attributes: [
                     .foregroundColor: look?.color ?? st.color, .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold)]))
@@ -2605,7 +2624,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func hintResult(_ result: String) {
         if result == "pending" { return }
         if result.hasPrefix("open:") {
-            newTab(url: String(result.dropFirst(5)))
+            openBehind(String(result.dropFirst(5)))
         }
         if result.hasPrefix("copy:") { copy(String(result.dropFirst(5)), flash: "copied link") }
         setMode(.normal)
@@ -3765,6 +3784,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// Puts the tab's web view into the pane; the pane's previous tab goes off screen but stays live.
     private func show(_ tab: Tab, in pane: PaneView) {
+        if tab.unseen {
+            tab.unseen = false
+            refresh()
+        }
         if let old = pane.tab, old !== tab, let wv = old.webView { take(wv) }
         pane.tab = tab
         if tab.webView == nil { wake(tab) }
@@ -4410,7 +4433,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if action.navigationType == .linkActivated, action.modifierFlags.contains(.command),
            let u = action.request.url {
             decisionHandler(.cancel)
-            newTab(url: u.absoluteString)
+            openBehind(u.absoluteString)
             return
         }
         if action.shouldPerformDownload {

@@ -11,6 +11,8 @@ struct SessionTab: Codable {
     var group: String?
     /// Kind of tabs (see `clusterTabs`) the tab was put next to by hand, if not its own.
     var kind: String?
+    /// Opened behind another tab and not looked at yet; nil for every other tab.
+    var unseen: Bool?
     /// Where a longer video in the tab was (seconds), with its address and length to recognise it.
     var mediaURL: String?
     var mediaTime: Double?

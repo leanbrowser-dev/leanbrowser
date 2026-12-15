@@ -81,6 +81,8 @@ final class Panes {
     /// Shows the tab's web view in a pane (the focused one by default). A tab already on screen
     /// in another pane moves the focus there instead; a web view is in one place only.
     func show(_ tab: Tab, view: Widget, in target: Pane? = nil) {
+        // Looked at now; the sidebar drops the mark at its next redraw.
+        tab.unseen = false
         var pane = target ?? focused
         if target == nil, let shown = self.pane(showing: tab), shown !== focused {
             focused = shown

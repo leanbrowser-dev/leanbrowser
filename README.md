@@ -545,7 +545,10 @@ menu bar, a right click on a chip offers rename, close and a new workspace in th
 
 ## Sidebar
 
-`●` live tab, `○` suspended tab, `↻` loading, `✕` page not responding (restart it with `gX`). A suspended tab's title is dimmed; a Jira issue tab
+`●` live tab, `○` suspended tab, `↻` loading, `✕` page not responding (restart it with `gX`). A tab opened behind the current one
+(Cmd+click, Ctrl+click or middle click on Linux, a link hint) has a bold title in the accent colour until it is first shown, also
+after a restart and also in a folded group, so it can be found wherever its group lists it; the status line says which group
+that is ("opened behind, in WEB"). A suspended tab's title is dimmed; a Jira issue tab
 keeps the filled dot in its status colour when suspended. Jira issue tabs show the status name in the
 status colour. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
 Jira counts it as in progress.

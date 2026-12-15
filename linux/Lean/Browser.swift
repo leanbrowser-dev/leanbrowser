@@ -15,6 +15,9 @@ final class Tab {
     var view: Widget?
     /// When the tab was last on screen; the oldest live tabs are suspended first.
     var shown = Date.distantPast
+    /// Opened behind the current tab and not looked at yet. The sidebar sets its title apart, so
+    /// it can be found wherever its group put it; the first look ends it.
+    var unseen = false
     var loading = false
     /// The page's process does not answer; gX restarts it.
     var unresponsive = false
@@ -579,6 +582,8 @@ final class Browser {
         if let has = singleTab(for: url) { return showSingle(has) }
         if let has = duplicate(of: url) { return showDuplicate(has) }
         let tab = Tab(url: url, title: title ?? url)
+        // Until it is shown; a tab selected straight away is redrawn before anything is painted.
+        tab.unseen = true
         if let cur = current, let i = tabs.firstIndex(where: { $0 === cur }) {
             tabs.insert(tab, at: i + 1)
         } else {
@@ -586,6 +591,15 @@ final class Browser {
         }
         refresh()
         return tab
+    }
+
+    /// A link opened behind the current tab (Ctrl+click, middle click, a hint). Its group decides
+    /// where it is listed, which can be far from this tab; the status line says which group that is.
+    private func openBehind(_ url: String) {
+        let tab = newTab(url: url)
+        guard tab.unseen else { return }
+        let g = group(of: tab)
+        flash(current.map { group(of: $0) } == g ? "opened behind, in this group" : "opened behind, in " + g)
     }
 
     func select(_ tab: Tab) {
@@ -696,7 +710,7 @@ final class Browser {
             guard let self, let action, webkit_navigation_action_is_user_gesture(P(action)) != 0,
                   let request = webkit_navigation_action_get_request(P(action)),
                   let uri = webkit_uri_request_get_uri(request) else { return nil }
-            self.newTab(url: String(cString: uri))
+            self.openBehind(String(cString: uri))
             return nil
         }
         onPolicy(v) { [weak self] decision, type in
@@ -723,7 +737,7 @@ final class Browser {
                   ctrl || middle, let request = webkit_navigation_action_get_request(action),
                   let uri = webkit_uri_request_get_uri(request) else { return false }
             webkit_policy_decision_ignore(P(decision))
-            self.newTab(url: String(cString: uri))
+            self.openBehind(String(cString: uri))
             return true
         }
         panes.add(v)
@@ -1193,15 +1207,17 @@ final class Browser {
             gtk_widget_add_controller(header, P(O(headerSource)))
             rowTabs.append(nil)
             rowGroups.append(g)
-            if folded { continue }
-            for t in members {
+            // A folded group still lists the tabs not looked at yet.
+            for t in members where !folded || t.unseen {
                 // As on the Mac: a filled dot for a live tab, a ring for a suspended one, in the group's colour.
                 let live = t.view != nil
                 let dot = live ? color : (RGB(hex: color).map { $0.blend(theme.sidebar, 0.35).hex } ?? color)
                 // A suspended tab's title is italic and a step down from the text colour: the
                 // theme's dim colour was hard to read on the sidebar in dark themes, and colour
                 // alone leaves too little room between readable and different.
-                let ink = live ? theme.foreground.hex : theme.foreground.blend(theme.sidebar, 0.3).hex
+                // A tab opened behind and not looked at yet stands out instead, in the accent
+                // colour: it is suspended too, and dimmed it would be lost among the others.
+                let ink = t.unseen ? theme.accent.hex : live ? theme.foreground.hex : theme.foreground.blend(theme.sidebar, 0.3).hex
                 let l = gtk_label_new(nil)
                 // ↻ while it loads, ✕ when its process does not answer. A Jira issue carries the
                 // sign of its status, so a finished one is not taken for a green project dot.
@@ -1212,7 +1228,8 @@ final class Browser {
                 markup += marks(t.url, dimmed: !live, compact: true)
                 if !t.playing.isEmpty { markup += "<span foreground=\"\(theme.accent.hex)\">♪</span> " }
                 if !twice.isEmpty, let k = pageKey(t.url), twice.contains(k) { markup += "<span foreground=\"\(theme.hint.hex)\">◫</span> " }
-                markup += "<span foreground=\"\(ink)\"\(live ? "" : " style=\"italic\"")>\(escape(label(of: t)))</span>"
+                let style = t.unseen ? " weight=\"bold\"" : live ? "" : " style=\"italic\""
+                markup += "<span foreground=\"\(ink)\"\(style)>\(escape(label(of: t)))</span>"
                 if let st = jira, let look { markup += "  <span foreground=\"\(look.color)\" size=\"85%\">\(escape(st.name))</span>" }
                 gtk_label_set_markup(OpaquePointer(l), markup)
                 gtk_label_set_xalign(OpaquePointer(l), 0)
@@ -1899,7 +1916,7 @@ final class Browser {
 
     private func hintResult(_ result: String) {
         if result == "pending" { return }
-        if result.hasPrefix("open:") { newTab(url: String(result.dropFirst(5))) }
+        if result.hasPrefix("open:") { openBehind(String(result.dropFirst(5))) }
         if result.hasPrefix("copy:") { copy(String(result.dropFirst(5)), flash: "copied link") }
         setMode(.normal)
         js("window.__leanReport && window.__leanReport()")
@@ -2765,12 +2782,13 @@ final class Browser {
     /// What a saved tab brings besides its address: the Jira status and where its video was.
     private func restoreExtras(_ tab: Tab, _ saved: SessionTab) {
         if let name = saved.jiraStatus, let color = saved.jiraColor { tab.jiraStatus = (name, color) }
+        tab.unseen = saved.unseen ?? false
         if let u = saved.mediaURL, let t = saved.mediaTime, let d = saved.mediaDuration { tab.mediaPosition = (u, t, d) }
     }
 
     private func sessionTab(_ t: Tab) -> SessionTab {
         SessionTab(url: t.url, title: t.title, jiraStatus: t.jiraStatus?.name, jiraColor: t.jiraStatus?.color, group: t.group, kind: t.kind,
-                   mediaURL: t.mediaPosition?.url, mediaTime: t.mediaPosition?.time, mediaDuration: t.mediaPosition?.duration)
+                   unseen: t.unseen ? true : nil, mediaURL: t.mediaPosition?.url, mediaTime: t.mediaPosition?.time, mediaDuration: t.mediaPosition?.duration)
     }
 
     /// Saves the tabs and the notepad's text.
