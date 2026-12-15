@@ -403,7 +403,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:bm keywords` | bookmark (saves the page with these keywords; again on the same page adds keywords) |
 | `:bo text` `:bookmarks text` | bookmarks (one bookmark has every word in its keywords, title or address: it opens; several: they are listed; without text all are listed, newest first, and Cmd+Backspace removes the selected one) |
 | `:bmdel` | removeBookmark (removes the bookmark of the page on screen) |
-| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word, and the current tab; terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `:filter` alone shows all tabs again; not kept over a restart) |
+| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word (the current tab too only if it matches); terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `:filter` alone shows all tabs again; not kept over a restart) |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice; `:dedupe ws` over all workspaces) |

@@ -1426,7 +1426,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         // pane, and the next step would then change that pane instead of this one.
         let order: [Tab] = rows.compactMap { if case .tab(let t) = $0 { return t } else { return nil } }
             .filter { t in t === current || !panes.contains { $0 !== focused && $0.tab === t } }
-        guard order.count > 1, let i = order.firstIndex(where: { $0 === current }) else { return }
+        // A filter may leave the current tab out of the list: then the first or last match.
+        guard let i = order.firstIndex(where: { $0 === current }) else {
+            if let t = delta > 0 ? order.first : order.last { select(t) }
+            return
+        }
+        guard order.count > 1 else { return }
         select(order[(i + delta + order.count) % order.count])
     }
 
@@ -1848,8 +1853,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         var seen: Set<String> = []
         twice = []
         for t in tabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
-        // With a filter, only the tabs that pass it are listed, and the current one.
-        let found = groupedTabs { tabFilter.isEmpty || $0 === current || passesFilter($0) }
+        // With a filter, only the tabs that pass it are listed; the current one too only if it does.
+        let found = groupedTabs { tabFilter.isEmpty || passesFilter($0) }
         rows = []
         groups = []
         func add(_ name: String, _ color: NSColor, _ list: [Tab]) {
