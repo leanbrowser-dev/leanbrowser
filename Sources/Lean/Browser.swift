@@ -4578,6 +4578,37 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         completionHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
     }
 
+    /// Camera and microphone a site was allowed to use, as "host device"; kept until Lean quits.
+    private var mediaAllowed: Set<String> = []
+
+    /// A page asks for the camera or the microphone (a video call). Lean asks once per site and
+    /// device until it quits; macOS asks once more, the first time, for Lean as a whole.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let devices: [String]
+        switch type {
+        case .camera: devices = ["camera"]
+        case .microphone: devices = ["microphone"]
+        case .cameraAndMicrophone: devices = ["camera", "microphone"]
+        @unknown default: decisionHandler(.deny); return
+        }
+        let site = origin.host + (origin.port > 0 ? ":\(origin.port)" : "")
+        let keys = devices.map { site + " " + $0 }
+        if keys.allSatisfy({ mediaAllowed.contains($0) }) { decisionHandler(.grant); return }
+        let alert = NSAlert()
+        alert.messageText = "\(site) wants to use your \(devices.joined(separator: " and "))"
+        alert.informativeText = "Allowed until Lean quits."
+        alert.addButton(withTitle: "Allow")
+        alert.addButton(withTitle: "Don't Allow")
+        if alert.runModal() == .alertFirstButtonReturn {
+            mediaAllowed.formUnion(keys)
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.deny)
+        }
+    }
+
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()

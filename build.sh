@@ -43,6 +43,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LeanVersion</key><string>$VERSION</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSCameraUsageDescription</key><string>A website you allow, such as a video call, uses the camera.</string>
+    <key>NSMicrophoneUsageDescription</key><string>A website you allow, such as a video call, uses the microphone.</string>
     <key>CFBundleURLTypes</key>
     <array><dict>
         <key>CFBundleURLName</key><string>Web address</string>

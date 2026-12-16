@@ -76,6 +76,7 @@ What each version has. A feature is finished when both have it; until then it ge
 | Passbolt hand-off | yes | yes; `passboltApp` is an application name, a .desktop id or a command |
 | Tab clusters (`clusterTabs`), issue groups (`groupIssuesByProject`), timed suspension (`autoSuspendMinutes`) | yes | yes |
 | Load progress bar, `↻` and `✕` in the sidebar | yes | yes |
+| Camera and microphone for video calls (Google Meet): Lean asks once per site and device, the answer holds until it quits | yes | no: refused |
 | `accentFromProject`, `opacity` | yes | yes; `opacity` needs a compositor (Hyprland), which also does the blur |
 | Mouse: dragging tabs and the sidebar edge, folding a group or editing the URL by click | yes | yes |
 | Menu shortcuts | Cmd | Ctrl, see below; no menu bar |
