@@ -2460,7 +2460,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         guard e.window === window, window.attachedSheet == nil else { return e }
         // The notepad has its own keys; only Ctrl+Tab stays Lean's.
         if note.hasFocus, e.keyCode != 48 || !e.modifierFlags.contains(.control) { return e }
-        if findActive { return e }
+        // The find field gets the keys only while it has the cursor. A click into the page takes it
+        // away, and the keys, Esc among them, would otherwise go to the page for good.
+        if findActive {
+            if findField.currentEditor() != nil { return e }
+            hideFind()
+        }
         if palette.isOpen {
             // The field lost the cursor (a page or a click took it): a key gets it back and is
             // typed there, instead of going to the page.
@@ -3086,6 +3091,13 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     func controlTextDidChange(_ obj: Notification) {
         findQuery = findField.stringValue
         findFromTop()
+    }
+
+    /// The find field lost the cursor without Return or Esc (a click into the page): the search
+    /// ends as with Return, and the status line comes back. The match stays; n and N go on.
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard obj.object as? NSTextField === findField, findActive else { return }
+        hideFind()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
