@@ -104,9 +104,11 @@ enum Grouping {
 
     /// Whether a tab passes the sidebar filter: every word has to match. A word can name several
     /// terms joined by `+` (`mam+shopware+pim`), of which one has to match. `open`, `closed`,
-    /// `done` and `cancelled` ask for the Jira state of an issue tab; any other term is looked for
+    /// `done` and `cancelled` ask for the Jira state of an issue tab, `many` for a tab counted ×N
+    /// with others of its system; any other term is looked for
     /// in `text` (title, address, group, marks, status name).
-    static func passes(filter: String, text: String, jiraStatus: String?, jiraDone: Bool) -> Bool {
+    /// `many` asks for a tab that is one of several of one system in a row (the ones counted ×N).
+    static func passes(filter: String, text: String, jiraStatus: String?, jiraDone: Bool, many: Bool = false) -> Bool {
         let hay = text.lowercased()
         let dropped = jiraStatus.map { jiraDropped($0) } ?? false
         func matches(_ term: Substring) -> Bool {
@@ -115,6 +117,7 @@ enum Grouping {
             case "closed": return jiraStatus != nil && (jiraDone || dropped)
             case "done": return jiraStatus != nil && jiraDone && !dropped
             case "cancelled", "canceled": return dropped
+            case "many": return many
             default: return hay.contains(term)
             }
         }
@@ -147,6 +150,11 @@ enum Grouping {
     }
 
     /// The key `runs` counts a tab by: its kind and its environments; none for a Jira issue.
+    /// Whether a filter has the word `many`, alone or as one of several terms joined by `+`.
+    static func asksMany(_ filter: String) -> Bool {
+        filter.lowercased().split(separator: " ").contains { $0.split(separator: "+").contains("many") }
+    }
+
     static func runKey(kind: String, environments: [String]) -> String? {
         kind.isEmpty || kind == "jira" ? nil : kind + "|" + environments.joined(separator: ",")
     }

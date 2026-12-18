@@ -1821,7 +1821,27 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let p = placement(of: tab)
         let text = [tab.title, tab.url, p.name, p.label ?? "", markNames(tab.url), tab.jiraStatus?.name ?? ""].joined(separator: " ")
         return Grouping.passes(filter: tabFilter, text: text, jiraStatus: tab.jiraStatus?.name,
-                               jiraDone: tab.jiraStatus?.color.hex.lowercased() == "#22a06b")
+                               jiraDone: tab.jiraStatus?.color.hex.lowercased() == "#22a06b",
+                               many: manyTabs.contains(ObjectIdentifier(tab)))
+    }
+
+    /// The key tabs are counted by in the sidebar (×N): their kind and their environments.
+    private func runKey(_ t: Tab) -> String? {
+        Grouping.runKey(kind: kind(of: t, at: listedURL(t)), environments: environments(listedURL(t)).map(\.name))
+    }
+
+    /// For `:filter many`: the tabs that are one of several of one system in a row, found over
+    /// all tabs, so a filter cannot make a run look shorter than it is.
+    private var manyTabs: Set<ObjectIdentifier> = []
+
+    private func findManyTabs() {
+        manyTabs = []
+        guard Grouping.asksMany(tabFilter) else { return }
+        for g in groupedTabs({ _ in true }) {
+            for (i, n) in Grouping.runs(g.tabs, key: runKey) {
+                for t in g.tabs[i..<(i + n)] { manyTabs.insert(ObjectIdentifier(t)) }
+            }
+        }
     }
 
     /// `:filter words` lists only the matching tabs in the sidebar; without words it ends the filter.
@@ -1830,6 +1850,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         updateStrip()
         refresh()
         if !tabFilter.isEmpty {
+            findManyTabs()
             flash("\(tabs.filter { passesFilter($0) }.count) of \(tabs.count) tabs match; :filter or gF shows all again")
         }
     }
@@ -1872,6 +1893,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         twice = []
         for t in tabs { if let k = pageKey(t.url), !seen.insert(k).inserted { twice.insert(k) } }
         // With a filter, only the tabs that pass it are listed; the current one too only if it does.
+        findManyTabs()
         let found = groupedTabs { tabFilter.isEmpty || passesFilter($0) }
         rows = []
         groups = []
@@ -1887,9 +1909,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         runCounts = [:]
         for g in found {
             let list = g.tabs
-            for (i, n) in Grouping.runs(list, key: { t in
-                Grouping.runKey(kind: kind(of: t, at: listedURL(t)), environments: environments(listedURL(t)).map(\.name))
-            }) { runCounts[ObjectIdentifier(list[i])] = n }
+            for (i, n) in Grouping.runs(list, key: runKey) { runCounts[ObjectIdentifier(list[i])] = n }
         }
         suppressSelection = true
         sidebar.reloadData()

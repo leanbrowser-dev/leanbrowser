@@ -408,7 +408,7 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:bm keywords` | bookmark (saves the page with these keywords; again on the same page adds keywords) |
 | `:bo text` `:bookmarks text` | bookmarks (one bookmark has every word in its keywords, title or address: it opens; several: they are listed; without text all are listed, newest first, and Cmd+Backspace removes the selected one) |
 | `:bmdel` | removeBookmark (removes the bookmark of the page on screen) |
-| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word (the current tab too only if it matches); terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `:filter` alone shows all tabs again; not kept over a restart) |
+| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word (the current tab too only if it matches); terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `many` keeps the tabs counted ×N with others of their system, as in `:filter many prod`; `:filter` alone shows all tabs again; not kept over a restart) |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice; `:dedupe ws` over all workspaces) |
@@ -553,7 +553,7 @@ that is ("opened behind, in WEB"). A suspended tab's title is dimmed; a Jira iss
 keeps the filled dot in its status colour when suspended. Jira issue tabs show the status name in the
 status colour. Several tabs of one system next to each other (the same rule label, or the same host when there is no label,
 in the same environment) are counted on the first of them: `PROD NKD Airflow ×5 · …`, `YouTube ×2`. Inside a group, the tabs
-of one system are sorted local, test, production, so each environment is one run; Jira issue tabs are not counted. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
+of one system are sorted local, test, production, so each environment is one run; Jira issue tabs are not counted. `:filter many` lists only such tabs. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
 Jira counts it as in progress.
 
 ## Marks for test and production systems
