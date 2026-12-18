@@ -23,6 +23,17 @@ enum Scripts {
     /// of Lean. All frames, for documents embedded in other sites.
     static let googleDocs = Shared.googleDocs
 
+    /// Jira and Confluence (`*.atlassian.net`): their tooltips and other layers (Atlaskit portals)
+    /// stay above the page. In WebKit a tooltip was at times drawn under the strip of the issue's
+    /// background picture; its own compositing layer (`will-change`) keeps it on top. Positions
+    /// are not touched: Atlaskit places its layers with transforms, which stay as they are.
+    static let atlassianLayers = """
+        (function(){try{if(!/(^|\\.)atlassian\\.net$/.test(location.hostname)){return;}
+        var s=new CSSStyleSheet();
+        s.replaceSync('.atlaskit-portal{z-index:2147483000!important}[role=tooltip]{will-change:transform}');
+        document.adoptedStyleSheets=Array.from(document.adoptedStyleSheets).concat([s]);}catch(e){}})()
+        """
+
     /// Adds (`on`) or removes a stylesheet with the theme colours (`paintPages`). A constructed
     /// stylesheet is used because a page's content security policy can block injected <style>
     /// elements. Colours are "#rrggbb"; `field` is the background of inputs and buttons.
