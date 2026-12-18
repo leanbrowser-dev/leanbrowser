@@ -551,7 +551,9 @@ menu bar, a right click on a chip offers rename, close and a new workspace in th
 after a restart and also in a folded group, so it can be found wherever its group lists it; the status line says which group
 that is ("opened behind, in WEB"). A suspended tab's title is dimmed; a Jira issue tab
 keeps the filled dot in its status colour when suspended. Jira issue tabs show the status name in the
-status colour. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
+status colour. Several tabs of one system next to each other (the same rule label, or the same host when there is no label,
+in the same environment) are counted on the first of them: `PROD NKD Airflow ×5 · …`, `YouTube ×2`. Inside a group, the tabs
+of one system are sorted local, test, production, so each environment is one run; Jira issue tabs are not counted. A thin bar on top of the page shows load progress. An issue whose status name contains "review" is shown in yellow, although
 Jira counts it as in progress.
 
 ## Marks for test and production systems

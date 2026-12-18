@@ -1207,6 +1207,11 @@ final class Browser {
             gtk_widget_add_controller(header, P(O(headerSource)))
             rowTabs.append(nil)
             rowGroups.append(g)
+            // Tabs of one system in a row (one label or host, one environment): the first says how many.
+            var runCounts: [ObjectIdentifier: Int] = [:]
+            for (i, n) in Grouping.runs(members, key: { t in
+                Grouping.runKey(kind: t.kind ?? place(listedURL(t)).kind, environments: environments(listedURL(t)).map(\.name))
+            }) { runCounts[ObjectIdentifier(members[i])] = n }
             // A folded group still lists the tabs not looked at yet.
             for t in members where !folded || t.unseen {
                 // As on the Mac: a filled dot for a live tab, a ring for a suspended one, in the group's colour.
@@ -1229,7 +1234,18 @@ final class Browser {
                 if !t.playing.isEmpty { markup += "<span foreground=\"\(theme.accent.hex)\">♪</span> " }
                 if !twice.isEmpty, let k = pageKey(t.url), twice.contains(k) { markup += "<span foreground=\"\(theme.hint.hex)\">◫</span> " }
                 let style = t.unseen ? " weight=\"bold\"" : live ? "" : " style=\"italic\""
-                markup += "<span foreground=\"\(ink)\"\(style)>\(escape(label(of: t)))</span>"
+                if let n = runCounts[ObjectIdentifier(t)] {
+                    // The first of several tabs of one system says how many there are, behind its label.
+                    let count = "<span foreground=\"\(theme.hint.hex)\"> ×\(n)</span>"
+                    if let l = place(t.url).label {
+                        markup += "<span foreground=\"\(ink)\"\(style)>\(escape(l))</span>" + count
+                            + "<span foreground=\"\(ink)\"\(style)>  \(escape(t.title))</span>"
+                    } else {
+                        markup += "<span foreground=\"\(ink)\"\(style)>\(escape(label(of: t)))</span>" + count
+                    }
+                } else {
+                    markup += "<span foreground=\"\(ink)\"\(style)>\(escape(label(of: t)))</span>"
+                }
                 if let st = jira, let look { markup += "  <span foreground=\"\(look.color)\" size=\"85%\">\(escape(st.name))</span>" }
                 gtk_label_set_markup(OpaquePointer(l), markup)
                 gtk_label_set_xalign(OpaquePointer(l), 0)

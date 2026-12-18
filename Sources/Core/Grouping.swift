@@ -129,6 +129,28 @@ enum Grouping {
     /// `rank` puts the systems of a group in the order of their environment (`environmentRank`):
     /// local ones first, then test, then live. Only kinds that have a rank move, and only among
     /// the places such kinds had; Jira issues and pages without a mark stay where they were.
+    /// Tabs of one kind next to each other in a list (the same rule label or host, in the same
+    /// environment): for the first of each run of two or more, its index and the run's length.
+    /// `key` gives nil for a tab that counts alone, such as a Jira issue.
+    static func runs<T>(_ list: [T], key: (T) -> String?) -> [Int: Int] {
+        var out: [Int: Int] = [:]
+        var i = 0
+        while i < list.count {
+            var j = i + 1
+            if let k = key(list[i]) {
+                while j < list.count, key(list[j]) == k { j += 1 }
+                if j - i > 1 { out[i] = j - i }
+            }
+            i = j
+        }
+        return out
+    }
+
+    /// The key `runs` counts a tab by: its kind and its environments; none for a Jira issue.
+    static func runKey(kind: String, environments: [String]) -> String? {
+        kind.isEmpty || kind == "jira" ? nil : kind + "|" + environments.joined(separator: ",")
+    }
+
     static func clustered<T>(_ list: [T], kind: (T) -> String, rank: (T) -> Int? = { _ in nil }) -> [T] {
         guard list.count > 2 else { return list }
         var order: [String] = []
@@ -138,7 +160,13 @@ enum Grouping {
             if byKind[k] == nil { order.append(k) }
             byKind[k, default: []].append(t)
         }
-        guard order.count > 1 else { return list }
+        // Inside one system, too, local, test, live, so the tabs of one environment are next to
+        // each other; tabs without an environment go last. Otherwise the order stays.
+        for (k, ts) in byKind where ts.count > 1 {
+            byKind[k] = ts.enumerated().map { ($0.offset, rank($0.element) ?? 3, $0.element) }
+                .sorted { ($0.1, $0.0) < ($1.1, $1.0) }.map { $0.2 }
+        }
+        guard order.count > 1 else { return order.flatMap { byKind[$0] ?? [] } }
         let ranks = order.map { byKind[$0]?.first.flatMap(rank) }
         let places = ranks.indices.filter { ranks[$0] != nil }
         // Stable: kinds of the same environment keep the order they had.

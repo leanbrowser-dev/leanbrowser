@@ -1836,6 +1836,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// Pages that are open in more than one tab; their rows carry a sign.
     private var twice: Set<String> = []
+    /// The first tab of a run of tabs of one system, and how many the run has.
+    private var runCounts: [ObjectIdentifier: Int] = [:]
     /// The tab the sidebar last scrolled to; it scrolls again only when another one is current.
     private weak var revealedTab: Tab?
 
@@ -1881,6 +1883,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             groups.append(list)
         }
         for g in found { add(g.place.name, g.place.color, g.tabs) }
+        // Tabs of one system in a row (one label or host, one environment): the first says how many.
+        runCounts = [:]
+        for g in found {
+            let list = g.tabs
+            for (i, n) in Grouping.runs(list, key: { t in
+                Grouping.runKey(kind: kind(of: t, at: listedURL(t)), environments: environments(listedURL(t)).map(\.name))
+            }) { runCounts[ObjectIdentifier(list[i])] = n }
+        }
         suppressSelection = true
         sidebar.reloadData()
         // One tooltip area per row, asked for its text when it is shown: a tooltip set on the
@@ -2075,7 +2085,22 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             let ink = tab.unseen ? theme.accent : live ? theme.foreground : Theme.suspended(theme.foreground, on: theme.sidebar)
             let font = tab.unseen ? NSFontManager.shared.convert(tabFont, toHaveTrait: .boldFontMask)
                 : live ? tabFont : Theme.italic(tabFont)
-            s.append(NSAttributedString(string: displayTitle(tab), attributes: [.foregroundColor: ink, .font: font]))
+            // The first of several tabs of one system says how many there are, behind its label.
+            if let n = runCounts[ObjectIdentifier(tab)] {
+                let count = NSAttributedString(string: " ×\(n)", attributes: [.foregroundColor: theme.hint, .font: tabFont])
+                if let label = placement(tab.url).label, !label.isEmpty {
+                    s.append(NSAttributedString(string: label, attributes: [.foregroundColor: ink, .font: font]))
+                    s.append(count)
+                    if tab.title != tab.url {
+                        s.append(NSAttributedString(string: " · " + tab.title, attributes: [.foregroundColor: ink, .font: font]))
+                    }
+                } else {
+                    s.append(NSAttributedString(string: displayTitle(tab), attributes: [.foregroundColor: ink, .font: font]))
+                    s.append(count)
+                }
+            } else {
+                s.append(NSAttributedString(string: displayTitle(tab), attributes: [.foregroundColor: ink, .font: font]))
+            }
             if let st = jira {
                 s.append(NSAttributedString(string: "  " + st.name, attributes: [
                     .foregroundColor: look?.color ?? st.color, .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold)]))
