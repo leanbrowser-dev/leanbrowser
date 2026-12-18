@@ -49,6 +49,26 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     private var buildingPage = ""
     private var foundPages: [String] = []
 
+    private let commandTable = NSTableView()
+    private var commandRows: [CommandRow] = []
+    private var allCommandRows: [CommandRow] = []
+    private let commandSearch = NSSearchField()
+
+    /// One command with all names that do the same, what it does, and whether it is the user's own.
+    private struct CommandRow {
+        var names: String
+        var does: String
+        var own: Bool
+    }
+
+    /// What can follow a command that takes words.
+    private static let commandArguments: [String: String] = [
+        "open": "address or search", "openNewTab": "address or search", "jiraSearch": "text, @me, @name",
+        "confluenceSearch": "text", "bookmark": "keywords", "bookmarks": "text", "filterTabs": "words, many, open, done",
+        "closeDuplicates": "ws", "workspace": "name or number", "renameWorkspace": "name", "moveToWorkspace": "name",
+        "moveAllToWorkspace": "name", "clearCache": "all, cookies", "extensionPopup": "extension name"
+    ]
+
     private struct KeyRow {
         var action: String?      // nil: fixed shortcut, shown read-only
         var title: String
@@ -392,25 +412,27 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
 
         w.search = { [weak self, weak w] in
             guard let self else { return false }
-            let onKeys = self.pages?.selectedTabViewItem?.label == "Keys"
-            return w?.makeFirstResponder(onKeys ? self.keySearch : self.settingSearch) ?? false
+            let page = self.pages?.selectedTabViewItem?.label
+            let field = page == "Keys" ? self.keySearch : page == "Commands" ? self.commandSearch : self.settingSearch
+            return w?.makeFirstResponder(field) ?? false
         }
         let tabs = NSTabView()
         pages = tabs
         settingRows = []
         let makers: [(String, () -> NSView)] = [
             ("General", { self.general(c) }), ("Tabs", { self.tabsPage(c) }), ("Style", { self.style(c) }),
-            ("Keys", { self.keysPage() }), ("Odd", { self.odd(c) })
+            ("Keys", { self.keysPage() }), ("Commands", { self.commandsPage(c) }), ("Odd", { self.odd(c) })
         ]
         for (title, make) in makers {
             buildingPage = title
             let item = NSTabViewItem()
             item.label = title
             // The Keys page scrolls its own table; the others scroll as a whole.
-            item.view = title == "Keys" ? make() : scrollable(make())
+            item.view = title == "Keys" || title == "Commands" ? make() : scrollable(make())
             tabs.addTabViewItem(item)
         }
         settingRows.append(("Keys", "keys shortcuts bindings key sequence", []))
+        settingRows.append(("Commands", "commands colon command line ex", []))
         settingSearch.stringValue = ""
         settingSearch.placeholderString = "Search settings"
         settingSearch.delegate = self
@@ -650,6 +672,100 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         return box
     }
 
+    // MARK: commands page
+
+    /// The commands of the config, defaults and own ones: one row per thing they do, with every
+    /// name for it, sorted by the first name.
+    private func loadCommandRows(_ c: Config) {
+        var names: [String: [String]] = [:]
+        for (name, spec) in c.commands { names[spec, default: []].append(name) }
+        allCommandRows = names.map { spec, list in
+            let sorted = list.sorted { ($0.count, $0) < ($1.count, $1) }
+            var does = spec
+            if let (action, fixed) = Config.commandAction(spec) {
+                does = Settings.actionTitles[action.rawValue] ?? action.rawValue
+                if !fixed.isEmpty { does += ": " + fixed }
+                else if let words = Settings.commandArguments[action.rawValue] { does += "  [" + words + "]" }
+            }
+            let own = sorted.contains { Config.defaultCommands[$0] != spec }
+            return CommandRow(names: sorted.map { ":" + $0 }.joined(separator: " "), does: does, own: own)
+        }.sorted { $0.names < $1.names }
+        filterCommands()
+    }
+
+    /// Every word has to match a name (with or without the colon) or what the command does.
+    private func filterCommands() {
+        let tokens = commandSearch.stringValue.lowercased().split(separator: " ")
+            .map { $0.hasPrefix(":") ? String($0.dropFirst()) : String($0) }.filter { !$0.isEmpty }
+        commandRows = tokens.isEmpty ? allCommandRows : allCommandRows.filter { r in
+            let text = (r.names + " " + r.does).lowercased()
+            return tokens.allSatisfy { text.contains($0) }
+        }
+        commandTable.reloadData()
+    }
+
+    private func commandsPage(_ c: Config) -> NSView {
+        commandSearch.stringValue = ""
+        for (id, title, width) in [("n", "Command", 230.0), ("d", "Does", 320.0)] where commandTable.tableColumns.count < 2 {
+            let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
+            col.title = title
+            col.width = width
+            commandTable.addTableColumn(col)
+        }
+        commandTable.rowHeight = 24
+        commandTable.dataSource = self
+        commandTable.delegate = self
+        commandTable.style = .plain
+        commandTable.selectionHighlightStyle = .none
+        commandTable.usesAlternatingRowBackgroundColors = true
+        let scroll = NSScrollView()
+        scroll.documentView = commandTable
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        let hint = note("Type : in normal mode, then the command; words in brackets can follow it. Every action also works "
+            + "under its own name (:foldAll). Own commands go into \"commands\" in the config file (Cmd+Opt+,); "
+            + "their rows are in the accent colour.")
+        commandSearch.placeholderString = "Search commands"
+        commandSearch.delegate = self
+        let stack = NSStackView(views: [commandSearch, scroll, hint])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let box = NSView()
+        box.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: box.topAnchor, constant: 14),
+            stack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -16),
+            stack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -14),
+            commandSearch.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 280)
+        ])
+        loadCommandRows(c)
+        return box
+    }
+
+    private func commandCell(_ column: NSTableColumn?, _ row: Int) -> NSView? {
+        let r = commandRows[row]
+        let cell = NSTableCellView()
+        let names = column?.identifier.rawValue == "n"
+        let field = NSTextField(labelWithString: names ? r.names : r.does)
+        if names { field.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) }
+        if r.own { field.textColor = .controlAccentColor }
+        field.toolTip = names ? r.names : r.does
+        field.lineBreakMode = .byTruncatingTail
+        field.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(field)
+        NSLayoutConstraint.activate([
+            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
+            field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+            field.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return cell
+    }
+
     @objc private func keyEdited(_ sender: NSTextField) {
         let row = keyTable.row(for: sender)
         guard row >= 0, row < keyRows.count, let action = keyRows[row].action else { return }
@@ -848,15 +964,19 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     func controlTextDidChange(_ obj: Notification) {
         guard let field = obj.object as? NSSearchField else { return }
         if field === keySearch { filterKeys(); return }
+        if field === commandSearch { filterCommands(); return }
         if field === settingSearch { searchSettings(); return }
         filter(field.stringValue)
         syncTheme()
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { tableView === keyTable ? keyRows.count : themes.count }
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        tableView === keyTable ? keyRows.count : tableView === commandTable ? commandRows.count : themes.count
+    }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         if tableView === keyTable { return keyCell(tableColumn, row) }
+        if tableView === commandTable { return commandCell(tableColumn, row) }
         let name = themes[row]
         let cell = NSTableCellView()
         let label = NSTextField(labelWithString: name)
