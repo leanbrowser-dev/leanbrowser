@@ -2020,7 +2020,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byTruncatingMiddle
         let font = status.font ?? NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        let base: [NSAttributedString.Key: Any] = [.foregroundColor: theme.dim, .font: font, .paragraphStyle: para]
+        // The text colour of the tabs: the theme's dim colour was hard to read in the small font.
+        let base: [NSAttributedString.Key: Any] = [.foregroundColor: theme.foreground, .font: font, .paragraphStyle: para]
         // The mode as a filled block, as Vim status lines show it: the colour tells the mode
         // from the corner of the eye.
         let fill = mode == .normal ? theme.insert : mode == .insert ? theme.accent : theme.hint

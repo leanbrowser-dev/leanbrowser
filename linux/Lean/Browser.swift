@@ -511,7 +511,7 @@ final class Browser {
         list.sidebar row.group:hover { background: none; }
         scrollbar { background: none; border: none; }
         scrollbar slider { background: \(t.dim.hex); opacity: 0.5; min-width: 4px; min-height: 4px; border-radius: 2px; }
-        .status { background: \(chrome(t.background.blend(t.sidebar, 0.6))); color: \(t.dim.hex); padding: 3px 0;
+        .status { background: \(chrome(t.background.blend(t.sidebar, 0.6))); color: \(t.foreground.hex); padding: 3px 0;
                   font-family: monospace; font-size: \(max(9, size - 1.5))px; }
         searchentry.find { background: \(t.sidebar.hex); color: \(t.foreground.hex); border: none; border-radius: 0;
                            box-shadow: none; padding: 4px 8px; font-size: \(size)px; }
