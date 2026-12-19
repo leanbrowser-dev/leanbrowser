@@ -659,8 +659,8 @@ final class Browser {
             if tab === self.current { self.updateStatus(); self.updateFrame() }
         }
         // A page that cannot be loaded gets Lean's error page, as on the Mac, in place of WebKit's.
-        onLoadFailed(v) { [weak tab] event, failing, error in
-            guard let tab, let view = tab.view, let error, event == WEBKIT_LOAD_STARTED.rawValue else { return false }
+        onLoadFailed(v) { [weak self, weak tab] event, failing, error in
+            guard let self, let tab, let view = tab.view, let error, event == WEBKIT_LOAD_STARTED.rawValue else { return false }
             let e = error.pointee
             // Cancelled (another load took its place) or turned into a download: not a failure.
             if e.domain == webkit_network_error_quark(), e.code == Int32(WEBKIT_NETWORK_ERROR_CANCELLED.rawValue) { return false }
@@ -672,7 +672,9 @@ final class Browser {
                 tab.url = url
             }
             let reason = e.message.map { String(cString: $0) } ?? "The page could not be loaded."
-            webkit_web_view_load_alternate_html(P(view), ErrorPage.html(reason: reason, url: url), url, url)
+            let page = ErrorPage.html(kind: Self.errorKind(e), reason: reason, url: url, theme: self.theme,
+                                      config: self.config, canGoBack: webkit_web_view_can_go_back(P(view)) != 0)
+            webkit_web_view_load_alternate_html(P(view), page, url, url)
             return true
         }
         on1(v, "notify::is-loading") { [weak self, weak tab] _ in
@@ -746,6 +748,24 @@ final class Browser {
         tab.history = nil
         if history?.restore(into: v) != true { webkit_web_view_load_uri(P(v), tab.url) }
         return v
+    }
+
+    /// What the error page says went wrong. WebKitGTK passes on the error of GLib's resolver,
+    /// sockets or TLS.
+    private static func errorKind(_ e: GError) -> ErrorPage.Kind {
+        let code = e.code
+        if e.domain == g_resolver_error_quark() {
+            return code == Int32(G_RESOLVER_ERROR_TEMPORARY_FAILURE.rawValue) ? .offline : .noHost
+        }
+        if e.domain == g_tls_error_quark() { return .insecure }
+        guard e.domain == g_io_error_quark() else { return .other }
+        switch code {
+        case Int32(G_IO_ERROR_CONNECTION_REFUSED.rawValue): return .refused
+        case Int32(G_IO_ERROR_TIMED_OUT.rawValue): return .timedOut
+        case Int32(G_IO_ERROR_NETWORK_UNREACHABLE.rawValue), Int32(G_IO_ERROR_HOST_UNREACHABLE.rawValue): return .offline
+        case Int32(G_IO_ERROR_CONNECTION_CLOSED.rawValue), Int32(G_IO_ERROR_BROKEN_PIPE.rawValue): return .lost
+        default: return .other
+        }
     }
 
     /// Keeps at most `liveTabs` web views; the ones not seen longest go first. As on the Mac, every

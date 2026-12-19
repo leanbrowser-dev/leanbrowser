@@ -4536,7 +4536,24 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             tab.failedURL = failing
             tab.url = failing
         }
-        webView.loadHTMLString(ErrorPage.html(reason: e.localizedDescription, url: failing), baseURL: URL(string: failing))
+        let page = ErrorPage.html(kind: errorKind(e), reason: e.localizedDescription, url: failing,
+                                  theme: theme.colors, config: config, canGoBack: webView.canGoBack)
+        webView.loadHTMLString(page, baseURL: URL(string: failing))
+    }
+
+    /// What the error page says went wrong.
+    private func errorKind(_ e: NSError) -> ErrorPage.Kind {
+        guard e.domain == NSURLErrorDomain else { return .other }
+        switch e.code {
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: return .noHost
+        case NSURLErrorCannotConnectToHost: return .refused
+        case NSURLErrorTimedOut: return .timedOut
+        case NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff: return .offline
+        case NSURLErrorNetworkConnectionLost: return .lost
+        // -1200 and the certificate errors down to -1206
+        case NSURLErrorClientCertificateRequired...NSURLErrorSecureConnectionFailed: return .insecure
+        default: return .other
+        }
     }
 
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,

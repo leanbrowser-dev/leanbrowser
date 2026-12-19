@@ -15,6 +15,8 @@ struct Theme {
     var isDark: Bool
     /// Background, foreground and the six palette colours; shown as a preview in the settings.
     var swatch: [NSColor] = []
+    /// The colours as they were derived, for pages Lean draws itself (the error page).
+    var colors: ThemeColors
 
     /// Gruvbox Material Dark, used when the theme file cannot be found.
     static let fallback = Theme(ThemeColors.fallback)
@@ -31,6 +33,7 @@ struct Theme {
         selection = ns(c.selection)
         isDark = c.isDark
         swatch = c.swatch.map(ns)
+        colors = c
     }
 
     static var directories: [URL] { ThemeFile.directories }

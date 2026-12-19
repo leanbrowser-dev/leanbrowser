@@ -458,6 +458,11 @@ extension Config {
             let isIp = name.allSatisfy { $0.isNumber || $0 == "." }
             return ((name == "localhost" || isIp) ? "http://" : "https://") + text
         }
+        return searchAddress(for: text)
+    }
+
+    /// The address of a search for `text` with `searchUrl`.
+    func searchAddress(for text: String) -> String {
         let q = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
             .replacingOccurrences(of: "&", with: "%26").replacingOccurrences(of: "+", with: "%2B") ?? text
         return searchUrl.replacingOccurrences(of: "%s", with: q)

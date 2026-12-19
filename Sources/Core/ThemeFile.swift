@@ -51,6 +51,8 @@ struct ThemeColors {
     /// Fill of the HINT badge in the status line.
     var hint: RGB
     var selection: RGB
+    /// Red (palette 1): what went wrong, as on the error page.
+    var error: RGB
     var isDark: Bool
     /// Background, foreground and the six palette colours; shown as a preview in the settings.
     var swatch: [RGB]
@@ -58,7 +60,7 @@ struct ThemeColors {
     /// Gruvbox Material Dark, used when the theme file cannot be found.
     static let fallback = ThemeColors(values: [
         "background": "#282828", "foreground": "#d4be98", "selection-background": "#45403d",
-        "2": "#a9b665", "4": "#7daea3", "8": "#928374"
+        "1": "#ea6962", "2": "#a9b665", "4": "#7daea3", "8": "#928374"
     ])
 
     /// - Parameter values: Ghostty keys (`background`, `foreground`, `selection-background`) and palette
@@ -75,6 +77,7 @@ struct ThemeColors {
         accent = color("4") ?? fg
         insert = color("2") ?? fg
         hint = color("3") ?? accent
+        error = color("1") ?? RGB(hex: "#cc241d")!
         var sel = color("selection-background") ?? bg.blend(fg, 0.2)
         // Some themes use the foreground as selection colour, which would hide the text.
         if abs(sel.luminance - fg.luminance) < 0.15 { sel = bg.blend(fg, 0.2) }

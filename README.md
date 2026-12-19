@@ -372,8 +372,11 @@ by hand and stays there, for pages with keyboard shortcuts of their own; on the 
 (spreadsheets, online Office, WhatsApp) only `i` switches to it. In insert mode only `Esc`,
 Ctrl+Tab and the menu shortcuts are Lean's. The status line shows the mode as a filled block in
 theme colours: green (palette 2) for NORMAL, blue (4) for INSERT, yellow (3) for HINT and VISUAL.
-A page that cannot be loaded is replaced by a short error page. The tab keeps the address that
-failed, so it can be edited (`ge`, or right arrow in the palette), and `r` loads it again.
+A page that cannot be loaded is replaced by Lean's error page, written like a compiler's message
+in the theme's colours and Ghostty's font: what went wrong (no such server, connection refused,
+timed out, offline, connection lost, certificate not valid), the address with the part at fault
+marked, a search link when the server does not exist, and the keys that help. The tab keeps the
+address that failed, so it can be edited (`ge`, or right arrow in the palette), and `r` loads it again.
 In the palette: `<C-j>`/`<C-k>` or `<C-n>`/`<C-p>` move, `Enter` picks, `Esc` closes. Right arrow
 at the end of the text, or `<C-y>`, puts the highlighted row's address into the field for editing.
 Clicking a group header folds it. Clicking the status line opens the URL for editing.
