@@ -3115,7 +3115,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             self.markMatches()
             wv.find(query, configuration: WKFindConfiguration()) { [weak self] result in
                 if let self, generation == self.findGeneration { self.findFound = result.matchFound }
-                if result.matchFound { wv.evaluateJavaScript(Browser.unshift) }
+                if result.matchFound { wv.evaluateJavaScript(Browser.unshift, in: nil, in: .defaultClient) }
             }
         }
     }
@@ -3130,7 +3130,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         js(Browser.selectable(true) + "0") { [weak self] _ in
             self?.markMatches()
             wv.find(query, configuration: c) { [weak self] result in
-                if !result.matchFound { self?.flash("not found: " + query) } else { wv.evaluateJavaScript(Browser.unshift) }
+                if !result.matchFound {
+                    self?.flash("not found: " + query)
+                } else {
+                    wv.evaluateJavaScript(Browser.unshift, in: nil, in: .defaultClient)
+                }
             }
         }
     }
