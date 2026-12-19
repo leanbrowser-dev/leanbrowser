@@ -26,25 +26,43 @@ fi
 
 listen=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '$1=="Lean" {print $9}' | sort -u | tr '\n' ' ')
 if [ -n "$listen" ]; then
-    case "$listen" in
-        *"*:"*|*"0.0.0.0"*) flag "Lean listens on a non-loopback address: $listen" ;;
-        *) note "MCP listener" "$listen" ;;
-    esac
+    # Only this computer may reach it: anything but 127.0.0.1 and [::1] is open to a network,
+    # the wildcards (*, 0.0.0.0, [::]) and a single LAN address alike.
+    open=""
+    set -f
+    for address in $listen; do
+        case "$address" in 127.0.0.1:*|"[::1]:"*) ;; *) open="$open $address" ;; esac
+    done
+    set +f
+    if [ -n "$open" ]; then
+        flag "Lean listens beyond this computer:$open"
+    else
+        note "MCP listener" "$listen"
+    fi
 else
     note "MCP listener" "Lean not running or MCP off"
 fi
 
 if [ -f Lean.app/Contents/MacOS/Lean ]; then
-    newest=$(ls -t Sources/Lean/*.swift | head -1)
-    [ "$newest" -nt Lean.app/Contents/MacOS/Lean ] && flag "Lean.app is older than $newest; run ./build.sh"
+    # Everything compiled into the app: both Swift folders, the shared page scripts and keys.
+    newer=$(find Sources shared Package.swift -type f \( -name '*.swift' -o -name '*.js' -o -name '*.json' \) \
+        ! -name '*.generated.swift' -newer Lean.app/Contents/MacOS/Lean 2>/dev/null | head -1)
+    [ -n "$newer" ] && flag "Lean.app is older than $newer; run ./build.sh"
     note "Lean.app built" "$(stat -f '%Sm' -t '%Y-%m-%d %H:%M' Lean.app/Contents/MacOS/Lean)"
 fi
 
-# The hook folder may be set relative to the repository or as a full path; both count.
-hooks=$(git config core.hooksPath 2>/dev/null)
-case "$hooks" in /*) ;; ?*) hooks="$PWD/$hooks" ;; esac
-if [ -n "$hooks" ] && [ "$(cd "$hooks" 2>/dev/null && pwd -P)" = "$(pwd -P)/scripts/hooks" ]; then
-    note "Secret scan" "pre-commit hook active"
+# The hook folder as git reads it: `~` expanded, a relative path taken from the top of the work
+# tree. It counts when its pre-commit is this repository's (also from another checkout, such as
+# the main one for a worktree) and git can run it. /bin/pwd gives the case as stored on disk.
+hooks=$(git config --type=path core.hooksPath 2>/dev/null)
+case "$hooks" in /*|"") ;; *) hooks="$(git rev-parse --show-toplevel)/$hooks" ;; esac
+used=$([ -n "$hooks" ] && cd -P "$hooks" 2>/dev/null && /bin/pwd -P)
+if [ -n "$used" ] && cmp -s "$used/pre-commit" scripts/hooks/pre-commit; then
+    if [ -x "$used/pre-commit" ]; then
+        note "Secret scan" "pre-commit hook active"
+    else
+        flag "secret scan is off: git skips $used/pre-commit, which cannot be run; run: chmod +x $used/pre-commit"
+    fi
 else
     flag "secret scan is off; run: git config core.hooksPath scripts/hooks"
 fi
