@@ -65,8 +65,8 @@ enum ErrorPage {
             search = "<p class=\"go\">&rarr; <a class=\"s\" href=\"\(esc(config.searchAddress(for: at.name)))\">Search for \(name)</a>"
                 + (engine.isEmpty ? "" : " <span>on \(esc(engine))</span>") + "</p>"
         }
-        var keys: [(Action, String)] = [(.reload, "retry"), (.editUrl, "edit address")]
-        keys.append(canGoBack ? (.back, "go back") : (.closeTab, "close tab"))
+        // Editing the address is left out: Cmd+L (Ctrl+L) does it, as in every browser.
+        let keys: [(Action, String)] = [(.reload, "retry"), canGoBack ? (.back, "go back") : (.closeTab, "close tab")]
         let footer = keys.compactMap { action, label in
             key(action, in: config.keys).map { "<span><kbd>\(esc($0))</kbd>\(label)</span>" }
         }.joined()
