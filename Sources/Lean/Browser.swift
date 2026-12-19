@@ -33,6 +33,8 @@ final class Tab {
     /// Address that could not be loaded while the error page stands in for it. The web view
     /// reports "about:blank" then; this is what the user typed and wants to edit or retry.
     var failedURL: String?
+    /// HTTP status of the page's last response; a bare error page (404 and the like) gives way to Lean's.
+    var httpStatus: Int?
     var observers: [NSKeyValueObservation] = []
     /// Frames of the page that play something with sound, by the id their script reports.
     var playing: [String: WKFrameInfo] = [:]
@@ -4513,6 +4515,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         let disposition = (response.response as? HTTPURLResponse)?
             .value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
         let attachment = disposition.trimmingCharacters(in: .whitespaces).hasPrefix("attachment")
+        if response.isForMainFrame, let tab = tab(for: webView) {
+            tab.httpStatus = (response.response as? HTTPURLResponse)?.statusCode
+        }
         decisionHandler(attachment || !response.canShowMIMEType ? .download : .allow)
     }
 
@@ -4525,8 +4530,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let t = tab(for: webView) else { return }
         // The status request needs the loaded Jira page, so ask again once it is there.
-        if let t = tab(for: webView) { updateJira(t, force: true) }
+        updateJira(t, force: true)
+        if let status = t.httpStatus, status >= 400, let url = webView.url?.absoluteString {
+            let script = ErrorPage.replaceScript(status: status, url: url, theme: theme.colors, config: config,
+                                                 canGoBack: webView.canGoBack)
+            webView.evaluateJavaScript(script, in: nil, in: .defaultClient)
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

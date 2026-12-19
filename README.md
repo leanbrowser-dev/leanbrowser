@@ -377,6 +377,10 @@ in the theme's colours and Ghostty's font: what went wrong (no such server, conn
 timed out, offline, connection lost, certificate not valid), the address with the part at fault
 marked, a search link when the server does not exist, and the keys that help. The tab keeps the
 address that failed, so it can be edited (`ge`, or right arrow in the palette), and `r` loads it again.
+A bare error page a server sends (404, 500 and the like as plain text, such as nginx's or an empty
+one) gets the same treatment: the path or the server marked, links to the site's front page and a
+search of the site for the words in the path, `gu` to go up, and the server's text as a note. A
+site's own designed error page stays as it is.
 In the palette: `<C-j>`/`<C-k>` or `<C-n>`/`<C-p>` move, `Enter` picks, `Esc` closes. Right arrow
 at the end of the text, or `<C-y>`, puts the highlighted row's address into the field for editing.
 Clicking a group header folds it. Clicking the status line opens the URL for editing.

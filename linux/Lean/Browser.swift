@@ -682,6 +682,7 @@ final class Browser {
             tab.loading = webkit_web_view_is_loading(P(view)) != 0
             // The status is asked from the issue's page, so only once that page is there.
             if !tab.loading, tab.jiraKey != nil { self.updateJira(tab, force: true) }
+            if !tab.loading { self.replaceBareError(view) }
             self.refresh()
             if tab === self.current { self.updateProgress() }
         }
@@ -748,6 +749,17 @@ final class Browser {
         tab.history = nil
         if history?.restore(into: v) != true { webkit_web_view_load_uri(P(v), tab.url) }
         return v
+    }
+
+    /// A bare error page a server sent (404 and the like) gives way to Lean's, as on the Mac.
+    private func replaceBareError(_ view: Widget) {
+        guard let resource = webkit_web_view_get_main_resource(P(view)),
+              let response = webkit_web_resource_get_response(resource),
+              let uri = webkit_web_view_get_uri(P(view)) else { return }
+        let status = Int(webkit_uri_response_get_status_code(response))
+        guard status >= 400 else { return }
+        evaluate(view, ErrorPage.replaceScript(status: status, url: String(cString: uri), theme: theme, config: config,
+                                               canGoBack: webkit_web_view_can_go_back(P(view)) != 0))
     }
 
     /// What the error page says went wrong. WebKitGTK passes on the error of GLib's resolver,
