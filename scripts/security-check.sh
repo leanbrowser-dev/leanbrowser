@@ -40,7 +40,10 @@ if [ -f Lean.app/Contents/MacOS/Lean ]; then
     note "Lean.app built" "$(stat -f '%Sm' -t '%Y-%m-%d %H:%M' Lean.app/Contents/MacOS/Lean)"
 fi
 
-if [ "$(git config core.hooksPath 2>/dev/null)" = "scripts/hooks" ]; then
+# The hook folder may be set relative to the repository or as a full path; both count.
+hooks=$(git config core.hooksPath 2>/dev/null)
+case "$hooks" in /*) ;; ?*) hooks="$PWD/$hooks" ;; esac
+if [ -n "$hooks" ] && [ "$(cd "$hooks" 2>/dev/null && pwd -P)" = "$(pwd -P)/scripts/hooks" ]; then
     note "Secret scan" "pre-commit hook active"
 else
     flag "secret scan is off; run: git config core.hooksPath scripts/hooks"
