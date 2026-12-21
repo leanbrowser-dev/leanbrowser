@@ -1031,7 +1031,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.interactionState = tab.failedURL == nil ? wv.interactionState : nil
         if let u = wv.url?.absoluteString { tab.took(u) }
         tab.observers = []
-        take(wv)
+        drop(wv)
         tab.webView = nil
         tab.keptAlive = nil
         tab.waitingSince = nil
@@ -1392,7 +1392,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             extensions { $0.closed(tab) }
             remember(tab)
             tab.observers = []
-            if let wv = tab.webView { take(wv) }
+            if let wv = tab.webView { drop(wv) }
             tab.webView = nil
             workspaces[w].tabs.removeAll { $0 === tab }
             // The saved splits name tabs by position, which has shifted.
@@ -1407,7 +1407,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let pane = panes.first(where: { $0.tab === tab }), pane !== focused { closePane(pane) }
         let next = neighbour(of: tab)
         tab.observers = []
-        if let wv = tab.webView { take(wv) }
+        if let wv = tab.webView { drop(wv) }
         tab.webView = nil
         tabs.remove(at: i)
         if tab === current {
@@ -3188,7 +3188,59 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
            insp.responds(to: Selector(("close"))), insp.value(forKey: "isVisible") as? Bool == true {
             insp.perform(Selector(("close")))
         }
+        if wv.fullscreenState == .notInFullscreen {
+            wv.removeFromSuperview()
+        } else {
+            settleAfterFullscreen(wv, leave: true)
+        }
+    }
+
+    /// Takes the web view of a closed or suspended tab off screen for good. Its sound stops at
+    /// once, also when WebKit still needs the view to leave fullscreen.
+    private func drop(_ wv: WKWebView) {
+        wv.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        take(wv)
+    }
+
+    /// Web views in fullscreen that Lean wants somewhere else, until WebKit is done with them.
+    private var settling: [ObjectIdentifier: NSKeyValueObservation] = [:]
+
+    /// While a page is in fullscreen its web view belongs to WebKit: it is in a window of WebKit's,
+    /// and goes back to where it was before when fullscreen ends. Moved or released before that,
+    /// it came back after its tab was closed and played on unseen, or WebKit crashed Lean. So Lean
+    /// waits for the end (and with `leave` asks for it), then puts the view where it belongs.
+    private func settleAfterFullscreen(_ wv: WKWebView, leave: Bool) {
+        // Not while it is still entering: WebKit would drop that halfway and crash later, when the
+        // view is released. The observer asks once it is in.
+        if leave, wv.fullscreenState == .inFullscreen { wv.closeAllMediaPresentations(completionHandler: nil) }
+        let id = ObjectIdentifier(wv)
+        guard leave || settling[id] == nil else { return }
+        // The closure holds the web view on purpose: a closed tab no longer does.
+        settling[id] = wv.observe(\.fullscreenState) { [weak self] _, _ in
+            // Not from within WebKit's own change of state.
+            DispatchQueue.main.async {
+                guard let self, self.settling[id] != nil else { return }
+                switch wv.fullscreenState {
+                case .notInFullscreen:
+                    self.settling[id] = nil
+                    self.settle(wv)
+                case .inFullscreen where leave:
+                    wv.closeAllMediaPresentations(completionHandler: nil)
+                default: break
+                }
+            }
+        }
+    }
+
+    /// Puts a web view that came out of fullscreen where its tab is now: into its pane, or off screen.
+    private func settle(_ wv: WKWebView) {
+        let tab = tab(for: wv)
+        if let tab, let pane = panes.first(where: { $0.tab === tab }) {
+            show(tab, in: pane)
+            return
+        }
         wv.removeFromSuperview()
+        if let tab { updateKeepAlive(tab) }
     }
 
     private func inspector(_ command: String) {
@@ -3858,8 +3910,12 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         pane.tab = tab
         if tab.webView == nil { wake(tab) }
         if let wv = tab.webView, wv.superview !== pane {
-            wv.frame = pane.bounds
-            pane.addSubview(wv)
+            if wv.fullscreenState == .notInFullscreen {
+                wv.frame = pane.bounds
+                pane.addSubview(wv)
+            } else {
+                settleAfterFullscreen(wv, leave: false)
+            }
         }
         if pane.subviews.count == 1 { pane.subviews[0].frame = pane.bounds }
     }
