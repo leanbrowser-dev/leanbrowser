@@ -256,7 +256,8 @@ extension Browser {
         if tabs.isEmpty {
             select(newTab(url: config.homepage))
         } else if let layout = next.layout, restoreLayout(layout) {
-            // The splits are back, with their tabs.
+            // The splits are back, with their tabs. A tab moved here since is in none of them.
+            if tabs.indices.contains(next.current), !panes.isVisible(tabs[next.current]) { select(tabs[next.current]) }
         } else {
             select(tabs[max(0, min(tabs.count - 1, next.current))])
         }

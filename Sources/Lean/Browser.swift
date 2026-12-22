@@ -1413,10 +1413,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             tab.observers = []
             if let wv = tab.webView { drop(wv, hangs: tab.unresponsive) }
             tab.webView = nil
-            workspaces[w].tabs.removeAll { $0 === tab }
-            // The saved splits name tabs by position, which has shifted.
-            workspaces[w].layout = nil
-            workspaces[w].current = 0
+            takeOut(tab, ofWorkspace: w)
             scheduleSave()
             return
         }
@@ -4308,7 +4305,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if tabs.isEmpty {
             select(newTab(url: config.homepage))
         } else if let layout = next.layout, restoreLayout(layout) {
-            // The splits are back, with their tabs.
+            // The splits are back, with their tabs. A tab moved here since is in none of them.
+            if tabs.indices.contains(next.current), !isVisible(tabs[next.current]) { select(tabs[next.current]) }
         } else {
             select(tabs[max(0, min(tabs.count - 1, next.current))])
         }
@@ -4322,10 +4320,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if !tabs.contains(where: { $0 === tab }),
            let i = workspaces.indices.first(where: { $0 != workspaceIndex && workspaces[$0].tabs.contains { $0 === tab } }) {
             if bring, panes.count > 1 {
-                workspaces[i].tabs.removeAll { $0 === tab }
-                // The saved splits name tabs by position, which has shifted.
-                workspaces[i].layout = nil
-                workspaces[i].current = 0
+                takeOut(tab, ofWorkspace: i)
                 tabs.append(tab)
                 select(tab)
                 flash("moved here from " + workspaces[i].name)
@@ -4335,6 +4330,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             switchWorkspace(to: i)
         }
         if tabs.contains(where: { $0 === tab }) { select(tab) }
+    }
+
+    /// Removes a tab from a workspace that is off screen; the one selected there stays selected.
+    private func takeOut(_ tab: Tab, ofWorkspace i: Int) {
+        guard let at = workspaces[i].tabs.firstIndex(where: { $0 === tab }) else { return }
+        workspaces[i].tabs.remove(at: at)
+        // The saved splits name tabs by position, which has shifted.
+        workspaces[i].layout = nil
+        if workspaces[i].current > at { workspaces[i].current -= 1 }
     }
 
     /// Moves a tab of the workspace on screen into another one, where it becomes the selected tab.
