@@ -3698,6 +3698,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.group = c.tab.group
         tab.kind = c.tab.kind
         tab.interactionState = c.state
+        if let u = c.tab.mediaURL, let t = c.tab.mediaTime, let d = c.tab.mediaDuration { tab.mediaPosition = (u, t, d) }
         if let name = c.tab.jiraStatus, let color = c.tab.jiraColor.flatMap({ NSColor(hex: $0) }) {
             tab.jiraStatus = (name, color)
         }
