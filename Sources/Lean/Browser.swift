@@ -1089,14 +1089,19 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// script does not see (a video inside a player's shadow root, as on joyn.at). Asked only
     /// when gm or gM is pressed, never in the background.
     private func playingByWebKit(_ done: @escaping ([Tab]) -> Void) {
-        let live = allTabs.filter { $0.webView != nil }
+        let live = allTabs.filter { $0.webView != nil && !$0.unresponsive }
         var found: [Tab] = []
         var left = live.count
         guard left > 0 else { done([]); return }
         func answered(_ t: Tab, _ yes: Bool) {
+            guard left > 0 else { return }
             if yes { found.append(t) }
             left -= 1
             if left == 0 { done(found) }
+        }
+        // A page that hangs never answers; the others do not wait for it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if left > 0 { left = 0; done(found) }
         }
         for t in live {
             t.webView?.requestMediaPlaybackState { state in
