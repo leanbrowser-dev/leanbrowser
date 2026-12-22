@@ -15,6 +15,8 @@ final class Tab {
     var view: Widget?
     /// When the tab was last on screen; the oldest live tabs are suspended first.
     var shown = Date.distantPast
+    /// When `suspendIdle` last found the tab on screen; `shown` is when it came there.
+    var seen = Date.distantPast
     /// Opened behind the current tab and not looked at yet. The sidebar sets its title apart, so
     /// it can be found wherever its group put it; the first look ends it.
     var unseen = false
@@ -865,7 +867,8 @@ final class Browser {
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in allTabs where t !== current && !panes.isVisible(t) && t.view != nil && !t.loading && t.shown < limit
+        for t in allTabs where panes.isVisible(t) { t.seen = Date() }
+        for t in allTabs where t !== current && !panes.isVisible(t) && t.view != nil && !t.loading && max(t.shown, t.seen) < limit
             && !config.keepsAlive(t.url) && t.playing.isEmpty && !t.paused {
             suspend(t, why: "not shown for \(config.autoSuspendMinutes) min (autoSuspendMinutes)")
             changed = true

@@ -10,6 +10,8 @@ final class Tab {
     var title: String
     var webView: WKWebView?
     var lastUsed = Date()
+    /// When `suspendIdle` last found the tab on screen; `lastUsed` is when it came there.
+    var seen = Date.distantPast
     /// When the tab was last in front; tabs opened behind and not looked at yet have none.
     var shown = Date.distantPast
     /// Opened behind the current tab and not looked at yet. The sidebar sets its title apart, so
@@ -712,7 +714,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func suspendIdle() {
         let limit = Date().addingTimeInterval(-Double(config.autoSuspendMinutes) * 60)
         var changed = false
-        for t in allTabs where !isVisible(t) && t.lastUsed < limit && t.playing.isEmpty && !config.keepsAlive(t.url) {
+        for t in allTabs where isVisible(t) { t.seen = Date() }
+        for t in allTabs where !isVisible(t) && max(t.lastUsed, t.seen) < limit && t.playing.isEmpty && !config.keepsAlive(t.url) {
             if let wv = t.webView, !wv.isLoading {
                 suspend(t, why: "not shown for \(config.autoSuspendMinutes) min (autoSuspendMinutes)")
                 changed = true
