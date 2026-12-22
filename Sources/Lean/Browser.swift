@@ -358,8 +358,6 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                                        forMainFrameOnly: true, in: .defaultClient))
         ucc.addUserScript(WKUserScript(source: Scripts.media, injectionTime: .atDocumentStart,
                                        forMainFrameOnly: false, in: .defaultClient))
-        ucc.addUserScript(WKUserScript(source: Scripts.atlassianLayers, injectionTime: .atDocumentStart,
-                                       forMainFrameOnly: true, in: .defaultClient))
         if config.skipsYouTubeAds {
             ucc.addUserScript(WKUserScript(source: Scripts.youtube, injectionTime: .atDocumentStart,
                                            forMainFrameOnly: false, in: .defaultClient))

@@ -333,8 +333,7 @@ final class Browser {
         webkit_user_content_manager_remove_all_scripts(P(ucm))
         var scripts = [(Scripts.focus, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES), (Scripts.page, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME),
                        ("window.__leanKey = \(Scripts.literal(mediaKey));", WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES),
-                       (Scripts.media, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES),
-                       (Scripts.atlassianLayers, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME)]
+                       (Scripts.media, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)]
         if config.skipsYouTubeAds { scripts.append((Scripts.youtube, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)) }
         if config.paintPages { scripts.append((paint(on: true), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES)) }
         for (source, frames) in scripts {

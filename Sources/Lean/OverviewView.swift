@@ -61,6 +61,8 @@ final class OverviewView: NSView, NSTextFieldDelegate {
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
+        // Since the macOS 14 SDK a view may draw outside its bounds, and the board fills all it is asked to.
+        board.clipsToBounds = true
         board.onClick = { [weak self] id, count in
             guard let self else { return }
             self.window?.makeFirstResponder(self.board)

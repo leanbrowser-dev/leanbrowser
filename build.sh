@@ -26,6 +26,11 @@ APP=Lean.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/Lean"
+# SwiftPM marks the binary as built with the SDK of the oldest macOS Lean runs on (13.0), and
+# WebKit then hides newer features from pages: without popovers, Jira's tooltips end up behind its
+# header. 14.0 is the lowest SDK that turns popovers on. 26 and up would also change the look of
+# Lean's own windows. Lean still runs on macOS 13. The app is signed again below.
+vtool -set-build-version macos 13.0 14.0 -replace -output "$APP/Contents/MacOS/Lean" "$APP/Contents/MacOS/Lean" 2>/dev/null
 mkdir -p "$APP/Contents/Resources"
 cp Resources/Lean.icns "$APP/Contents/Resources/Lean.icns"   # drawn by scripts/make-icon.sh
 cat > "$APP/Contents/Info.plist" <<PLIST
