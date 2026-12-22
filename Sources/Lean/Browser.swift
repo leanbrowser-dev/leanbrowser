@@ -970,6 +970,19 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             wv.observe(\.estimatedProgress) { [weak self, weak tab] _, _ in
                 // Only moves the bar; no sidebar reload per progress step.
                 if let self, let tab, tab === self.current { self.updateProgress() }
+            },
+            wv.observe(\.fullscreenState) { [weak self, weak tab] view, _ in
+                // Not from within WebKit's own change of state.
+                DispatchQueue.main.async {
+                    guard let self, let tab, tab.webView === view else { return }
+                    switch view.fullscreenState {
+                    case .inFullscreen where !self.isVisible(tab) && self.settling[ObjectIdentifier(view)] == nil:
+                        // Asked for just before the tab was left: not over the tab on screen now.
+                        self.settleAfterFullscreen(view, leave: true)
+                    case .notInFullscreen: self.tidyAfterFullscreen(view)
+                    default: break
+                    }
+                }
             }
         ]
     }
@@ -1029,7 +1042,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         tab.interactionState = tab.failedURL == nil ? wv.interactionState : nil
         if let u = wv.url?.absoluteString { tab.took(u) }
         tab.observers = []
-        drop(wv)
+        drop(wv, hangs: tab.unresponsive)
         tab.webView = nil
         tab.keptAlive = nil
         tab.waitingSince = nil
@@ -1390,7 +1403,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             extensions { $0.closed(tab) }
             remember(tab)
             tab.observers = []
-            if let wv = tab.webView { drop(wv) }
+            if let wv = tab.webView { drop(wv, hangs: tab.unresponsive) }
             tab.webView = nil
             workspaces[w].tabs.removeAll { $0 === tab }
             // The saved splits name tabs by position, which has shifted.
@@ -1405,7 +1418,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if let pane = panes.first(where: { $0.tab === tab }), pane !== focused { closePane(pane) }
         let next = neighbour(of: tab)
         tab.observers = []
-        if let wv = tab.webView { drop(wv) }
+        if let wv = tab.webView { drop(wv, hangs: tab.unresponsive) }
         tab.webView = nil
         tabs.remove(at: i)
         if tab === current {
@@ -3195,9 +3208,28 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// Takes the web view of a closed or suspended tab off screen for good. Its sound stops at
     /// once, also when WebKit still needs the view to leave fullscreen.
-    private func drop(_ wv: WKWebView) {
+    private func drop(_ wv: WKWebView, hangs: Bool) {
         wv.setAllMediaPlaybackSuspended(true, completionHandler: nil)
         take(wv)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (hangs ? 0 : 3)) { [weak self, weak wv] in
+            if let self, let wv { self.end(wv) }
+        }
+    }
+
+    /// Ends the page of a dropped web view that is still there: one that hangs ran on without its
+    /// tab, and stayed in fullscreen, as it never answers WebKit.
+    private func end(_ wv: WKWebView) {
+        guard tab(for: wv) == nil else { return }
+        let kill = Selector(("_killWebContentProcessAndResetState"))
+        // Windows a page opened share its process, and an extension's pages that of the extension.
+        if let pid = pagePid(wv), !allTabs.contains(where: { pagePid($0) == pid }),
+           !isExtensionPage(wv.url?.absoluteString ?? ""), wv.responds(to: kill) {
+            wv.perform(kill)
+        } else {
+            settling[ObjectIdentifier(wv)] = nil
+            wv.removeFromSuperview()
+        }
+        tidyAfterFullscreen(wv)
     }
 
     /// Web views in fullscreen that Lean wants somewhere else, until WebKit is done with them.
@@ -3208,37 +3240,67 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// it came back after its tab was closed and played on unseen, or WebKit crashed Lean. So Lean
     /// waits for the end (and with `leave` asks for it), then puts the view where it belongs.
     private func settleAfterFullscreen(_ wv: WKWebView, leave: Bool) {
-        // Not while it is still entering: WebKit would drop that halfway and crash later, when the
-        // view is released. The observer asks once it is in.
-        if leave, wv.fullscreenState == .inFullscreen { wv.closeAllMediaPresentations(completionHandler: nil) }
         let id = ObjectIdentifier(wv)
         guard leave || settling[id] == nil else { return }
         // The closure holds the web view on purpose: a closed tab no longer does.
-        settling[id] = wv.observe(\.fullscreenState) { [weak self] _, _ in
-            // Not from within WebKit's own change of state.
-            DispatchQueue.main.async {
-                guard let self, self.settling[id] != nil else { return }
-                switch wv.fullscreenState {
-                case .notInFullscreen:
-                    self.settling[id] = nil
-                    self.settle(wv)
-                case .inFullscreen where leave:
-                    wv.closeAllMediaPresentations(completionHandler: nil)
-                default: break
-                }
+        let check = { [weak self] in
+            guard let self, self.settling[id] != nil else { return }
+            switch wv.fullscreenState {
+            case .notInFullscreen:
+                self.settling[id] = nil
+                self.place(wv)
+                self.tidyAfterFullscreen(wv)
+            // Not while it is still entering: WebKit would drop that halfway and crash later, when
+            // the view is released.
+            case .inFullscreen where leave: wv.closeAllMediaPresentations(completionHandler: nil)
+            default: break
             }
+        }
+        // Not from within WebKit's own change of state.
+        settling[id] = wv.observe(\.fullscreenState) { _, _ in DispatchQueue.main.async(execute: check) }
+        DispatchQueue.main.async(execute: check)
+        guard leave else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak wv] in
+            // The page of an open tab hangs and never leaves: at least its window goes. The
+            // observer stays, for when the page answers again. `end` sees to closed tabs.
+            guard let self, let wv, self.settling[id] != nil, self.tab(for: wv) != nil, wv.window !== self.window else { return }
+            self.place(wv)
         }
     }
 
-    /// Puts a web view that came out of fullscreen where its tab is now: into its pane, or off screen.
-    private func settle(_ wv: WKWebView) {
+    /// Puts a web view where its tab is now: into its pane, or off screen.
+    private func place(_ wv: WKWebView) {
         let tab = tab(for: wv)
         if let tab, let pane = panes.first(where: { $0.tab === tab }) {
-            show(tab, in: pane)
-            return
+            if wv.superview !== pane {
+                wv.frame = pane.bounds
+                pane.addSubview(wv)
+            }
+        } else {
+            wv.removeFromSuperview()
+            if let tab { updateKeepAlive(tab) }
         }
-        wv.removeFromSuperview()
-        if let tab { updateKeepAlive(tab) }
+        // WebKit gives the view that leaves fullscreen the keyboard; without it nothing has it.
+        if window.firstResponder === window { focusPage() }
+    }
+
+    /// WebKit's last step out of fullscreen, a moment after the state says it is done, takes away
+    /// the picture that stood in for the page. It needs the web view for that, and is skipped
+    /// when the page's process has ended: Lean keeps the view until then and looks after it.
+    private func tidyAfterFullscreen(_ wv: WKWebView) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            withExtendedLifetime(wv) {
+                guard let self, self.settling.isEmpty,
+                      !self.allTabs.contains(where: { $0.webView.map { $0.fullscreenState != .notInFullscreen } ?? false }) else { return }
+                for box in self.panes as [NSView] + [self.parking] {
+                    for v in box.subviews where String(describing: type(of: v)) == "WKFullScreenPlaceholderView" {
+                        v.removeFromSuperview()
+                        box.needsLayout = true
+                    }
+                }
+                if self.window.firstResponder === self.window { self.focusPage() }
+            }
+        }
     }
 
     private func inspector(_ command: String) {
@@ -3281,6 +3343,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     private func processEnded(_ webView: WKWebView, why: String) {
         guard let tab = tab(for: webView) else { return }
+        tidyAfterFullscreen(webView)
         // A crashed page stays blank otherwise. Reload the tabs on screen and those of `keepAlive`
         // sites (at most once a minute, should a page crash again and again), put others to sleep.
         suspend(tab)
@@ -3645,8 +3708,10 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     /// The process that runs a tab's page, as WebKit names it; nil for a suspended tab.
-    private func pagePid(_ tab: Tab) -> pid_t? {
-        guard let wv = tab.webView, wv.responds(to: Selector(("_webProcessIdentifier"))),
+    private func pagePid(_ tab: Tab) -> pid_t? { tab.webView.flatMap { pagePid($0) } }
+
+    private func pagePid(_ wv: WKWebView) -> pid_t? {
+        guard wv.responds(to: Selector(("_webProcessIdentifier"))),
               let pid = wv.value(forKey: "_webProcessIdentifier") as? Int, pid > 0 else { return nil }
         return pid_t(pid)
     }
