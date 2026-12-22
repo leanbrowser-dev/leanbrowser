@@ -1162,7 +1162,8 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private var mediaChoices: [Tab]?
 
     /// gP: the tabs that play, that gm paused, or that have a video, the playing ones first.
-    /// Return starts or stops the selected one and the list stays open; Esc closes it.
+    /// Return starts or stops the selected one and the list stays open; Shift+Return goes to its
+    /// tab; Esc closes it.
     private func mediaPalette() {
         playingByWebKit { [weak self] native in
             guard let self else { return }
@@ -1197,7 +1198,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             self.pickingClosed = false
             self.palette.onFilter = nil
             self.palette.onType = nil
-            self.palette.show(source: items, text: "", placeholder: "Audio and video   ⏎ start or stop   Esc close",
+            self.palette.show(source: items, text: "", placeholder: "Audio and video   ⏎ start or stop  ⇧⏎ go to tab  Esc close",
                               inputFirst: false, input: false)
             self.mediaChoices = list
         }
@@ -2536,9 +2537,15 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             // The field lost the cursor (a page or a click took it): a key gets it back and is
             // typed there, instead of going to the page.
             palette.takeFocus()
-            // Media list: Return starts or stops the selected tab and the list stays open.
+            // Media list: Return starts or stops the selected tab and the list stays open,
+            // Shift+Return goes to the tab and leaves what it plays as it is.
             if let list = mediaChoices, e.keyCode == 36 || e.keyCode == 76,
                case .pick(let i)? = palette.selectedItem?.target, i >= 0, i < list.count {
+                if e.modifierFlags.contains(.shift) {
+                    palette.close()
+                    reveal(list[i])
+                    return nil
+                }
                 toggleMedia(list[i])
                 // The page reports its new state a moment later.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in

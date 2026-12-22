@@ -317,7 +317,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `g<` | messages (the messages the status line showed, newest first with their time, since each is gone after a few seconds; Return copies one; kept until Lean quits) |
 | `gF` | filterTabs (opens the command line with `filter `; with a filter on, it ends the filter) |
 | `gx` | closedTabs (the closed tabs, the one closed last on top; Return opens one again; how many are kept is `closedTabs` in the config, default 25) |
-| `gP` | mediaTabs (the tabs that play, that `gm` paused, or that have a video, with `♪`, `⏸` or `○`; Return starts or stops the selected one and the list stays open; also `:media`) |
+| `gP` | mediaTabs (the tabs that play, that `gm` paused, or that have a video, with `♪`, `⏸` or `○`; Return starts or stops the selected one and the list stays open, Shift+Return goes to its tab; also `:media`) |
 | `go` | overview (every tab of the workspace on one screen, in columns by group or by Jira status; see Overview; also `:overview`) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces) |
