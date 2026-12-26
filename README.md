@@ -718,8 +718,9 @@ and fills them, the popup shows the vault, and one-time codes, new logins and lo
 work as in Safari. Proton's own lock settings (PIN, auto-lock) apply. When Proton asks for its
 PIN, in its box at a login field or in the popup, the cursor is in the first digit and the PIN
 can be typed at once: WebKit keeps the keyboard with the page around an extension's box, so Lean
-hands it to the box when Proton's PIN field appears there (only for the PIN field; Lean reads
-nothing from the box).
+hands it to the box when Proton's PIN field appears there, once the box is on screen, and checks
+for up to two seconds that a digit has the cursor (only for the PIN field; Lean reads nothing from
+the box).
 
 How it is set up, and what it means:
 

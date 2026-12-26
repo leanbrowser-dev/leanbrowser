@@ -43,15 +43,31 @@
     // Proton Pass's box at a login field asks for its PIN, and its script puts the cursor into the
     // first digit, but WebKit keeps the keyboard with the page around the box: the box looks ready
     // and the digits go elsewhere. When the PIN field appears in such a box, Lean hands the
-    // keyboard to it (focusWanted); Proton's own script then puts the cursor there. Only for the
-    // PIN field, so a box of suggestions never takes the keyboard from a field being typed in.
+    // keyboard to it (focusWanted). Only for the PIN field, so a box of suggestions never takes the
+    // keyboard from a field being typed in.
+    // The field is there before the box is on screen (ebanking.easybank.at). Handed over that early,
+    // the box has the keyboard but no digit the cursor, as Proton tries that only once. So Lean
+    // waits for the box to show, and looks for up to two seconds whether a digit has the cursor.
     if (!top && /extension/.test(location.protocol)) {
         var asked = new WeakSet();
+        var hand = function (pin, tries) {
+            if (!pin.isConnected || !tries) { return; }
+            if (window.innerHeight > 0 && pin.getClientRects().length) {
+                if (!document.hasFocus()) {
+                    try { window.webkit.messageHandlers.lean.postMessage({ type: "focusWanted" }); } catch (e) {}
+                } else if (editable(active())) {
+                    return;
+                } else {
+                    pin.focus();
+                }
+            }
+            setTimeout(function () { hand(pin, tries - 1); }, 50);
+        };
         var claim = function () {
             var pin = document.querySelector(".pass-pin--input input");
-            if (!pin || asked.has(pin) || document.hasFocus() || !pin.getClientRects().length) { return; }
+            if (!pin || asked.has(pin)) { return; }
             asked.add(pin);
-            try { window.webkit.messageHandlers.lean.postMessage({ type: "focusWanted" }); } catch (e) {}
+            hand(pin, 40);
         };
         new MutationObserver(claim).observe(document, { childList: true, subtree: true });
         setTimeout(claim, 0);
