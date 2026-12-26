@@ -129,8 +129,9 @@ The app is signed ad hoc, not with a Developer ID, and is not notarised. Downloa
 
 `build.sh` stamps each build with `v0.<number of commits>`, for example `v0.014`. The number rises
 with every commit that is pushed and is the same on every Mac at the same commit. A `+`
-means the build contains uncommitted changes; it is followed by the time of the build
-(`v0.046+ 19:00`), so two such builds can be told apart. It is shown in the Lean menu, in About Lean and in
+means the build contains uncommitted changes to the app (other files, such as a new benchmark
+result, do not count); it is followed by the time of the build
+(`v0.046+ 19:00`), so two such builds can be told apart. The version is shown in the Lean menu, in About Lean and in
 the title of the settings window. Rebuild after a pull or a commit to see the new number.
 
 ## Files

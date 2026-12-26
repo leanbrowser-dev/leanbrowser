@@ -7,10 +7,12 @@
 set -e
 cd "$(dirname "$0")/.."
 python3 scripts/gen-shared.py
-# Same version as build.sh on the Mac: v0.<commits + 37>, "+" and the time for uncommitted changes.
+# Same version as build.sh on the Mac: v0.<commits + 37>, "+" and the time for uncommitted changes
+# to what goes into the app.
 COUNT=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 37 ))
 VERSION="v$(printf '0.%03d' "$COUNT")"
-[ -n "$(git status --porcelain 2>/dev/null)" ] && VERSION="$VERSION+ $(date +%H:%M)"
+APP_FILES="Sources/Core linux shared Package.swift scripts/gen-shared.py"
+[ -n "$(git status --porcelain -- $APP_FILES 2>/dev/null)" ] && VERSION="$VERSION+ $(date +%H:%M)"
 NEW="// Written by linux/build.sh.
 let leanVersion = \"$VERSION\""
 [ "$(cat linux/Lean/Version.generated.swift 2>/dev/null)" = "$NEW" ] || printf '%s\n' "$NEW" > linux/Lean/Version.generated.swift

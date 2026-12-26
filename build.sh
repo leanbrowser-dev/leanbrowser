@@ -15,13 +15,15 @@ else
     BIN=.build/release/Lean
 fi
 # Version: v0.<number of commits>, so it rises with every push and is the same on every Mac.
-# A "+" marks a build that contains uncommitted changes.
+# A "+" marks a build that contains uncommitted changes. Only what goes into the app counts: a new
+# benchmark result or Python's cache does not change it.
 # 37 commits were made before this repository started; counting goes on from there.
 COUNT=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 37 ))
 NUMBER=$(printf '0.%03d' "$COUNT")
 VERSION="v$NUMBER"
 # Builds between two commits would all look the same, so those also carry the time of the build.
-[ -n "$(git status --porcelain 2>/dev/null)" ] && VERSION="$VERSION+ $(date +%H:%M)"
+APP_FILES="Sources shared Resources Package.swift build.sh scripts/gen-shared.py"
+[ -n "$(git status --porcelain -- $APP_FILES 2>/dev/null)" ] && VERSION="$VERSION+ $(date +%H:%M)"
 APP=Lean.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
