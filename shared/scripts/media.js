@@ -194,8 +194,11 @@
     // The player around a video: the outermost element of the same size, so the site's own
     // controls stay over the video in fullscreen. Crosses shadow roots (joyn.at), and passes
     // over elements without a box of their own (display: contents, such as the <slot> joyn.at
-    // puts its video in), which measure 0x0.
+    // puts its video in), which measure 0x0. Netflix gives its video a height of its own, so no
+    // box around it has the same size: there it is the element that holds the whole player.
     function player(el) {
+        var netflix = /(^|\.)netflix\.com$/.test(location.hostname) && el.closest(".watch-video");
+        if (netflix) { return netflix; }
         var r = el.getBoundingClientRect(), best = el, at = el;
         for (var i = 0; i < 20; i++) {
             var up = at.parentElement || (at.getRootNode && at.getRootNode().host);
