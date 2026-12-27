@@ -240,6 +240,18 @@
             var el = mainVideo(media) || media.filter(function (m) {
                 return m instanceof HTMLVideoElement && !m.paused && !m.ended;
             })[0];
+            // YouTube's own button: its player fills the screen only when it is asked itself, and
+            // its video sits in a box without a height, where `player` stops. The bare video
+            // would cover the controls, with no way to skip. The second name is in embedded players.
+            if (el && /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) {
+                var own = Array.from(d.querySelectorAll(".ytp-fullscreen-button, button.fullscreen-icon")).filter(function (b) {
+                    return b.getClientRects().length && !b.disabled && b.getAttribute("aria-disabled") !== "true";
+                })[0];
+                if (own) {
+                    own.click();
+                    return "entered";
+                }
+            }
             if (el) {
                 el = player(el);
             } else if (frames) {
