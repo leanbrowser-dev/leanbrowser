@@ -64,7 +64,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
     /// What can follow a command that takes words.
     private static let commandArguments: [String: String] = [
         "open": "address or search", "openNewTab": "address or search", "jiraSearch": "text, @me, @name",
-        "confluenceSearch": "text", "bookmark": "keywords", "bookmarks": "text", "filterTabs": "words, many, open, done",
+        "confluenceSearch": "text", "miracleSearch": "text, @me, @name", "bookmark": "keywords", "bookmarks": "text", "filterTabs": "words, many, open, done",
         "closeDuplicates": "ws", "workspace": "name or number", "renameWorkspace": "name", "moveToWorkspace": "name",
         "moveAllToWorkspace": "name", "clearCache": "all, cookies", "extensionPopup": "extension name"
     ]
@@ -88,7 +88,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "focusInput": "Focus the first text field", "visualMode": "Visual mode: select text by keyboard",
         "setMark": "Set a mark (then a letter)", "jumpMark": "Jump to a mark (then a letter)",
         "insertMode": "Insert mode", "copyUrl": "Copy URL", "reloadConfig": "Reload config", "defaultBrowser": "Make Lean the default browser",
-        "toggleSidebar": "Show or hide sidebar", "overview": "Overview of all tabs, by group or by Jira status", "notes": "Notepad", "closedTabs": "Recently closed tabs", "tabMemory": "Live tabs by memory (:mem)", "mediaTabs": "Tabs with audio or video: start or stop one, or go to it", "bookmark": "Bookmark this page (:bm keywords)", "bookmarks": "Open a bookmark (:bo text)", "removeBookmark": "Remove the bookmark of this page", "filterTabs": "Filter the tabs in the sidebar (:filter text)", "adblockSite": "Ads on this site, on or off", "clearCache": "Clear this site's cache and reload", "zoomIn": "Zoom this site in", "zoomOut": "Zoom this site out", "zoomReset": "Zoom of this site back to 100 %", "downloads": "Downloads", "messages": "Past messages of the status line", "save": "Save what the tab shows", "toggleGroup": "Fold or unfold group", "moveGroupUp": "Move group up in the sidebar", "moveGroupDown": "Move group down in the sidebar", "resetGroupOrder": "Groups back in their usual order", "foldAll": "Fold all groups",
+        "toggleSidebar": "Show or hide sidebar", "overview": "Overview of all tabs, by group or by issue status", "notes": "Notepad", "closedTabs": "Recently closed tabs", "tabMemory": "Live tabs by memory (:mem)", "mediaTabs": "Tabs with audio or video: start or stop one, or go to it", "bookmark": "Bookmark this page (:bm keywords)", "bookmarks": "Open a bookmark (:bo text)", "removeBookmark": "Remove the bookmark of this page", "filterTabs": "Filter the tabs in the sidebar (:filter text)", "adblockSite": "Ads on this site, on or off", "clearCache": "Clear this site's cache and reload", "zoomIn": "Zoom this site in", "zoomOut": "Zoom this site out", "zoomReset": "Zoom of this site back to 100 %", "downloads": "Downloads", "messages": "Past messages of the status line", "save": "Save what the tab shows", "toggleGroup": "Fold or unfold group", "moveGroupUp": "Move group up in the sidebar", "moveGroupDown": "Move group down in the sidebar", "resetGroupOrder": "Groups back in their usual order", "foldAll": "Fold all groups",
         "unfoldAll": "Unfold all groups", "pasteOpen": "Open clipboard", "pasteOpenNewTab": "Open clipboard in new tab",
         "find": "Find in page", "findNext": "Find next", "findPrev": "Find previous", "settings": "Settings", "showKeys": "Show keys",
         "togglePaint": "Paint pages in theme colours", "randomTheme": "Random theme",
@@ -107,7 +107,7 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
         "moveAllToWorkspace": "Move all tabs to a workspace and close this one (:wsmoveall name)",
         "devTools": "Developer tools", "devConsole": "JavaScript console", "restartTab": "Restart tab (kills a stuck page)",
         "command": "Command line (:q, :tabnew ...)", "quit": "Quit Lean", "saveSession": "Save the session now",
-        "jiraSearch": "Search issues in Jira", "refreshJira": "Update the Jira status of all issue tabs", "confluenceSearch": "Search pages in Confluence", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "playPauseHere": "Play or pause the video on this page (the tab search where there is none)", "fullscreenVideo": "Show the video of this page in fullscreen, or leave fullscreen", "goToPlaying": "Go to the tab that is playing",
+        "jiraSearch": "Search issues in Jira", "refreshJira": "Update the status of all Jira and MirACLe tabs", "confluenceSearch": "Search pages in Confluence", "miracleSearch": "Search tickets and pages in MirACLe", "closeDuplicates": "Close tabs that show the same page twice", "playPause": "Pause or resume what is playing", "playPauseHere": "Play or pause the video on this page (the tab search where there is none)", "fullscreenVideo": "Show the video of this page in fullscreen, or leave fullscreen", "goToPlaying": "Go to the tab that is playing",
         "kittens": "Kittens, for 5 seconds"
     ]
     private static let fixedKeys: [(String, String)] = [
@@ -556,11 +556,14 @@ final class Settings: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTable
             ("Confluence host", text(c.confluenceHost) { [weak self] v in self?.set("confluenceHost", v) }),
             ("", check("Tab search finds pages in Confluence after the prefix c", c.confluenceSearch) { [weak self] v in self?.set("confluenceSearch", v) }),
             ("", note("Type c and a space, then words (c release plan). Only what follows the prefix is sent to Confluence, with your sign-in there. With a Jira host at atlassian.net the host can stay empty: its wiki is used.")),
-            ("", check("Suspended tabs keep their Jira status", c.jiraStatusWhenSuspended) { [weak self] v in
+            ("MirACLe host", text(c.miracleHost) { [weak self] v in self?.set("miracleHost", v) }),
+            ("", check("Tab search finds tickets and pages in MirACLe after the prefix m", c.miracleSearch) { [weak self] v in self?.set("miracleSearch", v) }),
+            ("", note("Type m and a space, then a key or words (m checkout); @me or @name in front finds only that person's tickets (m @me offen). Only what follows the prefix is sent to MirACLe, with your sign-in there. Ticket tabs show their status like Jira issues.")),
+            ("", check("Suspended tabs keep their issue status", c.jiraStatusWhenSuspended) { [weak self] v in
                 self?.set("jiraStatusWhenSuspended", v)
             }),
             ("", note("The status is the one from when the tab was last loaded; it refreshes when you open the tab.")),
-            ("", check("Jira issues go into their project's group (WEB-214 into WEB)", c.groupIssuesByProject) { [weak self] v in
+            ("", check("Jira issues and MirACLe tickets go into their project's group (WEB-214 into WEB)", c.groupIssuesByProject) { [weak self] v in
                 self?.set("groupIssuesByProject", v)
             }),
             ("", check("Inside a group, keep Jira issues together and tabs of one system together", c.clusterTabs) { [weak self] v in

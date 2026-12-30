@@ -86,6 +86,12 @@ struct Config: Codable {
     /// In the tab search, text after the prefix `c ` is looked up in Confluence (`c release plan`).
     /// Off unless turned on: what is typed after the prefix is sent to Confluence.
     var confluenceSearch: Bool = false
+    /// Where MirACLe is (tickets and pages in one program): `miracle.example.com`. Its tickets then
+    /// count as issues like Jira's: status, project group, overview.
+    var miracleHost: String = ""
+    /// In the tab search, text after the prefix `m ` is looked up in MirACLe, tickets and pages
+    /// (`m checkout`, `m @me offen`). Off unless turned on: what is typed after the prefix is sent there.
+    var miracleSearch: Bool = false
     var hintChars: String = "asdfghjkl"
     /// Ghostty theme name (file in ~/.config/lean/themes, ~/.config/ghostty/themes, or Ghostty's own),
     /// `light:Name,dark:Name` to follow the macOS appearance, `ghostty` to use the theme of the
@@ -310,6 +316,8 @@ private struct PartialConfig: Codable {
     var jiraSearch: Bool?
     var confluenceHost: String?
     var confluenceSearch: Bool?
+    var miracleHost: String?
+    var miracleSearch: Bool?
     var hintChars: String?
     var theme: String?
     var mcpPort: Int?
@@ -365,6 +373,8 @@ private struct PartialConfig: Codable {
         if let v = jiraSearch { c.jiraSearch = v }
         if let v = confluenceHost { c.confluenceHost = v }
         if let v = confluenceSearch { c.confluenceSearch = v }
+        if let v = miracleHost { c.miracleHost = v }
+        if let v = miracleSearch { c.miracleSearch = v }
         if let v = hintChars, v.count >= 2 { c.hintChars = v }
         if let v = mcpPort { c.mcpPort = v }
         if let v = theme, !v.isEmpty { c.theme = v }

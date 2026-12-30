@@ -1,12 +1,13 @@
 import Foundation
 
 /// A search that another system answers from inside the tab search: Jira's issues after the
-/// prefix `j `, Confluence's pages after `c `. Text without a prefix is never sent anywhere.
+/// prefix `j `, Confluence's pages after `c `, MirACLe's tickets and pages after `m ` (two
+/// searches with one prefix). Text without a prefix is never sent anywhere.
 struct RemoteSearch {
     struct Hit {
         var title: String
         var address: String
-        /// The Jira issue key, for hits that are issues.
+        /// The issue key, for hits that are Jira issues or MirACLe tickets.
         var issueKey: String?
     }
 
@@ -29,17 +30,28 @@ struct RemoteSearch {
     let nothing: String
     /// Address of the system without a trailing slash: `https://example.atlassian.net/wiki`.
     let root: String
-    private let confluence: Bool
+    private let kind: Kind
+
+    private enum Kind { case jira, confluence, miracleTickets, miraclePages }
 
     static func jira(_ config: Config) -> RemoteSearch? {
         guard !config.jiraHost.isEmpty, let root = root(config.address(for: config.jiraHost), keepPath: false) else { return nil }
-        return RemoteSearch(prefix: "j ", name: "Jira", sign: "◇", nothing: "Jira: no issue found for ", root: root, confluence: false)
+        return RemoteSearch(prefix: "j ", name: "Jira", sign: "◇", nothing: "Jira: no issue found for ", root: root, kind: .jira)
     }
 
     static func confluence(_ config: Config) -> RemoteSearch? {
         let host = config.confluenceAddress
         guard !host.isEmpty, let root = root(config.address(for: host), keepPath: true) else { return nil }
-        return RemoteSearch(prefix: "c ", name: "Confluence", sign: "▤", nothing: "Confluence: no page found for ", root: root, confluence: true)
+        return RemoteSearch(prefix: "c ", name: "Confluence", sign: "▤", nothing: "Confluence: no page found for ", root: root, kind: .confluence)
+    }
+
+    /// Both searches of MirACLe, tickets first; none without a `miracleHost`.
+    static func miracle(_ config: Config) -> [RemoteSearch] {
+        guard !config.miracleHost.isEmpty, let root = root(config.address(for: config.miracleHost), keepPath: false) else { return [] }
+        return [Kind.miracleTickets, .miraclePages].map {
+            RemoteSearch(prefix: "m ", name: "MirACLe", sign: $0 == .miracleTickets ? "◇" : "▤",
+                         nothing: "MirACLe: nothing found for ", root: root, kind: $0)
+        }
     }
 
     /// The searches a tab search may ask: those switched on, and the one asked for by its key.
@@ -47,7 +59,14 @@ struct RemoteSearch {
         var out: [RemoteSearch] = []
         if config.jiraSearch || asked == "j ", let s = jira(config) { out.append(s) }
         if config.confluenceSearch || asked == "c ", let s = confluence(config) { out.append(s) }
+        if config.miracleSearch || asked == "m " { out += miracle(config) }
         return out
+    }
+
+    /// What the empty tab search says about `searches`, each prefix once.
+    static func hint(_ searches: [RemoteSearch]) -> String {
+        var seen: Set<String> = []
+        return searches.filter { seen.insert($0.prefix).inserted }.map { "   ·   " + $0.prefix + "text: search " + $0.name }.joined()
     }
 
     private static func root(_ address: String, keepPath: Bool) -> String? {
@@ -102,7 +121,19 @@ struct RemoteSearch {
     /// JQL search as a POST, so the name is not in the address.
     func request(for query: String) -> Request? {
         guard var comps = URLComponents(string: root) else { return nil }
-        if confluence {
+        if kind == .miracleTickets || kind == .miraclePages {
+            var text = query
+            if query.hasPrefix("@") {
+                // A person in front: MirACLe reads `@anna` and `@"Anna Huber"` itself, and calls
+                // one's own tickets "meine". Pages have no assignee.
+                guard kind == .miracleTickets, let (who, rest) = Self.assignee(in: query) else { return nil }
+                if who?.lowercased() == "me" { text = "meine " + rest }
+            }
+            comps.path += kind == .miracleTickets ? "/api/v1/tickets" : "/api/v1/pages/search"
+            comps.queryItems = [URLQueryItem(name: "q", value: text), URLQueryItem(name: "limit", value: "12")]
+            return Self.address(comps).map { Request(url: $0) }
+        }
+        if kind == .confluence {
             comps.path += "/rest/api/search"
             comps.queryItems = [URLQueryItem(name: "cql", value: "siteSearch ~ \(Self.quoted(query)) AND type in (page, blogpost)"),
                                 URLQueryItem(name: "limit", value: "12")]
@@ -144,14 +175,35 @@ struct RemoteSearch {
     /// the field 'assignee'.`
     static func problem(in data: Data) -> String? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return (json["errorMessages"] as? [String])?.first
+        return (json["errorMessages"] as? [String])?.first ?? json["error"] as? String
+    }
+
+    /// Said when the other side wants another sign-in: MirACLe answers 401 or 403, or its login gate
+    /// sends elsewhere. Jira and Confluence answer without one, only with less.
+    func signIn(status: Int?) -> String? {
+        guard kind == .miracleTickets || kind == .miraclePages, let status else { return nil }
+        // Customers' accounts may only use the portal.
+        if status == 403 { return name + ": this account may not search" }
+        return status == 401 || (300..<400).contains(status) ? name + ": sign in at " + root + " first" : nil
     }
 
     /// The rows in an answer to `request`; nil when the answer is not one of this search.
     func hits(in data: Data, of request: Request) -> [Hit]? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         var found: [Hit] = []
-        if confluence {
+        if kind == .miracleTickets || kind == .miraclePages {
+            guard let items = json["items"] as? [[String: Any]] else { return nil }
+            for item in items {
+                let title = item["title"] as? String ?? ""
+                if kind == .miraclePages {
+                    guard let id = item["id"] as? Int else { continue }
+                    found.append(Hit(title: title, address: root + "/#seite/\(id)"))
+                } else if let key = item["key"] as? String, Grouping.isMiracleKey(key) {
+                    let status = (item["status"] as? String).map { "  ·  " + $0 } ?? ""
+                    found.append(Hit(title: key + "  " + title + status, address: root + "/#ticket/" + key, issueKey: key))
+                }
+            }
+        } else if kind == .confluence {
             guard let results = json["results"] as? [[String: Any]] else { return nil }
             for r in results {
                 let content = r["content"] as? [String: Any]

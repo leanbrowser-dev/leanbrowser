@@ -12,6 +12,9 @@ enum Scripts {
     /// Body for callAsyncJavaScript; needs the argument `key`. Returns "name|categoryKey" or "".
     static let jiraStatus = Shared.jiraStatus
 
+    /// The same for a MirACLe ticket: needs `key`, returns the status name or "".
+    static let miracleStatus = Shared.miracleStatus
+
     /// Skips YouTube's video ads; does nothing on other sites. All frames, for embedded players.
     static let youtube = Shared.youtube
 

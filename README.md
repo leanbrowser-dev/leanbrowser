@@ -88,8 +88,9 @@ What each version has. A feature is finished when both have it; until then it ge
 | Moving sidebar groups (`zk` `zj`, dragging a header, `:grouporder`) | yes | yes |
 | Zoom per site (`zi` `zo` `zz`, Cmd++, Cmd+-, Cmd+0, Cmd and scroll wheel) | yes | yes; Ctrl++, Ctrl+-, Ctrl+0 and Ctrl with the scroll wheel |
 | Jira search (`gj`, `:jira`), Jira issues in the tab search | yes | yes |
-| Jira status of all issue tabs at once (`gJ`, `:jirastatus`) | yes | yes |
+| Status of all issue tabs at once (`gJ`, `:jirastatus`) | yes | yes |
 | Confluence search (`gk`, `:confluence`), Confluence pages in the tab search | yes | yes |
+| MirACLe: ticket status, search (`gK`, `:miracle`), tickets and pages in the tab search | yes | yes |
 | Search across the settings window | yes | yes |
 | Past messages of the status line (`g<`, `:messages`) | yes | yes |
 | List of the closed tabs (`gx`, `:closed`) | yes | yes |
@@ -204,7 +205,16 @@ A config usually names internal hosts; think before putting it into a public rep
   works like `jiraSearch`: only what follows the prefix is sent, once the typing pauses, to Confluence's search, with the
   cookies of Lean's own store; redirects are refused. The pages and blog posts come under the tabs with a `▤` and the name
   of their space; Return opens one in a new tab.
-- `groupIssuesByProject` -- issue tabs on `jiraHost` go into the group named like their key
+- `miracleHost` -- where MirACLe is (tickets and pages in one program): `miracle.example.com`. Ticket tabs
+  (`/#ticket/WEB-214`) are then treated like Jira issues: status in the sidebar, group of their project, overview, `gJ`,
+  `:filter open`. MirACLe's statuses count as to do (In Klärung, Offen), in progress (In Arbeit, Im Test, Bereit für Live)
+  and done (Geschlossen). Each ticket and page also counts as a page of its own for `noDuplicates`.
+- `miracleSearch` -- in the tab search, text after the prefix `m ` is looked up in MirACLe: `m checkout`, `m WEB-214` (off).
+  It works like `jiraSearch`: only what follows the prefix is sent, once the typing pauses, with the cookies of Lean's own
+  store; redirects are refused. Tickets (`◇`, with their status) and pages (`▤`) come under the tabs. For tickets, MirACLe's
+  own search words work (`m bugs offen`), and so does a person in front: `m @me offen`, `m @"Anna Huber" checkout`. MirACLe
+  only takes the text in the address, so a name typed there can end up in that server's access log.
+- `groupIssuesByProject` -- issue tabs on `jiraHost` and `miracleHost` go into the group named like their key
   (`WEB-214` into `WEB`), default on. A group is created if no project has that name.
 - `clusterTabs` -- inside a sidebar group, tabs of one kind are listed together: Jira issues, and
   tabs with the same rule label or host. Systems with a mark go local, test, live (marks named
@@ -225,8 +235,8 @@ A config usually names internal hosts; think before putting it into a public rep
 - `scrollStep`, `smoothScroll`, `pageZoom`, `homepage`, `searchUrl`, `hintChars` -- as named.
 - `autoSuspendMinutes` -- suspends tabs not shown for this long; 0 is off.
 - `noDuplicates` -- opening a page that is open already in the same workspace shows its tab instead of making a second one (off). The same page
-  means the same Jira issue, whatever the address looks like, or the same address without a trailing slash and without the
-  part after `#` (a route such as `#/list` counts). In the part after `?`, a number against caching (`_dc`, `_`) and
+  means the same Jira issue or MirACLe ticket, whatever the address looks like, or the same address without a trailing slash and without the
+  part after `#` (a route such as `#/list` counts, and on `miracleHost` every part after `#`). In the part after `?`, a number against caching (`_dc`, `_`) and
   a parameter without a value do not count either, so `/admin/` and `/admin/?_dc=17&perspective=` are one page. It covers `t`, `o`, quick-launch entries, clicked links that open a tab,
   Cmd-click, `X` and Claude Code's `open_url`. Each workspace counts for itself: the same page may be open in two
   workspaces, and `:dedupe` and the `⧉` look at the workspace on screen only; `:dedupe ws` looks at all workspaces together. Opening the page again within a few seconds makes the
@@ -266,7 +276,7 @@ A config usually names internal hosts; think before putting it into a public rep
   systems as tabs do. They are kept in `bookmarks.json` next to the config, readable by you only.
   macOS only so far.
 - `resumeMedia` -- a longer video goes on where it was after a reload or restart (on). See "Tabs that play something".
-- `jiraStatusWhenSuspended` -- suspended Jira tabs keep the status from when they were last loaded, in the sidebar and in the overview; off, they show none and the overview puts them under No status.
+- `jiraStatusWhenSuspended` -- suspended Jira and MirACLe tabs keep the status from when they were last loaded, in the sidebar and in the overview; off, they show none and the overview puts them under No status.
 - `paintPages` -- repaints every page in the theme colours. Crude: it overrides the page's colours.
   Video players (`player` in the class or id) and YouTube's hover layers keep their own background,
   so nothing that lies over a video or a thumbnail turns opaque.
@@ -321,7 +331,7 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `gF` | filterTabs (opens the command line with `filter `; with a filter on, it ends the filter) |
 | `gx` | closedTabs (the closed tabs, the one closed last on top; Return opens one again; how many are kept is `closedTabs` in the config, default 25) |
 | `gP` | mediaTabs (the tabs that play, that `gm` paused, or that have a video, with `♪`, `⏸` or `○`; Return starts or stops the selected one and the list stays open, Shift+Return goes to its tab; also `:media`) |
-| `go` | overview (every tab of the workspace on one screen, in columns by group or by Jira status; see Overview; also `:overview`) |
+| `go` | overview (every tab of the workspace on one screen, in columns by group or by issue status; see Overview; also `:overview`) |
 | `za` `zM` `zR` | toggleGroup, foldAll, unfoldAll |
 | `zk` `zj` | moveGroupUp, moveGroupDown (moves the group of the current tab in the sidebar; dragging a group's header does the same; the order is kept in the session, one for all workspaces) |
 | `zi` `zo` `zz` | zoomIn, zoomOut, zoomReset (zoom of the current site, on top of `pageZoom`; kept per site in `zoom.json` next to the config) |
@@ -330,8 +340,9 @@ address; the group is saved with the session. Dragging it back into its own grou
 | `ga` | adblockSite (ads on the current site off or on again, see below) |
 | `gc` | clearCache (removes the cache of the current site and reloads; you stay signed in) |
 | `gj` | jiraSearch (the tab search with the prefix `j ` set, so what you type is looked up in Jira; works with `jiraSearch` off) |
-| `gJ` | refreshJira (asks Jira for the status of every issue that is open as a tab, in all workspaces, suspended tabs included, without loading a page; only the issue keys are sent, to `jiraHost`, with your sign-in there) |
+| `gJ` | refreshJira (asks Jira and MirACLe for the status of every issue that is open as a tab, in all workspaces, suspended tabs included, without loading a page; only the issue keys are sent, each to its own host, with your sign-in there) |
 | `gk` | confluenceSearch (the tab search with the prefix `c ` set, so what you type is looked up in Confluence; works with `confluenceSearch` off) |
+| `gK` | miracleSearch (the tab search with the prefix `m ` set, so what you type is looked up in MirACLe; works with `miracleSearch` off) |
 | `gm` `gM` | playPause (pauses what is playing in any tab, or starts it again), goToPlaying (shows the tab that is playing) |
 | `gv` | fullscreenVideo (shows the video of the page in fullscreen with the site's own controls, also in an embedded player; `gv` again or Esc leaves it, and so does going to another tab or closing this one; Space and `gm` work in fullscreen) |
 | `gf` | downloads (see below) |
@@ -419,9 +430,10 @@ the highlighted one (the exact match is first), `Esc` closes, `<C-y>` completes 
 | `:bm keywords` | bookmark (saves the page with these keywords; again on the same page adds keywords) |
 | `:bo text` `:bookmarks text` | bookmarks (one bookmark has every word in its keywords, title or address: it opens; several: they are listed; without text all are listed, newest first, and Cmd+Backspace removes the selected one) |
 | `:bmdel` | removeBookmark (removes the bookmark of the page on screen) |
-| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or Jira status has every word (the current tab too only if it matches); terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the Jira state of issue tabs, as in `:filter NKD open`; `many` keeps the tabs counted ×N with others of their system, as in `:filter many prod`; `:filter` alone shows all tabs again; not kept over a restart) |
+| `:filter words` | filterTabs (the sidebar lists only the tabs whose title, address, group, mark or issue status has every word (the current tab too only if it matches); terms joined by `+` are alternatives, as in `:filter mam+shopware+pim`; `open`, `closed`, `done` and `cancelled` ask for the state of issue tabs, as in `:filter NKD open`; `many` keeps the tabs counted ×N with others of their system, as in `:filter many prod`; `:filter` alone shows all tabs again; not kept over a restart) |
 | `:grouporder` | resetGroupOrder (the sidebar groups back in their usual order: projects as in the config, then issue groups, then Other) |
 | `:confluence [text]`, `:wiki [text]` | confluenceSearch |
+| `:miracle [text]` | miracleSearch |
 | `:dedupe` `:dedup` | closeDuplicates (closes the extra tabs of pages that are open twice; `:dedupe ws` over all workspaces) |
 | `:tabn` `:tabnext` `:bn` / `:tabp` `:tabprevious` `:bp` | nextTab, prevTab |
 | `:b` `:ls` `:buffers` `:tabs` | tabSearch |
@@ -510,7 +522,7 @@ seconds after it loads and after each click in it.
 ## Overview
 
 `go` (or `:overview`) shows every tab of the workspace on screen at once, in place of the page: one
-column per sidebar group, or with `Tab` one column per Jira status (To do, In progress, Testing,
+column per sidebar group, or with `Tab` one column per issue status (To do, In progress, Testing,
 Ready to deploy, Waiting, Done, then the tabs that are no issue). Cards carry the same marks as the sidebar (`PROD`, `TEST`, `⌂`). Jira tabs show as their key and
 a short title, without the `[KEY] … - Jira` around it; a group's header counts its issues by
 status (`AUA 30 · 8 in progress · 4 testing`). The sidebar stays as it is and is shown or hidden on
@@ -522,11 +534,11 @@ its own with `gs`, so the overview can be used alone or next to it.
 | `Return`, double click | show the tab and close the overview |
 | `x` | close the selected tab (`X` outside the overview brings it back) |
 | `X` | close every tab of the selected column, after asking |
-| `Tab` | columns by group or by Jira status |
+| `Tab` | columns by group or by issue status |
 | `/` | filter, with the words of `:filter` (`nkd open`, `airflow+gitlab`, `aua prod`: marks count too); `Return` or `Esc` leaves the field |
 | `Esc`, `go` | close the overview |
 
-The Jira status columns go by the status name where it says enough (testing, deployment, on hold,
+The status columns, for Jira issues and MirACLe tickets, go by the status name where it says enough (testing, deployment, on hold,
 waiting) and else by Jira's category: grey to do, blue in progress, green done. `gJ` fetches the
 statuses of all issue tabs first.
 

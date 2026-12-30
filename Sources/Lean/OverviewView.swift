@@ -165,7 +165,7 @@ final class OverviewView: NSView, NSTextFieldDelegate {
         }
         let issues = items.filter { $0.issue != nil }.count
         let groups = Set(items.map(\.group)).count
-        var text = "\(items.count) tabs · \(issues) Jira issues · \(groups) groups"
+        var text = "\(items.count) tabs · \(issues) issues · \(groups) groups"
         if !filter.trimmingCharacters(in: .whitespaces).isEmpty {
             text += " · \(columns.reduce(0) { $0 + $1.cards.count }) shown"
         }

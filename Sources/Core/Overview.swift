@@ -8,7 +8,7 @@ enum Overview {
     enum By: String {
         case groups, status
         var other: By { self == .groups ? .status : .groups }
-        var label: String { self == .groups ? "By group" : "By Jira status" }
+        var label: String { self == .groups ? "By group" : "By issue status" }
     }
 
     /// One tab as the platform hands it in, in sidebar order. Equatable, so a sidebar redraw that
@@ -77,20 +77,20 @@ enum Overview {
     /// The columns of `.status`, in this order. Tabs that are no Jira issue come last.
     static let buckets: [(name: String, color: String)] = [
         ("To do", "#8590A2"), ("In progress", "#1D7AFC"), ("Testing", "#E2B203"), ("Ready to deploy", "#6CC3E0"),
-        ("Waiting", "#F87168"), ("Done", "#22A06B"), ("No status", "#8590A2"), ("Not Jira", "#8590A2"),
+        ("Waiting", "#F87168"), ("Done", "#22A06B"), ("No status", "#8590A2"), ("Not an issue", "#8590A2"),
     ]
 
     /// The column of `.status` for a tab. Jira's own status names differ per project, so the name
     /// decides where it says enough (testing, deployment, waiting), else Jira's category, which
     /// the status colour carries: grey to do, blue in progress, green done.
     static func bucket(issue: String?, status: String?, statusColor: String?) -> String {
-        guard issue != nil else { return "Not Jira" }
+        guard issue != nil else { return "Not an issue" }
         guard let status, !status.isEmpty else { return "No status" }
         let n = status.lowercased()
         let done = statusColor?.lowercased() == "#22a06b"
         if done || Grouping.jiraDropped(status) { return "Done" }
         if ["hold", "waiting", "wartet", "blocked", "blockiert", "pending"].contains(where: n.contains) { return "Waiting" }
-        if ["deploy", "release", "freigabe"].contains(where: n.contains) { return "Ready to deploy" }
+        if ["deploy", "release", "freigabe", "bereit für live"].contains(where: n.contains) { return "Ready to deploy" }
         if ["test", "qa", "abnahme", "uat", "verif"].contains(where: n.contains) { return "Testing" }
         if statusColor?.lowercased() == "#1d7afc" { return "In progress" }
         // Only for a status Jira files elsewhere (grey also stands for an unknown category). Not
@@ -117,7 +117,7 @@ enum Overview {
             }
             // With a space in front, so a title that is only "- Jira" after the key loses it too.
             t = " " + t
-            for suffix in [" - Jira Service Management", " - Jira"] where t.hasSuffix(suffix) {
+            for suffix in [" - Jira Service Management", " - Jira", " · MirACLe"] where t.hasSuffix(suffix) {
                 t = String(t.dropLast(suffix.count))
                 break
             }

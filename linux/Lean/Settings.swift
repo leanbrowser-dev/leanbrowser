@@ -463,6 +463,10 @@ final class Settings {
             ("", check("Tab search: c and a text searches Confluence (the text is sent to the Confluence host)", c.confluenceSearch) { [weak self] v in
                 self?.set("confluenceSearch", v)
             }),
+            ("MirACLe host", text(c.miracleHost) { [weak self] v in self?.set("miracleHost", v) }),
+            ("", check("Tab search: m and a text searches MirACLe (the text is sent to the MirACLe host)", c.miracleSearch) { [weak self] v in
+                self?.set("miracleSearch", v)
+            }),
             ("Tabs", check("Do not open a page that is open already: switch to its tab", c.noDuplicates) { [weak self] v in
                 self?.set("noDuplicates", v)
             }),

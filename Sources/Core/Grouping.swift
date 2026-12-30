@@ -27,11 +27,13 @@ enum Grouping {
     /// What makes two tabs the same page: the Jira issue they show, else the address without a
     /// trailing slash and without the part after `#` (kept when it is a route, `#/…` or `#!…`).
     /// nil for addresses that are no page of their own: empty tabs, internal pages.
-    static func pageKey(_ url: String, jiraHost: String) -> String? {
-        if let key = issueKey(url, jiraHost: jiraHost) { return "jira:" + key }
+    /// In MirACLe every ticket and page has the same address up to the `#`, so there it counts.
+    static func pageKey(_ url: String, jiraHost: String, miracleHost: String) -> String? {
+        if let key = jiraKey(url, host: jiraHost) { return "jira:" + key }
+        if let key = miracleKey(url, host: miracleHost) { return "miracle:" + key }
         guard var comps = URLComponents(string: url), let scheme = comps.scheme?.lowercased(),
               scheme == "http" || scheme == "https", let host = comps.host else { return nil }
-        if let f = comps.fragment, !(f.hasPrefix("/") || f.hasPrefix("!")) { comps.fragment = nil }
+        if let f = comps.fragment, !(f.hasPrefix("/") || f.hasPrefix("!")), f.isEmpty || !isOn(miracleHost, comps) { comps.fragment = nil }
         // Parts of the query that name no other page: a number against caching (`_dc` of ExtJS and
         // with it Pimcore, `_` of jQuery) and a parameter without a value (`perspective=`).
         if let items = comps.queryItems {
@@ -83,11 +85,33 @@ enum Grouping {
         return out
     }
 
-    /// The Jira issue an address on `jiraHost` shows (`WEB-214`), if any.
-    static func issueKey(_ url: String, jiraHost: String) -> String? {
-        // `jiraHost` may name a port (`jira.example.com:8080`).
-        guard !jiraHost.isEmpty, let comps = URLComponents(string: url), let host = comps.host,
-              host == jiraHost || comps.port.map({ "\(host):\($0)" }) == jiraHost else { return nil }
+    /// The Jira issue or MirACLe ticket an address shows (`WEB-214`), if any.
+    static func issueKey(_ url: String, jiraHost: String, miracleHost: String) -> String? {
+        jiraKey(url, host: jiraHost) ?? miracleKey(url, host: miracleHost)
+    }
+
+    /// Whether an address is on `host`, which may name a port (`jira.example.com:8080`).
+    private static func isOn(_ host: String, _ comps: URLComponents) -> Bool {
+        guard !host.isEmpty, let h = comps.host else { return false }
+        return h == host || comps.port.map({ "\(h):\($0)" }) == host
+    }
+
+    /// The MirACLe ticket an address on `host` shows: `…/#ticket/WEB-214`, for customers
+    /// `…/portal#ticket/WEB-214`.
+    static func miracleKey(_ url: String, host: String) -> String? {
+        guard let comps = URLComponents(string: url), isOn(host, comps), ["", "/", "/portal"].contains(comps.path),
+              let f = comps.fragment, f.hasPrefix("ticket/") else { return nil }
+        let key = f.dropFirst("ticket/".count).uppercased()
+        return isMiracleKey(key) ? key : nil
+    }
+
+    static func isMiracleKey(_ key: String) -> Bool {
+        key.range(of: "^[A-Z][A-Z0-9]{1,7}-[0-9]{1,9}$", options: .regularExpression) != nil
+    }
+
+    /// The Jira issue an address on `host` shows, if any.
+    private static func jiraKey(_ url: String, host: String) -> String? {
+        guard let comps = URLComponents(string: url), isOn(host, comps) else { return nil }
         if let sel = comps.queryItems?.first(where: { $0.name == "selectedIssue" })?.value, !sel.isEmpty {
             return sel.uppercased()
         }

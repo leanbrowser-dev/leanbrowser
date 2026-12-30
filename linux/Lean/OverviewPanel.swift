@@ -249,7 +249,7 @@ final class OverviewPanel {
         let issues = items.filter { $0.issue != nil }.count
         let groups = Set(items.map(\.group)).count
         gtk_label_set_text(OpaquePointer(title), "Overview · " + workspace)
-        gtk_label_set_text(OpaquePointer(meta), "\(items.count) \(items.count == 1 ? "tab" : "tabs") · \(issues) Jira \(issues == 1 ? "issue" : "issues") · \(groups) \(groups == 1 ? "group" : "groups")")
+        gtk_label_set_text(OpaquePointer(meta), "\(items.count) \(items.count == 1 ? "tab" : "tabs") · \(issues) \(issues == 1 ? "issue" : "issues") · \(groups) \(groups == 1 ? "group" : "groups")")
         gtk_label_set_text(OpaquePointer(modeLabel), by.label)
 
         clearBoard()

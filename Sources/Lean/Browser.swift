@@ -644,7 +644,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             self?.palette.onFilter = nil
             self?.palette.onType = nil
             self?.remoteTimer?.invalidate()
-            self?.remoteTask?.cancel()
+            self?.remoteTasks.forEach { $0.cancel() }
             self?.focusPage()
             // Focus reports are not taken while the palette is open; ask for the state now.
             self?.js("window.__leanReport && window.__leanReport()")
@@ -883,7 +883,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     /// What makes two tabs the same page (see `Grouping.pageKey`); nil for empty tabs and the homepage.
     private func pageKey(_ url: String) -> String? {
         if let k = pageKeys[url] { return k.isEmpty ? nil : k }
-        let k = url == config.homepage ? nil : Grouping.pageKey(url, jiraHost: config.jiraHost)
+        let k = url == config.homepage ? nil : Grouping.pageKey(url, jiraHost: config.jiraHost, miracleHost: config.miracleHost)
         if pageKeys.count > 2000 { pageKeys.removeAll() }
         pageKeys[url] = k ?? ""
         return k
@@ -2286,7 +2286,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         .overview, .toggleSidebar, .workspace, .nextWorkspace, .prevWorkspace, .command, .tabSearch, .open, .openNewTab,
         .blankTab, .pasteOpenNewTab, .restoreTab, .closedTabs, .lastTab, .nextTab, .prevTab, .settings, .showKeys,
         .reloadConfig, .refreshJira, .notes, .messages, .downloads, .mediaTabs, .playPause, .goToPlaying, .jiraSearch,
-        .confluenceSearch, .randomTheme, .togglePaint, .saveSession, .quit, .filterTabs, .foldAll, .unfoldAll, .tabMemory,
+        .confluenceSearch, .miracleSearch, .randomTheme, .togglePaint, .saveSession, .quit, .filterTabs, .foldAll, .unfoldAll, .tabMemory,
     ]
 
     private func toggleOverview() {
@@ -2421,7 +2421,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     // MARK: Jira status
 
-    private func issueKey(_ url: String) -> String? { Grouping.issueKey(url, jiraHost: config.jiraHost) }
+    private func issueKey(_ url: String) -> String? { Grouping.issueKey(url, jiraHost: config.jiraHost, miracleHost: config.miracleHost) }
 
     /// Colour of an issue whose status name says it is in review.
     private static let reviewColor = NSColor(hex: "#E2B203") ?? .systemYellow
@@ -2444,56 +2444,41 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         return (name, NSColor(hex: hex) ?? .secondaryLabelColor)
     }
 
-    /// gJ: asks Jira for the status of every issue that is open as a tab, in all workspaces and
-    /// suspended tabs included, without loading a page. Only the issue keys are sent, to
-    /// `jiraHost`, with the Jira cookies of Lean's own store, as the Jira search does.
+    /// gJ: asks Jira and MirACLe for the status of every issue that is open as a tab, in all
+    /// workspaces and suspended tabs included, without loading a page. Only the issue keys are
+    /// sent, each to its own host, with the cookies of Lean's own store, as the search does.
     private func refreshJira() {
-        guard let search = RemoteSearch.jira(config) else { flash("Jira status: set jiraHost first"); return }
-        var byKey: [String: [Tab]] = [:]
-        for t in allTabs { if let k = issueKey(t.url) { byKey[k, default: []].append(t) } }
-        guard !byKey.isEmpty else { flash("Jira status: no issue is open as a tab"); return }
-        flash("Jira status: asking for \(byKey.count) issues…")
+        if config.jiraHost.isEmpty, config.miracleHost.isEmpty { flash("Issue status: set jiraHost or miracleHost first"); return }
+        var byPage: [String: [Tab]] = [:]
+        for t in allTabs { if let k = IssueStatus.page(t.url, config: config) { byPage[k, default: []].append(t) } }
+        guard !byPage.isEmpty else { flash("Issue status: no issue is open as a tab"); return }
+        flash("Issue status: asking for \(byPage.count) issues…")
+        let asks = IssueStatus.asks(for: Array(byPage.keys), config: config)
         webConfig.websiteDataStore.httpCookieStore.getAllCookies { [weak self] all in
             guard let self else { return }
-            var left = byKey.count, updated = 0
-            for (key, tabs) in byKey {
-                guard let url = URL(string: search.root + "/rest/api/2/issue/" + key + "?fields=status,resolution"), let host = url.host else { left -= 1; continue }
-                // What a browser would send to this address, as in the Jira search.
-                let cookies = all.filter { c in
-                    let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
-                    guard host == d || host.hasSuffix("." + d) else { return false }
-                    if c.isSecure, url.scheme != "https" { return false }
-                    return c.path.isEmpty || c.path == "/" || url.path.hasPrefix(c.path)
-                }
-                guard !cookies.isEmpty else { self.flash("Jira status: not signed in to Jira in Lean"); return }
-                var request = URLRequest(url: url, timeoutInterval: 15)
-                request.httpShouldHandleCookies = false
-                request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
-                request.setValue("application/json", forHTTPHeaderField: "Accept")
+            // Without a sign-in at a host nothing is asked there.
+            let requests = asks.compactMap { ask in self.remoteRequest(ask.url, cookies: all, timeout: 15).map { ($0, ask.read) } }
+            guard !requests.isEmpty else { self.flash("Issue status: not signed in to Jira or MirACLe in Lean"); return }
+            var left = requests.count, updated = 0
+            for (request, read) in requests {
                 self.remoteSession.dataTask(with: request) { [weak self] data, response, _ in
-                    var status: (name: String, category: String)?
-                    if let data, (response as? HTTPURLResponse)?.statusCode == 200,
-                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let fields = json["fields"] as? [String: Any],
-                       let s = fields["status"] as? [String: Any], let name = s["name"] as? String {
-                        let resolution = (fields["resolution"] as? [String: Any])?["name"] as? String
-                        status = (Grouping.jiraName(status: name, resolution: resolution), (s["statusCategory"] as? [String: Any])?["key"] as? String ?? "")
-                    }
+                    let found = (response as? HTTPURLResponse)?.statusCode == 200 ? data.map(read) ?? [:] : [:]
                     DispatchQueue.main.async {
                         guard let self else { return }
-                        if let status {
+                        for (page, status) in found {
+                            guard let tabs = byPage[page] else { continue }
                             updated += 1
                             // A tab that went elsewhere meanwhile keeps what it has.
-                            for t in tabs where self.issueKey(t.url) == key {
-                                t.jiraKey = key
+                            for t in tabs where IssueStatus.page(t.url, config: self.config) == page {
+                                t.jiraKey = self.issueKey(t.url)
                                 t.jiraStatus = self.jiraStatus(name: status.name, category: status.category)
                             }
                         }
                         left -= 1
                         if left == 0 {
                             self.refresh()
-                            let missed = byKey.count - updated
-                            self.flash("Jira status: \(updated) of \(byKey.count) issues updated" + (missed > 0 ? "; \(missed) not answered (signed in? issue gone?)" : ""))
+                            let missed = byPage.count - updated
+                            self.flash("Issue status: \(updated) of \(byPage.count) issues updated" + (missed > 0 ? "; \(missed) not answered (signed in? issue gone?)" : ""))
                         }
                     }
                 }.resume()
@@ -2509,13 +2494,11 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         if !force && key == tab.jiraKey { return }
         tab.jiraKey = key
         guard let wv = tab.webView else { return }
-        wv.callAsyncJavaScript(Scripts.jiraStatus, arguments: ["key": key], in: nil, in: .defaultClient) { [weak self, weak tab] result in
+        let miracle = Grouping.miracleKey(tab.url, host: config.miracleHost) != nil
+        wv.callAsyncJavaScript(miracle ? Scripts.miracleStatus : Scripts.jiraStatus, arguments: ["key": key], in: nil, in: .defaultClient) { [weak self, weak tab] result in
             guard let self, let tab, tab.jiraKey == key, case .success(let value) = result,
-                  let text = value as? String, !text.isEmpty else { return }
-            let parts = text.split(separator: "|").map(String.init)
-            let category = parts.count > 1 ? parts[1] : ""
-            let name = Grouping.jiraName(status: parts[0], resolution: parts.count > 2 ? parts[2] : nil)
-            tab.jiraStatus = self.jiraStatus(name: name, category: category)
+                  let status = (value as? String).flatMap({ IssueStatus.read(script: $0, miracle: miracle) }) else { return }
+            tab.jiraStatus = self.jiraStatus(name: status.name, category: status.category)
             self.refresh()
         }
     }
@@ -3046,6 +3029,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         case .confluenceSearch:
             if RemoteSearch.confluence(config) == nil { flash("Confluence search: set confluenceHost first"); break }
             showPalette(text: "c " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "c ")
+        case .miracleSearch:
+            if RemoteSearch.miracle(config).isEmpty { flash("MirACLe search: set miracleHost first"); break }
+            showPalette(text: "m " + argument, newTab: true, inputFirst: false, placeholder: "Search tabs", remote: "m ")
         case .closeDuplicates: closeDuplicates(argument)
         case .playPause: playPause()
         case .mediaTabs: mediaPalette()
@@ -3500,7 +3486,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                 }
             }
         }
-        // The tab search also asks Jira and Confluence; what they find is added below the tabs as
+        // The tab search also asks Jira, Confluence and MirACLe; what they find is added below the tabs as
         // it arrives. `remote`: a search asked for by its own key (its prefix), which counts for
         // this one search even with its setting off.
         let searches = inputFirst ? [] : RemoteSearch.all(config, asked: remote)
@@ -3530,7 +3516,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             }
             if !searches.isEmpty { self.searchRemote(typed, in: searches, under: withAll) }
         }
-        let hint = searches.map { "   ·   " + $0.prefix + "text: search " + $0.name }.joined()
+        let hint = RemoteSearch.hint(searches)
             + (saved.isEmpty ? "" : "   ·   " + Bookmarks.prefix + "text: bookmarks")
         palette.show(source: items, text: text, placeholder: placeholder + hint, inputFirst: inputFirst)
         // The prefix stays; what is typed goes behind it.
@@ -3538,76 +3524,92 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     }
 
     private var remoteTimer: Timer?
-    private var remoteTask: URLSessionDataTask?
-    /// For the Jira and Confluence search only: no cache, no cookie store of its own, and no
+    private var remoteTasks: [URLSessionDataTask] = []
+    /// For the search in Jira, Confluence and MirACLe and for gJ only: no cache, no cookie store of its own, and no
     /// redirects, so the cookies never travel to another address than the one asked.
     private lazy var remoteSession = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
 
-    /// Asks Jira (prefix `j `) or Confluence (prefix `c `) for what follows the prefix and lists
-    /// what it finds under the rows of the tab search. Text without a prefix is never sent
-    /// anywhere: a tab search can be for something private. The request carries the cookies
-    /// Lean's own store has for that host and goes there only; without a sign-in nothing is asked.
+    /// A GET to `url` with the cookies a browser would send there: the host's, those marked Secure
+    /// only over https, those bound to a path only below it. nil when there are none.
+    private func remoteRequest(_ url: URL, cookies all: [HTTPCookie], timeout: TimeInterval) -> URLRequest? {
+        guard let host = url.host else { return nil }
+        let cookies = all.filter { c in
+            let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
+            guard host == d || host.hasSuffix("." + d) else { return false }
+            if c.isSecure, url.scheme != "https" { return false }
+            return c.path.isEmpty || c.path == "/" || url.path.hasPrefix(c.path)
+        }
+        guard !cookies.isEmpty else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpShouldHandleCookies = false
+        request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    /// Asks Jira (prefix `j `), Confluence (`c `) or MirACLe (`m `, its tickets and its pages) for
+    /// what follows the prefix and lists what it finds under the rows of the tab search. Text
+    /// without a prefix is never sent anywhere: a tab search can be for something private. The
+    /// request carries the cookies Lean's own store has for that host and goes there only; without
+    /// a sign-in nothing is asked.
     private func searchRemote(_ text: String, in searches: [RemoteSearch], under base: [PaletteItem]) {
         remoteTimer?.invalidate()
-        remoteTask?.cancel()
+        remoteTasks.forEach { $0.cancel() }
+        remoteTasks = []
         let typed = text.trimmingCharacters(in: .whitespaces)
-        guard let search = searches.first(where: { $0.query(in: typed) != nil }), let query = search.query(in: typed),
-              let ask = search.request(for: query), let host = ask.url.host else { return }
-        let url = ask.url
+        let asks = searches.compactMap { search -> (search: RemoteSearch, query: String, ask: RemoteSearch.Request)? in
+            guard let query = search.query(in: typed), let ask = search.request(for: query) else { return nil }
+            return (search, query, ask)
+        }
+        guard !asks.isEmpty else { return }
         // Not on every key: only once the typing pauses.
         remoteTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
             guard let self else { return }
             self.webConfig.websiteDataStore.httpCookieStore.getAllCookies { [weak self] all in
                 guard let self, self.palette.isOpen else { return }
-                // What a browser would send to this address: the host's cookies, those marked
-                // Secure only over https, those bound to a path only below it.
-                let cookies = all.filter { c in
-                    let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
-                    guard host == d || host.hasSuffix("." + d) else { return false }
-                    if c.isSecure, url.scheme != "https" { return false }
-                    return c.path.isEmpty || c.path == "/" || url.path.hasPrefix(c.path)
-                }
-                guard !cookies.isEmpty else { return }
-                var request = URLRequest(url: url, timeoutInterval: 8)
-                request.httpShouldHandleCookies = false
-                request.setValue(HTTPCookie.requestHeaderFields(with: cookies)["Cookie"], forHTTPHeaderField: "Cookie")
-                request.setValue("application/json", forHTTPHeaderField: "Accept")
-                if let body = ask.body {
-                    request.httpMethod = "POST"
-                    request.httpBody = body
-                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.setValue("no-check", forHTTPHeaderField: "X-Atlassian-Token")
-                }
-                self.remoteTask = self.remoteSession.dataTask(with: request) { [weak self] data, response, _ in
-                    let status = (response as? HTTPURLResponse)?.statusCode
-                    // A JQL Jira refuses, such as a name it knows no one by, is said in the status line.
-                    if status == 400, let data, let problem = RemoteSearch.problem(in: data) {
-                        DispatchQueue.main.async { if self?.palette.isOpen == true { self?.flash(search.name + ": " + problem) } }
-                        return
+                // The rows of each search, so they keep their order whichever answers first.
+                var rows = asks.map { _ in [PaletteItem]() }
+                var empty = 0
+                for (i, (search, query, ask)) in asks.enumerated() {
+                    guard var request = self.remoteRequest(ask.url, cookies: all, timeout: 8) else { continue }
+                    if let body = ask.body {
+                        request.httpMethod = "POST"
+                        request.httpBody = body
+                        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                        request.setValue("no-check", forHTTPHeaderField: "X-Atlassian-Token")
                     }
-                    guard let data, status == 200, let found = search.hits(in: data, of: ask) else { return }
-                    DispatchQueue.main.async {
-                        guard let self, self.palette.isOpen else { return }
-                        // What is open as a tab is in the list already.
-                        let openIssues = Set(self.allTabs.compactMap { $0.jiraKey })
-                        let openPages = Set(self.allTabs.map { $0.url })
-                        let rows = found.filter { hit in
-                            !openPages.contains(hit.address) && !(hit.issueKey.map { openIssues.contains($0) } ?? false)
-                        }.prefix(12).map { hit -> PaletteItem in
-                            var item = PaletteItem(title: hit.title, detail: search.name + " · " + hit.address,
-                                                   color: self.theme.dim, target: .url(hit.address))
-                            item.sign = search.sign
-                            item.late = true
-                            // The other side matches more loosely than the list filters; the typed text keeps its rows in.
-                            item.badgeName = typed
-                            return item
+                    let task = self.remoteSession.dataTask(with: request) { [weak self] data, response, _ in
+                        let status = (response as? HTTPURLResponse)?.statusCode
+                        // A question the other side refuses, such as a JQL with a name Jira knows no
+                        // one by, is said in the status line.
+                        let problem = status == 400 ? data.flatMap { RemoteSearch.problem(in: $0) }.map { search.name + ": " + $0 } : search.signIn(status: status)
+                        if let problem {
+                            DispatchQueue.main.async { if self?.palette.isOpen == true { self?.flash(problem) } }
+                            return
                         }
-                        self.palette.replaceSource(base + rows)
-                        // Said in the status line, so an empty list is not taken for a search that did not run.
-                        if found.isEmpty { self.flash(search.nothing + query) }
+                        guard let data, status == 200, let found = search.hits(in: data, of: ask) else { return }
+                        DispatchQueue.main.async {
+                            guard let self, self.palette.isOpen else { return }
+                            // What is open as a tab is in the list already.
+                            let open = Set(self.allTabs.map { self.pageKey($0.url) ?? $0.url })
+                            rows[i] = found.filter { !open.contains(self.pageKey($0.address) ?? $0.address) }.prefix(12).map { hit -> PaletteItem in
+                                var item = PaletteItem(title: hit.title, detail: search.name + " · " + hit.address,
+                                                       color: self.theme.dim, target: .url(hit.address))
+                                item.sign = search.sign
+                                item.late = true
+                                // The other side matches more loosely than the list filters; the typed text keeps its rows in.
+                                item.badgeName = typed
+                                return item
+                            }
+                            self.palette.replaceSource(base + rows.flatMap { $0 })
+                            // Said in the status line, so an empty list is not taken for a search that did not run.
+                            if found.isEmpty { empty += 1 }
+                            if empty == asks.count { self.flash(search.nothing + query) }
+                        }
                     }
+                    self.remoteTasks.append(task)
+                    task.resume()
                 }
-                self.remoteTask?.resume()
             }
         }
     }
@@ -3832,7 +3834,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
 
     /// What makes two addresses the same page for a bookmark: the rule of the no-duplicates
     /// setting, so an empty `#` at the end, a trailing slash or a cache number make no difference.
-    private func bookmarkKey(_ url: String) -> String { Grouping.pageKey(url, jiraHost: config.jiraHost) ?? url }
+    private func bookmarkKey(_ url: String) -> String { Grouping.pageKey(url, jiraHost: config.jiraHost, miracleHost: config.miracleHost) ?? url }
 
     private func isBookmarked(_ url: String) -> Bool { !bookmarked.isEmpty && bookmarked.contains(bookmarkKey(url)) }
 
