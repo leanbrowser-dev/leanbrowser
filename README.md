@@ -576,7 +576,7 @@ shop on the test host and on the live host. The tag is shown in three places:
 - in the tab search, in front of each row; typing `prod` or `test` there filters by it
 
 The page itself gets a frame in the same colour, so a production page is recognisable while you
-look at the page and not at the sidebar. With several panes, the focused pane has the thicker
+look at the page and not at the sidebar. The frame lies around the page and covers none of it. With several panes, the focused pane has the thicker
 frame. `TEST` and `PROD` have a frame, `LOCAL` has none.
 
 Which host gets which tag is set in `environments` in `config.json`. A tag applies when one of its

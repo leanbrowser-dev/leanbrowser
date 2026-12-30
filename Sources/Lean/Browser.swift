@@ -104,7 +104,41 @@ final class TitleLabel: NSTextField {
 final class PaneView: NSView {
     weak var tab: Tab?
 
-    /// The web view fills the pane. With docked developer tools WebKit puts a second view next to
+    /// Holds the web view, and docked developer tools next to it.
+    let page = PageBox()
+
+    /// Room kept free on every side for the frame around test and production pages, so that the
+    /// frame lies around the page and does not cover its edges.
+    var inset: CGFloat = 0 {
+        didSet { if inset != oldValue { placePage() } }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addSubview(page)
+        placePage()
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func placePage() {
+        let room = max(0, min(inset, bounds.width / 2, bounds.height / 2))
+        let rect = bounds.insetBy(dx: room, dy: room)
+        if page.frame != rect { page.frame = rect }
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) { placePage() }
+
+    override func layout() {
+        super.layout()
+        placePage()
+    }
+}
+
+/// The part of a pane inside its frame. A view of its own, because WebKit places docked developer
+/// tools by the bounds of the view that holds the web view: they stay inside the frame as well.
+final class PageBox: NSView {
+    /// The web view fills the box. With docked developer tools WebKit puts a second view next to
     /// it and sizes both itself, so the default behaviour is kept then.
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         if subviews.count == 1 { subviews[0].frame = bounds } else { super.resizeSubviews(withOldSize: oldSize) }
@@ -3284,9 +3318,9 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func place(_ wv: WKWebView) {
         let tab = tab(for: wv)
         if let tab, let pane = panes.first(where: { $0.tab === tab }) {
-            if wv.superview !== pane {
-                wv.frame = pane.bounds
-                pane.addSubview(wv)
+            if wv.superview !== pane.page {
+                wv.frame = pane.page.bounds
+                pane.page.addSubview(wv)
             }
         } else {
             wv.removeFromSuperview()
@@ -3304,7 +3338,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             withExtendedLifetime(wv) {
                 guard let self, self.settling.isEmpty,
                       !self.allTabs.contains(where: { $0.webView.map { $0.fullscreenState != .notInFullscreen } ?? false }) else { return }
-                for box in self.panes as [NSView] + [self.parking] {
+                for box in self.panes.map(\.page) as [NSView] + [self.parking] {
                     for v in box.subviews where String(describing: type(of: v)) == "WKFullScreenPlaceholderView" {
                         v.removeFromSuperview()
                         box.needsLayout = true
@@ -3984,16 +4018,25 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         }
         if let old = pane.tab, old !== tab, let wv = old.webView { take(wv) }
         pane.tab = tab
+        // Before the page goes in, so it gets its final size at once.
+        pane.inset = pageFrame(of: tab)?.width ?? 0
         if tab.webView == nil { wake(tab) }
-        if let wv = tab.webView, wv.superview !== pane {
+        if let wv = tab.webView, wv.superview !== pane.page {
             if wv.fullscreenState == .notInFullscreen {
-                wv.frame = pane.bounds
-                pane.addSubview(wv)
+                wv.frame = pane.page.bounds
+                pane.page.addSubview(wv)
             } else {
                 settleAfterFullscreen(wv, leave: false)
             }
         }
-        if pane.subviews.count == 1 { pane.subviews[0].frame = pane.bounds }
+        if pane.page.subviews.count == 1 { pane.page.subviews[0].frame = pane.page.bounds }
+    }
+
+    /// Colour and width of the frame around a page on a test or production system; nil without one.
+    private func pageFrame(of tab: Tab) -> (color: NSColor, width: CGFloat)? {
+        guard config.frameWidth > 0, let env = environments(tab.url).first(where: { $0.framesPage }),
+              let color = NSColor(hex: config.frameColor(of: env)) ?? NSColor(hex: env.color) else { return nil }
+        return (color, CGFloat(config.frameWidth))
     }
 
     /// Frames a pane that shows a test or production system in that mark's colour, and outlines
@@ -4002,11 +4045,14 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
     private func markFocusedPane() {
         for p in panes {
             let inFocus = panes.count > 1 && p === focused
-            if config.frameWidth > 0, let env = p.tab.flatMap({ environments($0.url).first { $0.framesPage } }), let color = NSColor(hex: config.frameColor(of: env)) ?? NSColor(hex: env.color) {
-                p.layer?.borderColor = color.cgColor
+            let frame = p.tab.flatMap { pageFrame(of: $0) }
+            // The full width also for a pane without the focus, so its page keeps its size when
+            // the focus moves.
+            p.inset = frame?.width ?? 0
+            if let frame {
+                p.layer?.borderColor = frame.color.cgColor
                 // The focused pane has the full width; the others half, so the focus still shows.
-                let width = CGFloat(config.frameWidth)
-                p.layer?.borderWidth = panes.count > 1 && !inFocus ? width / 2 : width
+                p.layer?.borderWidth = panes.count > 1 && !inFocus ? frame.width / 2 : frame.width
             } else {
                 p.layer?.borderColor = theme.accent.cgColor
                 p.layer?.borderWidth = inFocus ? 2 : 0
@@ -5000,7 +5046,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
                     let full = NSImage(size: view.bounds.size)
                     full.lockFocus()
                     chrome.draw(in: view.bounds)
-                    page.draw(in: self.container.frame)
+                    page.draw(in: wv.window === self.window ? wv.convert(wv.bounds, to: view) : self.container.frame)
                     full.unlockFocus()
                     image = full
                 }
