@@ -230,7 +230,9 @@ A config usually names internal hosts; think before putting it into a public rep
   a parameter without a value do not count either, so `/admin/` and `/admin/?_dc=17&perspective=` are one page. It covers `t`, `o`, quick-launch entries, clicked links that open a tab,
   Cmd-click, `X` and Claude Code's `open_url`. Each workspace counts for itself: the same page may be open in two
   workspaces, and `:dedupe` and the `⧉` look at the workspace on screen only; `:dedupe ws` looks at all workspaces together. Opening the page again within a few seconds makes the
-  second tab. Not covered: a link followed inside a tab, and tabs restored at start.
+  second tab. Picked in the search (`t`, `T`, Cmd+T; on the Mac), a page that is open in another workspace is
+  shown there too, unless that workspace is hidden, and a quick-launch entry also finds its app where it has moved on: `/admin` finds the tab at `/admin/login`. The
+  entry of a whole site (its start page, in a rule without a `label`) still opens the start page. Not covered: a link followed inside a tab, and tabs restored at start.
   With or without the setting, tabs that show a page twice carry a `⧉` in the sidebar (`duplicate` in `list_tabs`), and
   `:dedupe` closes the extra ones: of each page the tab on screen stays, else a live one, else the one used last; `X`
   brings a closed one back. `:dedupe ws` does so over all workspaces: of a page open in several, the tab in the workspace on

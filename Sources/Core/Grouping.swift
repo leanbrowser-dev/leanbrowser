@@ -46,6 +46,25 @@ enum Grouping {
         return comps.string
     }
 
+    /// Whether a tab at `url` counts as the page of a quick-launch entry, although it has moved on
+    /// from the entry's address: `/admin` is also open at `/admin/login` or `/admin/?perspective=x`.
+    /// The start page of a host (`/`) stands for all of it only if `wholeHost`: the entry of one app
+    /// does, while a site such as Jira or GitLab has many pages, and its entry means the start page.
+    static func entry(_ entry: String, covers url: String, wholeHost: Bool) -> Bool {
+        guard let e = URLComponents(string: entry), let u = URLComponents(string: url), let host = e.host,
+              e.scheme?.lowercased() == u.scheme?.lowercased(), host.lowercased() == u.host?.lowercased(),
+              e.port == u.port else { return false }
+        var path = e.path
+        while path.hasSuffix("/") { path.removeLast() }
+        let start = path.isEmpty && (e.query ?? "").isEmpty && (e.fragment ?? "").isEmpty
+        if start { return wholeHost }
+        guard u.path == path || u.path.hasPrefix(path + "/") else { return false }
+        // What the entry asks for (`tags=NKG`, `#/orders`) has to be there; the tab may have more.
+        if let f = e.fragment, !f.isEmpty, u.fragment != f { return false }
+        let has = u.queryItems ?? []
+        return (e.queryItems ?? []).allSatisfy { has.contains($0) }
+    }
+
     /// The groups of the sidebar in the order the user gave them. `names` is the usual order
     /// (projects as in the config, then issue groups, then "Other"); `moved` is the order after
     /// groups were moved by hand. A group `moved` does not know keeps its usual neighbour: it

@@ -905,6 +905,31 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
         return has
     }
 
+    /// The tab to jump to when `url` is picked in the search, if `noDuplicates` is on. Looks further
+    /// than `duplicate`: also in the other workspaces, as the search lists their tabs too, and for a
+    /// quick-launch entry also at a tab that has moved on within its app (`/admin` to `/admin/login`).
+    /// Of several the workspace on screen comes first, then the tab used last. Picking the same
+    /// again within a few seconds returns nil here as well.
+    private func openPage(for url: String) -> Tab? {
+        guard config.noDuplicates, let key = pageKey(url) else { return nil }
+        let here = Set(tabs.map { ObjectIdentifier($0) })
+        func best(_ found: [Tab]) -> Tab? {
+            func rank(_ t: Tab) -> Int { here.contains(ObjectIdentifier(t)) ? 1 : 0 }
+            return found.max { (rank($0), $0.lastUsed) < (rank($1), $1.lastUsed) }
+        }
+        var has = best(openTabs.filter { pageKey($0.url) == key })
+        if has == nil, config.projects.contains(where: { $0.rules.contains { $0.urls.contains(url) } }), let own = match(url) {
+            has = best(openTabs.filter { t in
+                guard Grouping.entry(url, covers: t.url, wholeHost: own.rule.label != nil), let m = match(t.url) else { return false }
+                return m.project == own.project && m.rule.label == own.rule.label
+            })
+        }
+        guard let has else { return nil }
+        if let r = refusedDuplicate, r.key == key, Date().timeIntervalSince(r.at) < 6 { return nil }
+        refusedDuplicate = (key, Date())
+        return has
+    }
+
     /// Shows the tab that has the page already and says so. Returns it.
     private func showDuplicate(_ tab: Tab) -> Tab {
         reveal(tab)
@@ -3713,6 +3738,7 @@ final class Browser: NSObject, NSWindowDelegate, NSTableViewDataSource, NSTableV
             return
         }
         if paletteNewTab || current == nil {
+            if singleTab(for: url) == nil, let has = openPage(for: url) { _ = showDuplicate(has); return }
             select(newTab(url: url))
         } else if let c = current {
             navigate(c, to: url)
